@@ -1,0 +1,314 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.kinetic.KineticRoles;
+import com.kinetic.KineticTunable;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.LogSink;
+
+import org.junit.BeforeClass;
+import org.junit.Test;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+/**
+ * RobotConstants: every tunable is public, static, and not final; every {@code @KineticTunable} passes the Kinetic
+ * library's own validation (through {@code Kinetic.tunables}, the call Robot makes at INIT); every configuration name
+ * in Hardware is unique; and the defaults are safe (mechanisms and vision off, setpoints inside their limits).
+ */
+public class RobotConstantsTest {
+    private static final List<String> LOGS = Collections.synchronizedList(new ArrayList<String>());
+    /** Registered field JSON by id, from the library's manifest. */
+    private static final Map<String, Map<String, Object>> REGISTERED = new HashMap<String, Map<String, Object>>();
+
+    /** Name patterns of geometry, gearing, limits, directions, and hardware choices: never changed while running. */
+    private static final String[] NOT_WHILE_RUNNING = {"TICKS_PER", "GEAR_RATIO", "DIAMETER", "DIRECTION", "OFFSET",
+            "MIN_", "MAX_", "ENABLED", "HAS_", "USE_", "REVERSED", "FACING", "HOME_", "HORIZONTAL", "PAR_", "PERP_",
+            "CAMERA_", "TYPE", "BACKEND", "PRESSED_STATE"};
+    /** Tunables that match a pattern above but may change while running (the frame-age filter and fusion switch). */
+    private static final Set<String> WHILE_RUNNING_OK = new HashSet<String>(Arrays.asList("Vision.MAX_FRAME_AGE_MS",
+            "Vision.FUSION_ENABLED"));
+
+    /** Hardware fields that name motors: a dead-wheel encoder may share one of these names (its port's motor). */
+    private static final Set<String> MOTOR_NAMES = new HashSet<String>(Arrays.asList("FRONT_LEFT", "FRONT_RIGHT",
+            "BACK_LEFT", "BACK_RIGHT", "LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL", "FLYWHEEL_FOLLOWER", "TURRET",
+            "INTAKE"));
+    private static final Set<String> DEAD_WHEEL_NAMES = new HashSet<String>(Arrays.asList("PAR_LEFT", "PAR_RIGHT",
+            "PERP"));
+
+    @BeforeClass
+    @SuppressWarnings("unchecked")
+    public static void registerWithKinetic() {
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                LOGS.add(level + ": " + msg);
+            }
+        });
+        Kinetic.tunables(RobotConstants.class);
+        for (Object g : KineticCore.get().tunables().groupsJson()) {
+            for (Object f : (List<Object>) ((Map<String, Object>) g).get("fields")) {
+                Map<String, Object> m = (Map<String, Object>) f;
+                REGISTERED.put((String) m.get("id"), m);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ helpers
+
+    /** RobotConstants and every nested class, outer first (enums included; callers skip what they do not need). */
+    private static List<Class<?>> allClasses() {
+        List<Class<?>> out = new ArrayList<Class<?>>();
+        addClass(RobotConstants.class, out);
+        return out;
+    }
+
+    private static void addClass(Class<?> c, List<Class<?>> out) {
+        out.add(c);
+        for (Class<?> n : c.getDeclaredClasses()) addClass(n, out);
+    }
+
+    /** True when the class or an outer class is excluded from tuning. */
+    private static boolean excluded(Class<?> c) {
+        for (Class<?> k = c; k != null; k = k.getDeclaringClass()) {
+            KineticTunable a = k.getAnnotation(KineticTunable.class);
+            if (a != null && a.exclude()) return true;
+        }
+        return false;
+    }
+
+    /** The library's id for a field: the class chain from RobotConstants, then the field name. */
+    private static String id(Field f) {
+        String n = f.getDeclaringClass().getName();
+        return n.substring(n.lastIndexOf('.') + 1).replace('$', '.') + "." + f.getName();
+    }
+
+    /** "Mechanisms.Lift.KP" for RobotConstants.Mechanisms.Lift.KP (the id without the outer class). */
+    private static String shortId(Field f) {
+        return id(f).substring("RobotConstants.".length());
+    }
+
+    /** Every field that should be tunable: annotated and not excluded, in a class that is not excluded. */
+    private static List<Field> tunableFields() {
+        List<Field> out = new ArrayList<Field>();
+        for (Class<?> c : allClasses()) {
+            if (c.isEnum() || excluded(c)) continue;
+            for (Field f : c.getDeclaredFields()) {
+                if (f.isSynthetic()) continue;
+                KineticTunable a = f.getAnnotation(KineticTunable.class);
+                if (a != null && !a.exclude()) out.add(f);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isNumber(Class<?> t) {
+        return t == double.class || t == float.class || t == int.class || t == long.class || t == short.class
+                || t == byte.class;
+    }
+
+    private static double num(Class<?> c, String name) throws Exception {
+        return c.getField(name).getDouble(null);
+    }
+
+    private static Set<String> knownRoles() throws IllegalAccessException {
+        Set<String> roles = new HashSet<String>();
+        for (Field f : KineticRoles.class.getFields()) {
+            boolean role = f.getType() == String.class && Modifier.isStatic(f.getModifiers());
+            if (role && !f.getName().startsWith("META_")) {
+                roles.add((String) f.get(null));
+            }
+        }
+        return roles;
+    }
+
+    // ------------------------------------------------------------------------------------------------ tests
+
+    @Test
+    public void everyTunableIsPublicStaticAndNotFinal() {
+        List<Field> fields = tunableFields();
+        assertTrue("RobotConstants has tunables", fields.size() > 50);
+        for (Field f : fields) {
+            int m = f.getModifiers();
+            assertTrue(id(f) + " is public", Modifier.isPublic(m));
+            assertTrue(id(f) + " is static", Modifier.isStatic(m));
+            assertFalse(id(f) + " is not final (javac would copy a final value into the code)", Modifier.isFinal(m));
+        }
+    }
+
+    @Test
+    public void everyPublicStaticFieldOfATunableClassIsAnnotated() {
+        for (Class<?> c : allClasses()) {
+            if (c.isEnum() || excluded(c)) continue;
+            for (Field f : c.getDeclaredFields()) {
+                int m = f.getModifiers();
+                if (f.isSynthetic() || !Modifier.isStatic(m) || !Modifier.isPublic(m)) continue;
+                assertNotNull(id(f) + " has @KineticTunable (label, units, and range for the app)",
+                        f.getAnnotation(KineticTunable.class));
+            }
+        }
+    }
+
+    @Test
+    public void everyAnnotationPassesTheLibraryValidation() {
+        synchronized (LOGS) {
+            for (String l : LOGS) {
+                if ((l.startsWith("warn") || l.startsWith("error")) && l.contains("RobotConstants")) {
+                    fail("Kinetic logged a problem with RobotConstants: " + l);
+                }
+            }
+        }
+        List<Field> fields = tunableFields();
+        for (Field f : fields) {
+            Map<String, Object> m = REGISTERED.get(id(f));
+            assertNotNull(id(f) + " is registered by Kinetic.tunables", m);
+            assertEquals(id(f) + " is declared (its annotation is valid)", true, m.get("declared"));
+            assertFalse(id(f) + " is not read-only", m.containsKey("readOnly"));
+            KineticTunable a = f.getAnnotation(KineticTunable.class);
+            if (Double.isInfinite(a.min()) && Double.isInfinite(a.max())) continue;
+            assertEquals(id(f) + " min", a.min(), (Double) m.get("min"), 0);
+            assertEquals(id(f) + " max", a.max(), (Double) m.get("max"), 0);
+        }
+        int ours = 0;
+        for (String id : REGISTERED.keySet()) if (id.startsWith("RobotConstants.")) ours++;
+        assertEquals("Kinetic registers exactly the annotated fields", fields.size(), ours);
+    }
+
+    @Test
+    public void everyAnnotationIsComplete() throws IllegalAccessException {
+        Set<String> roles = knownRoles();
+        for (Field f : tunableFields()) {
+            KineticTunable a = f.getAnnotation(KineticTunable.class);
+            String id = id(f);
+            assertFalse(id + " has a label", a.label().trim().isEmpty());
+            assertFalse(id + " has a description", a.description().trim().isEmpty());
+            assertTrue(id + " description is one sentence ending in a period", a.description().endsWith("."));
+            if (!a.role().isEmpty()) {
+                assertTrue(id + " role " + a.role() + " is a KineticRoles role", roles.contains(a.role()));
+            }
+            if (isNumber(f.getType())) {
+                assertFalse(id + " has units", a.units().trim().isEmpty());
+                assertFalse(id + " has a lower bound", Double.isInfinite(a.min()));
+                assertFalse(id + " has an upper bound", Double.isInfinite(a.max()));
+                assertTrue(id + " has a step", a.step() > 0);
+            }
+            boolean fixed = !WHILE_RUNNING_OK.contains(shortId(f));
+            boolean matches = false;
+            for (String p : NOT_WHILE_RUNNING) if (f.getName().contains(p)) matches = true;
+            if (fixed && matches) {
+                assertFalse(id + " (geometry, gearing, a limit, or hardware) cannot change while running",
+                        a.whileRunning());
+            }
+        }
+    }
+
+    @Test
+    public void everyHardwareNameIsUnique() throws IllegalAccessException {
+        assertTrue("Hardware is not tunable", excluded(RobotConstants.Hardware.class));
+        Map<String, String> byName = new HashMap<String, String>();
+        int count = 0;
+        for (Field f : RobotConstants.Hardware.class.getDeclaredFields()) {
+            if (f.isSynthetic()) continue;
+            int m = f.getModifiers();
+            assertTrue(id(f) + " is public static final",
+                    Modifier.isPublic(m) && Modifier.isStatic(m) && Modifier.isFinal(m));
+            assertEquals(id(f) + " is a String", String.class, f.getType());
+            String name = (String) f.get(null);
+            assertNotNull(id(f), name);
+            assertFalse(id(f) + " is not empty", name.trim().isEmpty());
+            assertEquals(id(f) + " has no leading or trailing spaces", name.trim(), name);
+            count++;
+            String other = byName.get(name);
+            if (other != null) {
+                // a dead-wheel encoder is read through a motor port, so it may share that motor's name
+                boolean sharedPort = (DEAD_WHEEL_NAMES.contains(f.getName()) && MOTOR_NAMES.contains(other))
+                        || (DEAD_WHEEL_NAMES.contains(other) && MOTOR_NAMES.contains(f.getName()));
+                assertTrue("Hardware." + f.getName() + " and Hardware." + other + " both name \"" + name + "\"",
+                        sharedPort);
+            } else {
+                byName.put(name, f.getName());
+            }
+        }
+        assertTrue("Hardware names every device", count >= 20);
+        // the template's own defaults are all different, shared ports included
+        assertEquals(count, byName.size());
+    }
+
+    @Test
+    public void teamPlaceholdersAreStringsAndNotTunable() {
+        assertTrue("Team is not tunable", excluded(RobotConstants.Team.class));
+        assertTrue("team number is 1 to 5 digits", RobotConstants.Team.NUMBER.matches("[0-9]{1,5}"));
+        assertFalse(RobotConstants.Team.NAME.trim().isEmpty());
+        assertFalse(RobotConstants.Team.ROBOT_NAME.trim().isEmpty());
+        for (String id : REGISTERED.keySet()) {
+            assertFalse(id + " is not published", id.startsWith("RobotConstants.Team.")
+                    || id.startsWith("RobotConstants.Hardware."));
+        }
+    }
+
+    @Test
+    public void choicesUseKnownIds() {
+        assertTrue("Localizer.TYPE is a Drive Tuning localizer id: " + RobotConstants.Localizer.TYPE,
+                Arrays.asList("pinpoint", "otos", "deadWheels3", "deadWheels2")
+                        .contains(RobotConstants.Localizer.TYPE));
+        assertTrue("Vision.BACKEND is limelight or webcam: " + RobotConstants.Vision.BACKEND,
+                Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
+        assertFalse("Field.PRESET is set", RobotConstants.Field.PRESET.trim().isEmpty());
+        assertNotNull(RobotConstants.Field.ALLIANCE);
+        assertNotNull(RobotConstants.Auto.CHOOSER_ALLIANCE);
+        assertNotNull(RobotConstants.Auto.DEFAULT_AUTO);
+    }
+
+    @Test
+    public void mechanismsAndVisionAreOffByDefault() throws Exception {
+        List<String> names = new ArrayList<String>();
+        for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {
+            names.add(c.getSimpleName());
+            assertFalse(c.getSimpleName() + ".ENABLED is false by default", c.getField("ENABLED").getBoolean(null));
+        }
+        Collections.sort(names);
+        assertEquals(Arrays.asList("Arm", "Claw", "Flywheel", "Intake", "Lift", "Turret"), names);
+        assertFalse("Vision.ENABLED is false by default", RobotConstants.Vision.ENABLED);
+        assertFalse("Vision.FUSION_ENABLED is false by default", RobotConstants.Vision.FUSION_ENABLED);
+    }
+
+    @Test
+    public void setpointsAreInsideTheirLimits() throws Exception {
+        checkSetpoints(RobotConstants.Mechanisms.Lift.class, "MIN_IN", "MAX_IN");
+        checkSetpoints(RobotConstants.Mechanisms.Arm.class, "MIN_DEG", "MAX_DEG");
+        checkSetpoints(RobotConstants.Mechanisms.Turret.class, "MIN_DEG", "MAX_DEG");
+        checkSetpoints(RobotConstants.Mechanisms.Claw.class, "MIN_POSITION", "MAX_POSITION");
+        Class<?> fly = RobotConstants.Mechanisms.Flywheel.class;
+        assertTrue(num(fly, "SHOT_RPM") <= num(fly, "MAX_RPM"));
+        assertTrue(num(fly, "IDLE_RPM") <= num(fly, "SHOT_RPM"));
+    }
+
+    private static void checkSetpoints(Class<?> c, String minName, String maxName) throws Exception {
+        double min = num(c, minName), max = num(c, maxName);
+        assertTrue(c.getSimpleName() + " " + minName + " < " + maxName, min < max);
+        int n = 0;
+        for (Field f : c.getDeclaredFields()) {
+            KineticTunable a = f.getAnnotation(KineticTunable.class);
+            if (a == null || !KineticRoles.SETPOINT.equals(a.role())) continue;
+            double v = f.getDouble(null);
+            assertTrue(shortId(f) + " " + v + " is inside " + min + ".." + max, v >= min && v <= max);
+            n++;
+        }
+        assertTrue(c.getSimpleName() + " has setpoints", n > 0);
+    }
+}
