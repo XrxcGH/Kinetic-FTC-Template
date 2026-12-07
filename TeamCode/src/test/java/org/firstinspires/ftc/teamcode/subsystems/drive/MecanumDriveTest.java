@@ -1,0 +1,365 @@
+package org.firstinspires.ftc.teamcode.subsystems.drive;
+
+import com.kinetic.Kinetic;
+import com.kinetic.auto.KineticDrivetrains;
+import com.kinetic.auto.KineticProject;
+
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * MecanumDrive on a fake DriveIO: zero input gives zero power, slow mode, desaturation keeps the wheel ratios,
+ * field-centric rotation and heading reset, and the auto drivetrain.
+ */
+public class MecanumDriveTest {
+    private static final double EPS = 1e-9;
+
+    private double driveSpeed;
+    private double turnSpeed;
+    private double slowScale;
+    private boolean fieldCentricDefault;
+    private double deadband;
+
+    private FakeDriveIO io;
+    private FakePose pose;
+    private MecanumDrive drive;
+
+    /** A pose source the test moves by hand. */
+    private static final class FakePose implements KineticDrivetrains.PoseSource {
+        double x;
+        double y;
+        double heading;
+
+        @Override
+        public double[] pose() {
+            return new double[]{x, y, heading};
+        }
+
+        @Override
+        public void setPose(double x, double y, double headingRad) {
+            this.x = x;
+            this.y = y;
+            this.heading = headingRad;
+        }
+    }
+
+    @Before
+    public void setUp() {
+        driveSpeed = RobotConstants.Drive.TELEOP_DRIVE_SPEED;
+        turnSpeed = RobotConstants.Drive.TELEOP_TURN_SPEED;
+        slowScale = RobotConstants.Drive.SLOW_MODE_SCALE;
+        fieldCentricDefault = RobotConstants.Drive.FIELD_CENTRIC;
+        deadband = RobotConstants.Controls.STICK_DEADBAND;
+        RobotConstants.Drive.TELEOP_DRIVE_SPEED = 1.0;
+        RobotConstants.Drive.TELEOP_TURN_SPEED = 1.0;
+        RobotConstants.Drive.SLOW_MODE_SCALE = 0.4;
+        RobotConstants.Drive.FIELD_CENTRIC = false;
+        RobotConstants.Controls.STICK_DEADBAND = 0.05;
+        io = new FakeDriveIO();
+        pose = new FakePose();
+        drive = new MecanumDrive(io, pose, KineticProject.defaults(), null);
+    }
+
+    @After
+    public void tearDown() {
+        RobotConstants.Drive.TELEOP_DRIVE_SPEED = driveSpeed;
+        RobotConstants.Drive.TELEOP_TURN_SPEED = turnSpeed;
+        RobotConstants.Drive.SLOW_MODE_SCALE = slowScale;
+        RobotConstants.Drive.FIELD_CENTRIC = fieldCentricDefault;
+        RobotConstants.Controls.STICK_DEADBAND = deadband;
+    }
+
+    private void assertPowers(double fl, double fr, double bl, double br) {
+        assertArrayEquals(new double[]{fl, fr, bl, br}, io.powers, 1e-6);
+    }
+
+    @Test
+    public void zeroInputGivesZeroPower() {
+        io.setPowers(0.3, 0.3, 0.3, 0.3);
+        drive.drive(0, 0, 0, false);
+        assertPowers(0, 0, 0, 0);
+
+        drive.drive(0, 0, 0, true);
+        assertPowers(0, 0, 0, 0);
+
+        drive.setFieldCentric(true);
+        pose.heading = 1.2;
+        drive.drive(0, 0, 0, false);
+        assertPowers(0, 0, 0, 0);
+    }
+
+    @Test
+    public void readingsInsideTheDeadbandAreZero() {
+        drive.drive(0.04, -0.05, 0.03, false);
+        assertPowers(0, 0, 0, 0);
+        drive.drive(Double.NaN, 0, 0, false);
+        assertPowers(0, 0, 0, 0);
+    }
+
+    @Test
+    public void forwardStrafeAndTurnFollowTheMecanumSigns() {
+        drive.drive(0.5, 0, 0, false);
+        assertPowers(0.5, 0.5, 0.5, 0.5);
+        drive.drive(0, 0.5, 0, false); // left
+        assertPowers(-0.5, 0.5, 0.5, -0.5);
+        drive.drive(0, 0, 0.5, false); // counter-clockwise
+        assertPowers(-0.5, 0.5, -0.5, 0.5);
+    }
+
+    @Test
+    public void speedCapsScaleDriveAndTurn() {
+        RobotConstants.Drive.TELEOP_DRIVE_SPEED = 0.8;
+        RobotConstants.Drive.TELEOP_TURN_SPEED = 0.5;
+        drive.drive(1, 0, 0, false);
+        assertPowers(0.8, 0.8, 0.8, 0.8);
+        drive.drive(0, 0, 1, false);
+        assertPowers(-0.5, 0.5, -0.5, 0.5);
+    }
+
+    @Test
+    public void slowModeScalesDriveAndTurn() {
+        drive.drive(1, 0, 0, true);
+        assertPowers(0.4, 0.4, 0.4, 0.4);
+        drive.drive(0, 0, -1, true);
+        assertPowers(0.4, -0.4, 0.4, -0.4);
+
+        RobotConstants.Drive.SLOW_MODE_SCALE = 0.25;
+        drive.drive(0.8, 0, 0, true);
+        assertPowers(0.2, 0.2, 0.2, 0.2);
+        drive.drive(0.8, 0, 0, false);
+        assertPowers(0.8, 0.8, 0.8, 0.8);
+    }
+
+    @Test
+    public void desaturationKeepsRatios() {
+        // raw wheel mix for forward 1, left 0.5, turn 0.5: FL 0, FR 2, BL 1, BR 1
+        double[] raw = {1 - 0.5 - 0.5, 1 + 0.5 + 0.5, 1 + 0.5 - 0.5, 1 - 0.5 + 0.5};
+        drive.drive(1, 0.5, 0.5, false);
+        double max = 0;
+        for (double p : io.powers) max = Math.max(max, Math.abs(p));
+        assertEquals("the largest wheel runs at full power", 1.0, max, EPS);
+        for (int i = 0; i < 4; i++) {
+            assertEquals("wheel " + i + " keeps its share", raw[i] / 2, io.powers[i], EPS);
+        }
+
+        // full forward and full turn: FL 0, FR 2, BL 0, BR 2 -> 0, 1, 0, 1
+        drive.drive(1, 0, 1, false);
+        assertPowers(0, 1, 0, 1);
+
+        // nothing above 1: no scaling
+        drive.drive(0.3, 0.2, 0.1, false);
+        assertPowers(0.3 - 0.2 - 0.1, 0.3 + 0.2 + 0.1, 0.3 + 0.2 - 0.1, 0.3 - 0.2 + 0.1);
+    }
+
+    @Test
+    public void desaturateHelperKeepsRatiosOfNegativePowers() {
+        double[] p = MecanumDrive.desaturate(new double[]{-3, 1.5, 0, 0.75});
+        assertArrayEquals(new double[]{-1, 0.5, 0, 0.25}, p, EPS);
+    }
+
+    @Test
+    public void fieldCentricRotatesTheSticksByTheHeading() {
+        drive.setFieldCentric(true);
+        pose.heading = Math.PI / 2; // facing field left (counter-clockwise 90 degrees)
+        drive.drive(0.5, 0, 0, false); // stick forward = field forward = the robot's right
+        assertPowers(0.5, -0.5, -0.5, 0.5);
+
+        pose.heading = Math.PI; // facing the driver
+        drive.drive(0.5, 0, 0, false);
+        assertPowers(-0.5, -0.5, -0.5, -0.5);
+
+        pose.heading = -Math.PI / 2; // facing field right
+        drive.drive(0, 0.5, 0, false); // stick left = field left = behind the robot
+        assertPowers(-0.5, -0.5, -0.5, -0.5);
+
+        // turning is the same in both modes
+        drive.drive(0, 0, 0.5, false);
+        assertPowers(-0.5, 0.5, -0.5, 0.5);
+    }
+
+    @Test
+    public void fieldCentricAtAnAngleKeepsTheStickMagnitude() {
+        drive.setFieldCentric(true);
+        pose.heading = Math.toRadians(30);
+        drive.drive(0.6, 0, 0, false);
+        double c = Math.cos(Math.toRadians(30));
+        double s = Math.sin(Math.toRadians(30));
+        double f = 0.6 * c;
+        double l = -0.6 * s;
+        assertPowers(f - l, f + l, f + l, f - l);
+    }
+
+    @Test
+    public void robotCentricIgnoresTheHeading() {
+        pose.heading = Math.PI / 2;
+        assertFalse(drive.isFieldCentric());
+        drive.drive(0.5, 0, 0, false);
+        assertPowers(0.5, 0.5, 0.5, 0.5);
+    }
+
+    @Test
+    public void resetHeadingMakesTheCurrentHeadingForward() {
+        drive.setFieldCentric(true);
+        pose.heading = Math.PI / 2;
+        drive.resetHeading();
+        assertEquals(Math.PI / 2, drive.headingOffset(), EPS);
+        drive.drive(0.5, 0, 0, false);
+        assertPowers(0.5, 0.5, 0.5, 0.5);
+
+        drive.setHeadingOffset(Double.NaN);
+        assertEquals(0, drive.headingOffset(), EPS);
+    }
+
+    @Test
+    public void toggleSwitchesModesAndStartsFromTheConstant() {
+        RobotConstants.Drive.FIELD_CENTRIC = true;
+        MecanumDrive d = new MecanumDrive(io, pose, KineticProject.defaults(), null);
+        assertTrue(d.isFieldCentric());
+        d.toggleFieldCentric();
+        assertFalse(d.isFieldCentric());
+        d.toggleFieldCentric();
+        assertTrue(d.isFieldCentric());
+    }
+
+    @Test
+    public void aLiveChangeToTheConstantSwitchesTheMode() {
+        assertFalse(drive.isFieldCentric());
+        RobotConstants.Drive.FIELD_CENTRIC = true; // tuned live in Kinetic
+        pose.heading = Math.PI;
+        drive.drive(0.5, 0, 0, false);
+        assertPowers(-0.5, -0.5, -0.5, -0.5);
+
+        drive.toggleFieldCentric(); // the driver's toggle holds while the constant stays the same
+        drive.drive(0.5, 0, 0, false);
+        assertPowers(0.5, 0.5, 0.5, 0.5);
+        assertFalse(drive.isFieldCentric());
+
+        RobotConstants.Drive.FIELD_CENTRIC = false;
+        assertFalse(drive.isFieldCentric());
+        RobotConstants.Drive.FIELD_CENTRIC = true;
+        assertTrue(drive.isFieldCentric());
+    }
+
+    @Test
+    public void teleOpUsesTheProjectStrafeMultiplier() {
+        KineticProject p = KineticProject.parse("{\"version\":1,\"robot\":{\"strafeMultiplier\":1.2}}");
+        MecanumDrive d = new MecanumDrive(io, pose, p, null);
+        d.drive(0, 0.5, 0, false);
+        assertPowers(-0.6, 0.6, 0.6, -0.6);
+    }
+
+    @Test
+    public void batteryIsReadOnlyInVoltsModeAndEveryFewLoops() {
+        drive.update();
+        drive.update();
+        assertEquals("power-mode feedforward never needs the battery", 0, io.batteryReads);
+
+        KineticProject volts = KineticProject.parse(
+                "{\"version\":1,\"controller\":{\"feedforward\":{\"kV\":0.5,\"units\":\"volts\"}}}");
+        MecanumDrive d = new MecanumDrive(io, pose, volts, null);
+        d.update();
+        assertEquals("the first update reads the battery", 1, io.batteryReads);
+        for (int i = 0; i < 4; i++) d.update();
+        assertEquals(1, io.batteryReads);
+        d.update();
+        assertEquals(2, io.batteryReads);
+    }
+
+    @Test
+    public void noPoseSourceDrivesRobotCentric() {
+        MecanumDrive d = new MecanumDrive(io, null, KineticProject.defaults(), null);
+        d.setFieldCentric(true);
+        d.drive(0.5, 0, 0, false);
+        assertPowers(0.5, 0.5, 0.5, 0.5);
+        assertArrayEquals(new double[]{0, 0, 0}, d.pose(), EPS);
+    }
+
+    @Test
+    public void stopSendsZeroPower() {
+        drive.drive(1, 0, 0, false);
+        drive.stop();
+        assertPowers(0, 0, 0, 0);
+    }
+
+    @Test
+    public void autoDrivetrainSendsAllFourPowersInOneWrite() {
+        int before = io.writes;
+        drive.driveFieldRelative(20, 0, 0);
+        assertEquals(before + 1, io.writes);
+        assertTrue(io.powers[0] > 0);
+        for (int i = 1; i < 4; i++) assertEquals(io.powers[0], io.powers[i], EPS);
+        for (int i = 0; i < 4; i++) assertEquals(io.powers[i], drive.power(i), EPS);
+    }
+
+    @Test
+    public void autoDrivetrainIsFieldRelative() {
+        pose.heading = Math.PI / 2;
+        drive.pose(); // the auto runner reads the pose first each update
+        drive.driveFieldRelative(20, 0, 0); // field +x = the robot's right
+        assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
+        assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
+        assertTrue(io.powers[DriveIO.BACK_LEFT] < 0);
+        assertTrue(io.powers[DriveIO.BACK_RIGHT] > 0);
+        assertEquals(io.powers[DriveIO.FRONT_LEFT], -io.powers[DriveIO.FRONT_RIGHT], 1e-9);
+
+        drive.driveFieldRelative(0, 0, 0);
+        assertPowers(0, 0, 0, 0);
+    }
+
+    @Test
+    public void setPoseResetsThePoseSource() {
+        drive.setPose(10, -4, 0.5);
+        assertEquals(10, pose.x, EPS);
+        assertEquals(-4, pose.y, EPS);
+        assertEquals(0.5, pose.heading, EPS);
+        assertArrayEquals(new double[]{10, -4, 0.5}, drive.pose(), EPS);
+    }
+
+    @Test
+    public void chassisSpeedsComeFromTheWheelVelocities() {
+        double inPerTick = RobotConstants.Drive.GEAR_RATIO * Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / RobotConstants.Drive.TICKS_PER_REV;
+        io.velocities[0] = 100;
+        io.velocities[1] = 100;
+        io.velocities[2] = 100;
+        io.velocities[3] = 100;
+        drive.update();
+        double[] c = drive.chassisSpeeds();
+        assertNotNull(c);
+        assertEquals(100 * inPerTick, c[0], 1e-9);
+        assertEquals(0, c[1], 1e-9);
+        assertEquals(0, c[2], 1e-9);
+
+        // spin in place counter-clockwise: left wheels back, right wheels forward
+        io.velocities[0] = -100;
+        io.velocities[1] = 100;
+        io.velocities[2] = -100;
+        io.velocities[3] = 100;
+        drive.update();
+        c = drive.chassisSpeeds();
+        double r = (KineticProject.defaults().robot.trackWidthIn + KineticProject.defaults().robot.wheelbaseIn) / 2;
+        assertEquals(0, c[0], 1e-9);
+        assertEquals(0, c[1], 1e-9);
+        assertEquals(100 * inPerTick / r, c[2], 1e-9);
+    }
+
+    @Test
+    public void updatePublishesWithoutThrowing() {
+        MecanumDrive published = new MecanumDrive(io, pose, KineticProject.defaults(), Kinetic.drive("DriveTest"));
+        published.drive(0.5, 0.2, 0.1, false);
+        io.volts = Double.NaN; // no battery reading: ignored
+        published.update();
+        io.volts = 12.0;
+        published.update();
+        published.driveFieldRelative(10, 0, 0);
+        published.update();
+    }
+}
