@@ -1,0 +1,209 @@
+package org.firstinspires.ftc.teamcode.subsystems.localization;
+
+import com.kinetic.auto.KineticDrivetrains;
+
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The dead-wheel localizers end to end with fake encoders and a fake IMU, using RobotConstants' default geometry
+ * (ticks per inch, pod positions): pose, velocity, setPose, the pose source view, and a vision correction.
+ */
+public class DeadWheelLocalizerTest {
+    private static final double TPI = RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN;
+    private static final double LEFT_Y = RobotConstants.Localizer.PAR_LEFT_Y_IN;
+    private static final double RIGHT_Y = RobotConstants.Localizer.PAR_RIGHT_Y_IN;
+    private static final double PERP_X = RobotConstants.Localizer.PERP_X_IN;
+
+    static final class FakeEncoder implements Localizers.Encoder {
+        double ticks, ticksPerS;
+
+        @Override
+        public double position() {
+            return ticks;
+        }
+
+        @Override
+        public double velocity() {
+            return ticksPerS;
+        }
+
+        void rollInches(double in) {
+            ticks += in * TPI;
+        }
+    }
+
+    static final class FakeImu implements Localizers.HeadingSensor {
+        double heading;
+
+        @Override
+        public double headingRad() {
+            return heading;
+        }
+    }
+
+    private static void assertPose(double x, double y, double h, double[] p) {
+        assertEquals("x", x, p[0], 1e-6);
+        assertEquals("y", y, p[1], 1e-6);
+        assertEquals("heading", h, p[2], 1e-6);
+    }
+
+    @Test
+    public void threeWheelsTrackAnArcAndASpin() {
+        FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
+        ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, null);
+        loc.update(0); // the first reading only sets the reference
+        assertPose(0, 0, 0, loc.pose());
+        // a counterclockwise quarter circle of radius 20 in, in ten steps
+        double dTheta = Math.PI / 20;
+        for (int i = 1; i <= 10; i++) {
+            double arc = 20 * dTheta;
+            l.rollInches(arc - LEFT_Y * dTheta);
+            r.rollInches(arc - RIGHT_Y * dTheta);
+            p.rollInches(PERP_X * dTheta);
+            loc.update(i * 10);
+        }
+        assertPose(20, 20, Math.PI / 2, loc.pose());
+        // then a half turn in place
+        l.rollInches(-LEFT_Y * Math.PI / 2);
+        r.rollInches(-RIGHT_Y * Math.PI / 2);
+        p.rollInches(PERP_X * Math.PI / 2);
+        loc.update(200);
+        assertPose(20, 20, Math.PI, loc.pose());
+        assertEquals(Localizers.DEAD_WHEELS_3, loc.type());
+    }
+
+    @Test
+    public void threeWheelVelocityIsFieldRelative() {
+        FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
+        ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, null);
+        loc.setPose(0, 0, Math.PI / 2);
+        // 10 in/s forward while facing +y
+        l.ticksPerS = 10 * TPI;
+        r.ticksPerS = 10 * TPI;
+        loc.update(0);
+        assertPose(0, 10, 0, loc.velocity());
+    }
+
+    @Test
+    public void twoWheelsTrackWithTheImu() {
+        FakeEncoder par = new FakeEncoder(), perp = new FakeEncoder();
+        FakeImu imu = new FakeImu();
+        TwoDeadWheelLocalizer loc = new TwoDeadWheelLocalizer(par, perp, imu, null);
+        loc.update(0);
+        double dTheta = Math.PI / 20;
+        for (int i = 1; i <= 10; i++) {
+            par.rollInches(20 * dTheta - LEFT_Y * dTheta);
+            perp.rollInches(PERP_X * dTheta);
+            imu.heading += dTheta;
+            loc.update(i * 10);
+        }
+        assertPose(20, 20, Math.PI / 2, loc.pose());
+        // the turn rate comes from the IMU's change over the loop time: pi/20 per 10 ms
+        assertEquals(Math.PI / 20 / 0.01, loc.velocity()[2], 1e-6);
+        assertEquals(Localizers.DEAD_WHEELS_2, loc.type());
+    }
+
+    @Test
+    public void setPoseMovesThePoseAndLaterMotionCountsFromIt() {
+        FakeEncoder par = new FakeEncoder(), perp = new FakeEncoder();
+        FakeImu imu = new FakeImu();
+        imu.heading = 1.0; // the IMU's own zero does not matter
+        TwoDeadWheelLocalizer loc = new TwoDeadWheelLocalizer(par, perp, imu, null);
+        loc.update(0);
+        loc.setPose(10, 20, Math.PI / 2);
+        par.rollInches(5);
+        loc.update(10);
+        assertPose(10, 25, Math.PI / 2, loc.pose());
+        loc.reset();
+        assertPose(0, 0, 0, loc.pose());
+    }
+
+    @Test
+    public void poseSourceViewCopiesAndReadsWhenNothingUpdated() {
+        FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
+        ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, null);
+        KineticDrivetrains.PoseSource view = loc.asPoseSource();
+        assertSame(view, loc.asPoseSource());
+        loc.update(0);
+        double[] a = view.pose();
+        assertNotSame(loc.pose(), a);
+        // nothing called update(): the view reads the encoders itself
+        l.rollInches(3);
+        r.rollInches(3);
+        assertPose(3, 0, 0, view.pose());
+        view.setPose(1, 2, 0.5);
+        assertPose(1, 2, 0.5, loc.pose());
+    }
+
+    @Test
+    public void visionCorrectionNudgesThePose() {
+        FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
+        VisionCorrection c = new VisionCorrection(true, 2.0, 4.0, 250.0, 1.0, 2.0);
+        ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, c);
+        loc.update(0);
+        loc.update(10);
+        c.addMeasurement(10, 0, Double.NaN, 10, 1);
+        loc.update(20);
+        assertTrue(loc.correctedThisLoop());
+        assertPose(2, 0, 0, loc.pose()); // gain 0.2
+        loc.update(30);
+        assertEquals(false, loc.correctedThisLoop());
+        assertSame(c, loc.visionCorrection());
+    }
+
+    @Test
+    public void aSensorErrorKeepsThePoseAndShowsInStatus() {
+        FakeEncoder l = new FakeEncoder(), r = new FakeEncoder();
+        Localizers.Encoder broken = new Localizers.Encoder() {
+            @Override
+            public double position() {
+                throw new IllegalStateException("unplugged");
+            }
+
+            @Override
+            public double velocity() {
+                return 0;
+            }
+        };
+        ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, broken, null);
+        loc.update(0);
+        assertPose(0, 0, 0, loc.pose());
+        assertTrue(loc.status(), loc.status().contains("unplugged"));
+    }
+
+    @Test
+    public void anImuGlitchAtStartIsNotATurn() {
+        FakeEncoder par = new FakeEncoder(), perp = new FakeEncoder();
+        FakeImu imu = new FakeImu();
+        imu.heading = Double.NaN; // the first reading fails
+        TwoDeadWheelLocalizer loc = new TwoDeadWheelLocalizer(par, perp, imu, null);
+        loc.update(0);
+        imu.heading = 1.0; // the IMU's real (arbitrary) zero
+        loc.update(10);
+        par.rollInches(4);
+        loc.update(20);
+        assertPose(4, 0, 0, loc.pose());
+    }
+
+    @Test
+    public void aBadTicksPerInchShowsInStatus() {
+        double was = RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN;
+        FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
+        ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, null);
+        try {
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = 0;
+            loc.update(0);
+            assertTrue(loc.status(), loc.status().contains("DEAD_WHEEL_TICKS_PER_IN"));
+        } finally {
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = was;
+        }
+        loc.update(10);
+        assertEquals("3 dead wheels", loc.status());
+    }
+}
