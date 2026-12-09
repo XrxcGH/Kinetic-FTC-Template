@@ -9,7 +9,8 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * VisionCorrection: trust weighting (gain q / (q + r / trust)), stale results ignored, latency compensated through the
- * pose history, and off by default. Settings in most cases: odometry 1 in and 2 degrees, vision 2 in and 4 degrees, so
+ * pose history, off by default, the odometry trust read from RobotConstants, and handed-over corrections applied in
+ * full. Settings in most cases: odometry 1 in and 2 degrees, vision 2 in and 4 degrees, so
  * the gain is 1 / (1 + 4 / trust) for both position and heading.
  */
 public class VisionCorrectionTest {
@@ -195,11 +196,87 @@ public class VisionCorrectionTest {
             double[] pose = still(c);
             c.addMeasurement(10, 0, Double.NaN, 90, 1);
             assertTrue(c.apply(pose, 100));
-            double k = VisionCorrection.gain(VisionCorrection.DEFAULT_ODOMETRY_XY_STD_DEV_IN,
+            double k = VisionCorrection.gain(RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN,
                     RobotConstants.Vision.FUSION_XY_STD_DEV_IN, 1);
             assertEquals(10 * k, pose[0], EPS);
         } finally {
             RobotConstants.Vision.FUSION_ENABLED = was;
         }
+    }
+
+    @Test
+    public void readsTheOdometryTrustFromTheConstants() {
+        boolean was = RobotConstants.Vision.FUSION_ENABLED;
+        double xy = RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN;
+        double hd = RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG;
+        double vxy = RobotConstants.Vision.FUSION_XY_STD_DEV_IN;
+        double vhd = RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG;
+        try {
+            RobotConstants.Vision.FUSION_ENABLED = true;
+            RobotConstants.Vision.FUSION_XY_STD_DEV_IN = 2.0;
+            RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG = 4.0;
+            // odometry trust 2 in and 4 deg: q = r, so the gain is 1/2 for position and heading
+            RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN = 2.0;
+            RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG = 4.0;
+            VisionCorrection c = new VisionCorrection();
+            double[] pose = still(c);
+            c.addMeasurement(10, -4, 0.4, 90, 1);
+            assertTrue(c.apply(pose, 100));
+            assertEquals(5.0, pose[0], EPS);
+            assertEquals(-2.0, pose[1], EPS);
+            assertEquals(0.2, pose[2], EPS);
+            // a change takes effect at the next update: odometry 1 in against vision 2 in gives 1/5
+            RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN = 1.0;
+            c.addMeasurement(15, -2, Double.NaN, 100, 1);
+            assertTrue(c.apply(pose, 100));
+            assertEquals(5.0 + 0.2 * 10, pose[0], EPS);
+        } finally {
+            RobotConstants.Vision.FUSION_ENABLED = was;
+            RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN = xy;
+            RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG = hd;
+            RobotConstants.Vision.FUSION_XY_STD_DEV_IN = vxy;
+            RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG = vhd;
+        }
+    }
+
+    @Test
+    public void aHandedOverCorrectionIsAppliedInFull() {
+        VisionCorrection c = on();
+        double[] pose = still(c);
+        c.addCorrection(1.5, -0.5, 0.1);
+        c.addCorrection(0.5, 0, 0); // two before an update add up
+        assertTrue(c.apply(pose, 100));
+        assertEquals(2.0, pose[0], EPS);
+        assertEquals(-0.5, pose[1], EPS);
+        assertEquals(0.1, pose[2], EPS);
+        assertEquals(VisionCorrection.Result.APPLIED, c.lastResult());
+        assertEquals(1, c.appliedCount());
+        assertFalse("applied once", c.apply(pose, 110));
+        assertEquals(2.0, pose[0], EPS);
+        // the history moved with it: a result at the old pose's time is measured against the corrected path
+        c.addMeasurement(2.0, -0.5, Double.NaN, 90, 1);
+        assertTrue(c.apply(pose, 100));
+        assertEquals("no error left, so no move", 2.0, pose[0], EPS);
+        assertEquals(-0.5, pose[1], EPS);
+    }
+
+    @Test
+    public void aHandedOverCorrectionNeedsFusionOnAndAFreshPose() {
+        VisionCorrection off = new VisionCorrection(false, 2.0, 4.0, 250.0, 1.0, 2.0);
+        double[] pose = still(off);
+        off.addCorrection(3, 3, 0.3);
+        assertFalse(off.apply(pose, 100));
+        assertEquals(VisionCorrection.Result.OFF, off.lastResult());
+        assertEquals(0.0, pose[0], 0);
+
+        VisionCorrection c = on();
+        pose = still(c);
+        c.addCorrection(3, 3, 0.3);
+        c.clearHistory(); // setPose: the correction was for the old pose
+        assertFalse(c.apply(pose, 100));
+        assertEquals(0.0, pose[0], 0);
+        c.addCorrection(Double.NaN, 1, 0); // not a number: ignored
+        assertFalse(c.apply(pose, 100));
+        assertEquals(0.0, pose[1], 0);
     }
 }

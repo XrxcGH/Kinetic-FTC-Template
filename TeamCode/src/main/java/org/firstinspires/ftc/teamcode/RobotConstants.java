@@ -756,7 +756,8 @@ public final class RobotConstants {
      * {@code setCameraPose} convention: x right, y forward, and z up from the robot's center on the floor; yaw 0 faces
      * forward and +90 faces left; pitch -90 is a level camera facing forward.
      */
-    @KineticTunable(label = "Vision", description = "Camera backend, pipeline, camera position, and pose fusion.")
+    @KineticTunable(label = "Vision",
+            description = "Camera backend, pipeline, webcam size, camera position, and pose fusion.")
     public static final class Vision {
         private Vision() {
         }
@@ -770,6 +771,12 @@ public final class RobotConstants {
         @KineticTunable(label = "Limelight pipeline", units = "index", min = 0, max = 9, step = 1, whileRunning = false,
                 description = "The Limelight pipeline to run (an AprilTag pipeline).")
         public static int PIPELINE = 0;
+        @KineticTunable(label = "Webcam width", units = "px", min = 160, max = 1920, step = 1, whileRunning = false,
+                description = "The webcam image width; use a size your webcam supports (640 by 480 for most).")
+        public static int WEBCAM_WIDTH_PX = 640;
+        @KineticTunable(label = "Webcam height", units = "px", min = 120, max = 1080, step = 1, whileRunning = false,
+                description = "The webcam image height; use a size your webcam supports (640 by 480 for most).")
+        public static int WEBCAM_HEIGHT_PX = 480;
 
         // Camera position on the robot (MEASURE, or use the Vision page's camera pose helper)
         @KineticTunable(label = "Camera right", units = "in", min = -24, max = 24, step = 0.05, whileRunning = false,

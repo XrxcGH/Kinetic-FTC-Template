@@ -5,7 +5,8 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 /**
  * An optional pose correction from vision: nudges the localizer's pose toward an AprilTag (or other) field pose,
  * weighted by how much each source is trusted. Off by default: it does nothing until
- * {@code RobotConstants.Vision.FUSION_ENABLED} is true and something calls {@link #addMeasurement}.
+ * {@code RobotConstants.Vision.FUSION_ENABLED} is true and something calls {@link #addMeasurement} or
+ * {@link #addCorrection}.
  *
  * <p>The input is a plain field pose, so any camera code can feed it: x and y in inches, heading in radians (NaN when
  * the camera gives no heading: only the position is corrected), the time the image was taken (milliseconds on the
@@ -23,15 +24,17 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  *       the current pose. Position and heading have their own gain.</li>
  * </ol>
  * Only the newest result is kept between updates. No allocation per loop.
+ *
+ * <p>A correction already weighted elsewhere, such as the template's {@code Vision}, whose
+ * {@code KineticPoseEstimator} gates and weights each camera pose, comes in through {@link #addCorrection}: it is
+ * added to the pose in full at the next update (when fusion is on), so every vision correction reaches the localizer
+ * through this one class.
+ *
+ * <p>The no-argument constructor reads {@code RobotConstants.Vision} on every update: FUSION_ENABLED, the vision trust
+ * (FUSION_XY_STD_DEV_IN and FUSION_HEADING_STD_DEV_DEG), the odometry trust (FUSION_ODOMETRY_XY_STD_DEV_IN and
+ * FUSION_ODOMETRY_HEADING_STD_DEV_DEG), and MAX_FRAME_AGE_MS.
  */
 public final class VisionCorrection {
-    /**
-     * Odometry position standard deviation (inches) used until RobotConstants has one: how far the localizer may have
-     * drifted between vision results. Larger trusts vision more.
-     */
-    public static final double DEFAULT_ODOMETRY_XY_STD_DEV_IN = 1.0;
-    /** Odometry heading standard deviation (degrees) used until RobotConstants has one. */
-    public static final double DEFAULT_ODOMETRY_HEADING_STD_DEV_DEG = 2.0;
     /** Pose history length, in updates (more than a second at a typical loop rate). */
     public static final int HISTORY = 128;
 
@@ -41,7 +44,7 @@ public final class VisionCorrection {
         OFF,
         /** No result arrived since the last update. */
         NONE,
-        /** The result was applied. */
+        /** The result (or a handed-over correction) was applied. */
         APPLIED,
         /** The result was older than the maximum frame age or the pose history. */
         STALE,
@@ -69,6 +72,10 @@ public final class VisionCorrection {
     private boolean pending;
     private double mx, my, mh, mt, mTrust;
 
+    // a weighted correction not yet applied (added up when more than one arrives before an update)
+    private boolean pendingCorrection;
+    private double cx, cy, ch;
+
     private Result last = Result.NONE;
     private int applied;
 
@@ -77,8 +84,7 @@ public final class VisionCorrection {
         fromConstants = true;
         enabled = false;
         visionXyStdDevIn = visionHeadingStdDevDeg = maxFrameAgeMs = 0;
-        odometryXyStdDevIn = DEFAULT_ODOMETRY_XY_STD_DEV_IN;
-        odometryHeadingStdDevDeg = DEFAULT_ODOMETRY_HEADING_STD_DEV_DEG;
+        odometryXyStdDevIn = odometryHeadingStdDevDeg = 0;
     }
 
     /** A correction with fixed settings (tests, or a team's own constants). Standard deviations must be positive. */
@@ -122,6 +128,29 @@ public final class VisionCorrection {
         pending = true;
     }
 
+    /**
+     * Hands over a correction that is already weighted, in the localizer's frame: the next update adds it to the pose
+     * in full (when fusion is on), with no trust weighting and no age check of its own. Corrections that arrive before
+     * that update add up. A {@code KineticPoseEstimator} in APPLY gives one: {@code correctionX()},
+     * {@code correctionY()}, and {@code correctionHeading()}. Call it from the OpMode thread.
+     *
+     * @param dx         inches to add to x
+     * @param dy         inches to add to y
+     * @param dHeadingRad radians to add to the heading (counterclockwise)
+     */
+    public void addCorrection(double dx, double dy, double dHeadingRad) {
+        if (!finite(dx) || !finite(dy) || !finite(dHeadingRad)) return;
+        if (!pendingCorrection) {
+            cx = 0;
+            cy = 0;
+            ch = 0;
+        }
+        cx += dx;
+        cy += dy;
+        ch += dHeadingRad;
+        pendingCorrection = true;
+    }
+
     /** Adds the pose at {@code nowMs} to the history. The localizer calls it every update, before {@link #apply}. */
     public void record(double[] pose, double nowMs) {
         if (count > 0 && nowMs < ht[index(count - 1)]) clearHistory(); // the clock went backward: start over
@@ -133,17 +162,40 @@ public final class VisionCorrection {
         if (count < HISTORY) count++;
     }
 
-    /** Forgets the pose history (the pose jumped, for example after setPose), so no result measures against it. */
+    /**
+     * Forgets the pose history (the pose jumped, for example after setPose), so no result measures against it, and
+     * drops a handed-over correction not yet applied, which was worked out for the old pose.
+     */
     public void clearHistory() {
         count = 0;
         head = 0;
+        pendingCorrection = false;
     }
 
     /**
-     * Applies the pending result to {@code pose} {x, y, heading} in place. Returns true when the pose changed. The
-     * history moves with the pose, so a later result is measured against the corrected path.
+     * Applies the pending correction ({@link #addCorrection}) and the pending result ({@link #addMeasurement}) to
+     * {@code pose} {x, y, heading} in place, in that order. Returns true when the pose changed. The history moves with
+     * the pose, so a later result is measured against the corrected path. {@link #lastResult()} tells what happened to
+     * the result, or to the correction when only a correction was pending.
      */
     public boolean apply(double[] pose, double nowMs) {
+        boolean moved = false;
+        if (pendingCorrection) {
+            pendingCorrection = false;
+            if (!enabled()) {
+                last = Result.OFF;
+            } else {
+                shift(pose, cx, cy, ch);
+                last = Result.APPLIED;
+                applied++;
+                moved = true;
+            }
+            if (!pending) return moved;
+        }
+        return applyMeasurement(pose, nowMs) || moved;
+    }
+
+    private boolean applyMeasurement(double[] pose, double nowMs) {
         if (!pending) {
             last = enabled() ? Result.NONE : Result.OFF;
             return false;
@@ -180,11 +232,19 @@ public final class VisionCorrection {
             oh = hh[a] + DeadWheelMath.wrap(hh[b] - hh[a]) * f;
         }
         double trust = Math.min(1.0, mTrust);
-        double kxy = gain(odometryXyStdDevIn, visionXyStdDevIn(), trust);
-        double kh = gain(odometryHeadingStdDevDeg, visionHeadingStdDevDeg(), trust);
+        double kxy = gain(odometryXyStdDevIn(), visionXyStdDevIn(), trust);
+        double kh = gain(odometryHeadingStdDevDeg(), visionHeadingStdDevDeg(), trust);
         double dx = kxy * (mx - ox);
         double dy = kxy * (my - oy);
         double dh = finite(mh) ? kh * DeadWheelMath.wrap(mh - oh) : 0;
+        shift(pose, dx, dy, dh);
+        last = Result.APPLIED;
+        applied++;
+        return true;
+    }
+
+    /** Moves the pose and its history by (dx, dy, dh). */
+    private void shift(double[] pose, double dx, double dy, double dh) {
         pose[0] += dx;
         pose[1] += dy;
         pose[2] = DeadWheelMath.wrap(pose[2] + dh);
@@ -194,9 +254,6 @@ public final class VisionCorrection {
             hy[k] += dy;
             hh[k] = DeadWheelMath.wrap(hh[k] + dh);
         }
-        last = Result.APPLIED;
-        applied++;
-        return true;
     }
 
     /**
@@ -215,7 +272,7 @@ public final class VisionCorrection {
         return last;
     }
 
-    /** How many results were applied since this correction was made. */
+    /** How many results and corrections were applied since this correction was made. */
     public int appliedCount() {
         return applied;
     }
@@ -226,6 +283,14 @@ public final class VisionCorrection {
 
     private double visionHeadingStdDevDeg() {
         return fromConstants ? RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG : visionHeadingStdDevDeg;
+    }
+
+    private double odometryXyStdDevIn() {
+        return fromConstants ? RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN : odometryXyStdDevIn;
+    }
+
+    private double odometryHeadingStdDevDeg() {
+        return fromConstants ? RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG : odometryHeadingStdDevDeg;
     }
 
     private double maxFrameAgeMs() {
