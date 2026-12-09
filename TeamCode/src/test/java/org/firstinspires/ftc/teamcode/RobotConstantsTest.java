@@ -310,6 +310,19 @@ public class RobotConstantsTest {
     }
 
     @Test
+    public void webcamSizeIsASizeMostWebcamsSupport() throws Exception {
+        // the VisionPortal's own default, which the SDK's built-in webcam calibrations cover
+        assertEquals(640, RobotConstants.Vision.WEBCAM_WIDTH_PX);
+        assertEquals(480, RobotConstants.Vision.WEBCAM_HEIGHT_PX);
+        for (String name : new String[]{"WEBCAM_WIDTH_PX", "WEBCAM_HEIGHT_PX"}) {
+            Field f = RobotConstants.Vision.class.getField(name);
+            assertEquals(name + " is an int (the SDK's Size takes whole pixels)", int.class, f.getType());
+            assertFalse(name + " is read when the camera starts", f.getAnnotation(KineticTunable.class).whileRunning());
+            assertTrue(REGISTERED.containsKey("RobotConstants.Vision." + name));
+        }
+    }
+
+    @Test
     public void mechanismsAndVisionAreOffByDefault() throws Exception {
         List<String> names = new ArrayList<String>();
         for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {
