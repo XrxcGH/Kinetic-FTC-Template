@@ -63,7 +63,10 @@ public class UnitsTest {
     public void wheels() {
         double perTick = Units.inchesPerTick(4, 500, 1);
         assertEquals(Math.PI * 4 / 500, perTick, EPS);
-        assertEquals(perTick / 2, Units.inchesPerTick(4, 500, 0.5), EPS);
+        // the gear ratio is motor output turns per wheel turn: geared down 2:1, the wheel rolls half as far per tick
+        assertEquals(perTick / 2, Units.inchesPerTick(4, 500, 2), EPS);
+        assertEquals(perTick * 2, Units.inchesPerTick(4, 500, 0.5), EPS);
         assertEquals(500, Units.inchesPerSecondToTicksPerSecond(Math.PI * 4, 4, 500, 1), EPS);
+        assertEquals(1000, Units.inchesPerSecondToTicksPerSecond(Math.PI * 4, 4, 500, 2), EPS);
     }
 }

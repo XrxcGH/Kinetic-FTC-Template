@@ -1,0 +1,154 @@
+package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
+
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Intake on a fake IntakeIO: setpoint selection (live tuned), the MAX_POWER cap, the piece sensor switching IN to HOLD,
+ * when the auto commands finish with and without a sensor, and stop.
+ */
+public class IntakeControllerTest {
+    private static final double EPS = 1e-9;
+    private static final double DT = 0.02;
+
+    /** Rollers and a piece sensor the test sets by hand. */
+    static final class FakeIntakeIO implements Intake.IntakeIO {
+        double power;
+        double distanceCm = Double.NaN;
+        double volts = 12.0;
+
+        @Override
+        public void setPower(double p) {
+            power = p;
+        }
+
+        @Override
+        public double pieceDistanceCm() {
+            return distanceCm;
+        }
+
+        @Override
+        public double batteryVolts() {
+            return volts;
+        }
+    }
+
+    private TestClock clock;
+    private FakeIntakeIO io;
+    private boolean hasSensor;
+    private double maxPower;
+    private double inPower;
+
+    @Before
+    public void setUp() {
+        clock = new TestClock().install();
+        hasSensor = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
+        maxPower = RobotConstants.Mechanisms.Intake.MAX_POWER;
+        inPower = RobotConstants.Mechanisms.Intake.IN_POWER;
+        io = new FakeIntakeIO();
+    }
+
+    @After
+    public void tearDown() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = hasSensor;
+        RobotConstants.Mechanisms.Intake.MAX_POWER = maxPower;
+        RobotConstants.Mechanisms.Intake.IN_POWER = inPower;
+        TestClock.uninstall();
+    }
+
+    private void step(Intake intake) {
+        clock.advance(DT);
+        intake.update();
+    }
+
+    @Test
+    public void setpointsSendTheirPowers() {
+        Intake intake = new Intake(io);
+        step(intake);
+        assertEquals("stopped until told to run", 0, io.power, EPS);
+        intake.run(Intake.Setpoint.IN);
+        step(intake);
+        assertEquals(RobotConstants.Mechanisms.Intake.IN_POWER, io.power, EPS);
+        intake.run(Intake.Setpoint.OUT);
+        step(intake);
+        assertEquals(RobotConstants.Mechanisms.Intake.OUT_POWER, io.power, EPS);
+        intake.run(Intake.Setpoint.HOLD);
+        step(intake);
+        assertEquals(RobotConstants.Mechanisms.Intake.HOLD_POWER, io.power, EPS);
+
+        intake.run(Intake.Setpoint.IN);
+        RobotConstants.Mechanisms.Intake.IN_POWER = 0.7; // tuned live
+        step(intake);
+        assertEquals(0.7, io.power, EPS);
+    }
+
+    @Test
+    public void powerIsCappedAtMaxPower() {
+        RobotConstants.Mechanisms.Intake.MAX_POWER = 0.5;
+        Intake intake = new Intake(io);
+        intake.run(Intake.Setpoint.IN);
+        step(intake);
+        assertEquals(0.5, io.power, EPS);
+        intake.run(Intake.Setpoint.OUT);
+        step(intake);
+        assertEquals(Math.max(-0.5, RobotConstants.Mechanisms.Intake.OUT_POWER), io.power, EPS);
+    }
+
+    @Test
+    public void theSensorSwitchesInToHoldOnceAPieceIsHeld() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        intake.run(Intake.Setpoint.IN);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM * 3;
+        step(intake);
+        assertFalse(intake.hasPiece());
+        assertSame(Intake.Setpoint.IN, intake.setpoint());
+        assertFalse("IN is not done without a piece", intake.command(Intake.Setpoint.IN).isFinished());
+
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        step(intake);
+        assertTrue(intake.hasPiece());
+        assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+        assertEquals(RobotConstants.Mechanisms.Intake.HOLD_POWER, io.power, EPS);
+        assertTrue(intake.command(Intake.Setpoint.IN).isFinished());
+        assertFalse("OUT is not done while a piece is held", intake.command(Intake.Setpoint.OUT).isFinished());
+
+        io.distanceCm = Double.NaN; // no reading counts as no piece
+        step(intake);
+        assertFalse(intake.hasPiece());
+    }
+
+    @Test
+    public void withoutASensorThereIsNeverAPieceAndCommandsFinishAtOnce() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = false;
+        Intake intake = new Intake(io);
+        io.distanceCm = 0.1; // ignored
+        intake.command(Intake.Setpoint.IN).initialize();
+        step(intake);
+        assertFalse(intake.hasPiece());
+        assertSame("IN keeps running", Intake.Setpoint.IN, intake.setpoint());
+        assertTrue(intake.command(Intake.Setpoint.IN).isFinished());
+        assertTrue(intake.command(Intake.Setpoint.OUT).isFinished());
+    }
+
+    @Test
+    public void stopSendsZero() {
+        Intake intake = new Intake(io);
+        intake.run(Intake.Setpoint.IN);
+        step(intake);
+        assertTrue(io.power > 0);
+        intake.stop();
+        assertEquals(0, io.power, EPS);
+        assertNull(intake.setpoint());
+        step(intake);
+        assertEquals(0, io.power, EPS);
+    }
+}
