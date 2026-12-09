@@ -13,7 +13,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *   <li>{@link Team}: team number, team name, and robot name (the README checklist and telemetry).</li>
  *   <li>{@link Hardware}: every Robot Controller configuration name, by role (every subsystem; matches
  *       docs/HARDWARE.md).</li>
- *   <li>{@link Drive}: drive motor directions, wheel and gearing facts, and TeleOp speeds
+ *   <li>{@link Drive}: drive motor directions, wheel and gearing facts, battery reading, and TeleOp speeds
  *       (subsystems/drive).</li>
  *   <li>{@link Localizer}: which localizer, and its offsets, scalars, and encoder directions
  *       (subsystems/localization).</li>
@@ -143,11 +143,11 @@ public final class RobotConstants {
     // ------------------------------------------------------------------------------------------------ Drive
 
     /**
-     * Mecanum drive hardware facts and TeleOp speeds. Follower gains, constraints, and robot size are in
-     * kinetic.project.json, not here.
+     * Mecanum drive hardware facts, battery reading, and TeleOp speeds. Follower gains, constraints, and robot size are
+     * in kinetic.project.json, not here.
      */
     @KineticTunable(label = "Drive",
-            description = "Drive motor directions, wheel and gearing facts, and TeleOp speeds.")
+            description = "Drive motor directions, wheel and gearing facts, battery reading, and TeleOp speeds.")
     public static final class Drive {
         private Drive() {
         }
@@ -175,8 +175,16 @@ public final class RobotConstants {
                 description = "Encoder ticks per turn of the motor's output shaft (a goBILDA 312 RPM motor is 537.7).")
         public static double TICKS_PER_REV = 537.7;
         @KineticTunable(label = "Gear ratio", units = "ratio", min = 0.01, max = 100, step = 0.01, whileRunning = false,
-                description = "Wheel turns per motor output turn: 1 for direct drive, below 1 when geared down.")
+                description = "Motor output turns per wheel turn: 1 for direct drive, above 1 when geared down.")
         public static double GEAR_RATIO = 1.0;
+
+        // Battery (volts-mode feedforward in kinetic.project.json divides by the filtered battery voltage)
+        @KineticTunable(label = "Battery filter", units = "share", min = 0.01, max = 1, step = 0.01,
+                description = "How much of each new battery reading the filtered voltage takes; 1 uses each reading.")
+        public static double BATTERY_FILTER = 0.1;
+        @KineticTunable(label = "Battery read spacing", units = "loops", min = 1, max = 50, step = 1,
+                description = "The drive reads the battery once every this many loops (each read costs bus time).")
+        public static int BATTERY_EVERY_LOOPS = 5;
 
         // TeleOp
         @KineticTunable(label = "TeleOp drive speed", units = "power", min = 0, max = 1, step = 0.05,
@@ -229,16 +237,17 @@ public final class RobotConstants {
                 description = "Flip it if y counts down when the robot strafes left.")
         public static EncoderDirection PINPOINT_Y_DIRECTION = EncoderDirection.FORWARD;
 
-        // SparkFun OTOS (offset in the OTOS convention: x right, y forward, heading counterclockwise)
+        // SparkFun OTOS (offset in the robot frame the localizer and Drive Tuning use: x forward, y left, heading
+        // counterclockwise, from the tracking center)
         @KineticTunable(label = "OTOS x offset", units = "in", min = -24, max = 24, step = 0.05, whileRunning = false,
-                description = "How far right of the tracking center the OTOS is; left is negative.")
+                description = "How far forward of the tracking center the OTOS is; behind is negative.")
         public static double OTOS_OFFSET_X_IN = 0.0;
         @KineticTunable(label = "OTOS y offset", units = "in", min = -24, max = 24, step = 0.05, whileRunning = false,
-                description = "How far forward of the tracking center the OTOS is; behind is negative.")
+                description = "How far left of the tracking center the OTOS is; right is negative.")
         public static double OTOS_OFFSET_Y_IN = 0.0;
         @KineticTunable(label = "OTOS heading offset", units = "deg", min = -180, max = 180, step = 0.5,
                 whileRunning = false,
-                description = "The OTOS's rotation on the robot, counterclockwise from facing forward.")
+                description = "The angle from the robot's front to the OTOS's X arrow, counterclockwise.")
         public static double OTOS_OFFSET_HEADING_DEG = 0.0;
         @KineticTunable(label = "OTOS linear scalar", units = "scale", min = 0.872, max = 1.127, step = 0.001,
                 whileRunning = false,
@@ -789,6 +798,14 @@ public final class RobotConstants {
         @KineticTunable(label = "Vision heading trust", units = "deg", min = 0.1, max = 180, step = 0.1,
                 description = "Standard deviation of a vision heading; smaller trusts vision more.")
         public static double FUSION_HEADING_STD_DEV_DEG = 5.0;
+        // Odometry trust for the pose estimator (its defaults are 1 in and 0.05 rad, which is 2.865 deg); larger
+        // values let vision correct the pose more
+        @KineticTunable(label = "Odometry position trust", units = "in", min = 0.01, max = 100, step = 0.01,
+                description = "Standard deviation of the odometry position one second after a vision fix.")
+        public static double FUSION_ODOMETRY_XY_STD_DEV_IN = 1.0;
+        @KineticTunable(label = "Odometry heading trust", units = "deg", min = 0.01, max = 180, step = 0.01,
+                description = "Standard deviation of the odometry heading one second after a vision fix.")
+        public static double FUSION_ODOMETRY_HEADING_STD_DEV_DEG = 2.865;
         @KineticTunable(label = "Max frame age", units = "ms", min = 10, max = 2000, step = 10,
                 description = "A vision result older than this is ignored.")
         public static double MAX_FRAME_AGE_MS = 250.0;

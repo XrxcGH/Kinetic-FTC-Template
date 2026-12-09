@@ -1,0 +1,244 @@
+package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
+
+import com.kinetic.auto.KineticCommand;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.Topic;
+
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Arm (the IO layer variant) on a fake ArmIO: inputs are read once per loop and published, the control reads only
+ * the inputs, the homing state machine (stall, limit switch, and timeout), the zero carried to a new Arm, setpoint
+ * selection and limits, cosine gravity, and at target.
+ */
+public class ArmControllerTest {
+    private static final double EPS = 1e-9;
+    private static final double DT = 0.02;
+
+    /** An arm the test moves by hand. */
+    static final class FakeArmIO implements Arm.ArmIO {
+        double positionTicks;
+        double velocityTicks;
+        double batteryVolts = 12.0;
+        boolean limitPressed;
+        double volts;
+        int reads;
+        int writes;
+
+        @Override
+        public void updateInputs(Arm.ArmInputs inputs) {
+            inputs.positionTicks = positionTicks;
+            inputs.velocityTicks = velocityTicks;
+            inputs.batteryVolts = batteryVolts;
+            inputs.limitPressed = limitPressed;
+            inputs.motorVolts = volts;
+            reads++;
+        }
+
+        @Override
+        public void setVolts(double v) {
+            volts = v;
+            writes++;
+        }
+    }
+
+    private TestClock clock;
+    private FakeArmIO io;
+    private boolean hasLimit;
+    private double scoreDeg;
+
+    @Before
+    public void setUp() {
+        clock = new TestClock().install();
+        Arm.forgetZero();
+        hasLimit = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH;
+        scoreDeg = RobotConstants.Mechanisms.Arm.SCORE_DEG;
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = false;
+        io = new FakeArmIO();
+    }
+
+    @After
+    public void tearDown() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = hasLimit;
+        RobotConstants.Mechanisms.Arm.SCORE_DEG = scoreDeg;
+        Arm.forgetZero();
+        TestClock.uninstall();
+    }
+
+    private void step(Arm arm) {
+        clock.advance(DT);
+        arm.update();
+    }
+
+    private double ticks(double deg) {
+        return deg * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG;
+    }
+
+    /** An arm homed on a stall with the encoder reading {@code zeroTicks} on the bottom stop. */
+    private Arm homedArm(double zeroTicks) {
+        io.positionTicks = zeroTicks;
+        Arm arm = new Arm(io);
+        for (int i = 0; i < 40 && !arm.isHomed(); i++) step(arm);
+        assertTrue(arm.isHomed());
+        return arm;
+    }
+
+    @Test
+    public void inputsAreReadOncePerLoopAndPublished() {
+        io.positionTicks = 42;
+        io.velocityTicks = -7;
+        Arm arm = new Arm(io);
+        step(arm);
+        assertEquals(1, io.reads);
+        assertEquals(1, io.writes);
+        assertEquals(42, arm.inputs().positionTicks, EPS);
+        assertEquals(-7, arm.inputs().velocityTicks, EPS);
+        step(arm);
+        assertEquals(2, io.reads);
+        Topic t = KineticCore.get().topics().get(Arm.NAME + "/positionTicks");
+        assertNotNull("Kinetic.inputs published the inputs", t);
+        assertEquals(42.0, (Double) t.value(), EPS);
+        assertEquals("ticks", t.meta().get("units"));
+    }
+
+    @Test
+    public void homesOnAStallThenZeroesThere() {
+        io.positionTicks = 300;
+        Arm arm = new Arm(io);
+        step(arm);
+        assertEquals("homing drives down at HOME_VOLTS", -RobotConstants.Mechanisms.Arm.HOME_VOLTS, io.volts, 1e-9);
+        assertFalse(arm.isHomed());
+        io.velocityTicks = -200; // swinging down
+        for (int i = 0; i < 30; i++) step(arm);
+        assertFalse(arm.isHomed());
+        io.velocityTicks = 0; // resting on the bottom stop
+        for (int i = 0; i < 30 && !arm.isHomed(); i++) step(arm);
+        assertTrue(arm.isHomed());
+        assertEquals(0, io.volts, EPS);
+        io.positionTicks = 300 + ticks(20);
+        step(arm);
+        assertEquals(20, arm.position(), 1e-6);
+    }
+
+    @Test
+    public void homesOnTheLimitSwitchWhenItHasOne() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        Arm arm = new Arm(io);
+        for (int i = 0; i < 50; i++) step(arm);
+        assertFalse("a stall does not count with a switch", arm.isHomed());
+        io.limitPressed = true;
+        step(arm);
+        assertTrue(arm.isHomed());
+    }
+
+    @Test
+    public void homingTimesOut() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        Arm arm = new Arm(io);
+        for (double t = 0; t <= RobotConstants.Mechanisms.Arm.HOME_TIMEOUT_S + 0.1; t += DT) step(arm);
+        assertTrue(arm.homingFailed());
+        assertEquals(0, io.volts, EPS);
+        arm.rehome();
+        step(arm);
+        assertTrue(io.volts < 0);
+    }
+
+    @Test
+    public void zeroCarriesOverToTheNextArm() {
+        homedArm(80);
+        FakeArmIO teleOp = new FakeArmIO();
+        teleOp.positionTicks = 80 + ticks(45);
+        Arm second = new Arm(teleOp);
+        assertTrue(second.isHomed());
+        clock.advance(DT);
+        second.update();
+        assertEquals(45, second.position(), 1e-6);
+    }
+
+    @Test
+    public void setpointsAreSelectedFollowedLiveAndClamped() {
+        Arm arm = homedArm(0);
+        arm.goTo(Arm.Setpoint.SCORE);
+        step(arm);
+        assertSame(Arm.Setpoint.SCORE, arm.setpoint());
+        assertEquals(RobotConstants.Mechanisms.Arm.SCORE_DEG, arm.goal(), EPS);
+        RobotConstants.Mechanisms.Arm.SCORE_DEG = 100;
+        step(arm);
+        assertEquals(100, arm.goal(), EPS);
+        arm.goTo(Arm.Setpoint.STOW);
+        step(arm);
+        assertEquals(RobotConstants.Mechanisms.Arm.STOW_DEG, arm.goal(), EPS);
+        arm.goTo(720);
+        step(arm);
+        assertEquals(RobotConstants.Mechanisms.Arm.MAX_DEG, arm.goal(), EPS);
+        arm.goTo(-720);
+        step(arm);
+        assertEquals(RobotConstants.Mechanisms.Arm.MIN_DEG, arm.goal(), EPS);
+    }
+
+    @Test
+    public void holdingLevelTakesKgAndHoldingUprightTakesNone() {
+        Arm arm = homedArm(0);
+        double level = RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG;
+        io.positionTicks = ticks(level);
+        arm.goTo(level);
+        for (int i = 0; i < 5; i++) step(arm);
+        assertEquals("cosine gravity: all of kG with the arm level", RobotConstants.Mechanisms.Arm.KG, io.volts, 1e-6);
+
+        double upright = level + 90;
+        io.positionTicks = ticks(upright);
+        arm.stop();
+        arm.goTo(upright);
+        for (int i = 0; i < 5; i++) step(arm);
+        assertEquals("none of kG with the arm upright", 0, io.volts, 1e-6);
+    }
+
+    @Test
+    public void voltsStayWithinMaxPower() {
+        Arm arm = homedArm(0);
+        arm.goTo(Arm.Setpoint.SCORE);
+        for (int i = 0; i < 100; i++) {
+            step(arm);
+            assertTrue(Math.abs(io.volts) <= RobotConstants.Mechanisms.Arm.MAX_POWER * io.batteryVolts + 1e-6);
+        }
+    }
+
+    @Test
+    public void aNewCommandIsNotFinishedOnTheLastMovesAtTarget() {
+        Arm arm = homedArm(0);
+        arm.goTo(Arm.Setpoint.SCORE);
+        io.positionTicks = ticks(RobotConstants.Mechanisms.Arm.SCORE_DEG);
+        for (int i = 0; i < 200; i++) step(arm);
+        assertTrue(arm.atTarget());
+        // the auto runner calls initialize() and isFinished() in the same loop, before the arm's update()
+        KineticCommand stow = arm.command(Arm.Setpoint.STOW);
+        stow.initialize();
+        assertFalse("the new move has not started", stow.isFinished());
+        assertEquals(RobotConstants.Mechanisms.Arm.STOW_DEG, arm.goal(), EPS);
+    }
+
+    @Test
+    public void atTargetOnceTheProfileFinishesAtTheGoal() {
+        Arm arm = homedArm(0);
+        arm.goTo(Arm.Setpoint.SCORE);
+        step(arm);
+        assertFalse(arm.atTarget());
+        io.positionTicks = ticks(RobotConstants.Mechanisms.Arm.SCORE_DEG);
+        for (int i = 0; i < 200; i++) step(arm);
+        assertTrue(arm.atTarget());
+        assertTrue(arm.command(Arm.Setpoint.SCORE).isFinished());
+        arm.stop();
+        assertEquals(0, io.volts, EPS);
+        assertFalse(arm.atTarget());
+        assertTrue("no target after stop", Double.isNaN(arm.goal()));
+    }
+}

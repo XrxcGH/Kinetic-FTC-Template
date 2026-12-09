@@ -275,6 +275,41 @@ public class RobotConstantsTest {
     }
 
     @Test
+    public void driveBatteryAndGearingDefaults() throws Exception {
+        assertEquals("GEAR_RATIO is motor turns per wheel turn; 1 is direct drive", 1.0,
+                RobotConstants.Drive.GEAR_RATIO, 0);
+        String gear = RobotConstants.Drive.class.getField("GEAR_RATIO").getAnnotation(KineticTunable.class)
+                .description();
+        assertTrue("GEAR_RATIO says motor turns per wheel turn: " + gear,
+                gear.startsWith("Motor output turns per wheel turn"));
+        assertTrue("BATTERY_FILTER is a share from 0 to 1",
+                RobotConstants.Drive.BATTERY_FILTER > 0 && RobotConstants.Drive.BATTERY_FILTER <= 1);
+        assertEquals("the drive filters as it did before the constant", 0.1, RobotConstants.Drive.BATTERY_FILTER, 0);
+        assertEquals("the drive reads the battery every 5 loops, as Kinetic's tuners do", 5,
+                RobotConstants.Drive.BATTERY_EVERY_LOOPS);
+        assertEquals(int.class, RobotConstants.Drive.class.getField("BATTERY_EVERY_LOOPS").getType());
+    }
+
+    @Test
+    public void otosOffsetsUseTheRobotFrame() throws Exception {
+        String x = RobotConstants.Localizer.class.getField("OTOS_OFFSET_X_IN").getAnnotation(KineticTunable.class)
+                .description();
+        String y = RobotConstants.Localizer.class.getField("OTOS_OFFSET_Y_IN").getAnnotation(KineticTunable.class)
+                .description();
+        assertTrue("OTOS x is forward (the localizer and Drive Tuning frame): " + x, x.contains("forward"));
+        assertTrue("OTOS y is left (the localizer and Drive Tuning frame): " + y, y.contains("left"));
+    }
+
+    @Test
+    public void fusionOdometryTrustMatchesThePoseEstimatorDefaults() {
+        // KineticPoseEstimator.odometryStdDevs defaults to (1 in, 1 in, 0.05 rad)
+        assertEquals(1.0, RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN, 0);
+        assertEquals(Math.toDegrees(0.05), RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG, 0.001);
+        assertTrue(REGISTERED.containsKey("RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN"));
+        assertTrue(REGISTERED.containsKey("RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG"));
+    }
+
+    @Test
     public void mechanismsAndVisionAreOffByDefault() throws Exception {
         List<String> names = new ArrayList<String>();
         for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {

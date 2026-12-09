@@ -13,6 +13,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -27,6 +28,9 @@ public class MecanumDriveTest {
     private double slowScale;
     private boolean fieldCentricDefault;
     private double deadband;
+    private double gearRatio;
+    private double batteryFilter;
+    private int batteryEveryLoops;
 
     private FakeDriveIO io;
     private FakePose pose;
@@ -58,6 +62,9 @@ public class MecanumDriveTest {
         slowScale = RobotConstants.Drive.SLOW_MODE_SCALE;
         fieldCentricDefault = RobotConstants.Drive.FIELD_CENTRIC;
         deadband = RobotConstants.Controls.STICK_DEADBAND;
+        gearRatio = RobotConstants.Drive.GEAR_RATIO;
+        batteryFilter = RobotConstants.Drive.BATTERY_FILTER;
+        batteryEveryLoops = RobotConstants.Drive.BATTERY_EVERY_LOOPS;
         RobotConstants.Drive.TELEOP_DRIVE_SPEED = 1.0;
         RobotConstants.Drive.TELEOP_TURN_SPEED = 1.0;
         RobotConstants.Drive.SLOW_MODE_SCALE = 0.4;
@@ -75,6 +82,15 @@ public class MecanumDriveTest {
         RobotConstants.Drive.SLOW_MODE_SCALE = slowScale;
         RobotConstants.Drive.FIELD_CENTRIC = fieldCentricDefault;
         RobotConstants.Controls.STICK_DEADBAND = deadband;
+        RobotConstants.Drive.GEAR_RATIO = gearRatio;
+        RobotConstants.Drive.BATTERY_FILTER = batteryFilter;
+        RobotConstants.Drive.BATTERY_EVERY_LOOPS = batteryEveryLoops;
+    }
+
+    /** A project whose feedforward is in volts, so the drive reads the battery. */
+    private static KineticProject voltsProject() {
+        return KineticProject.parse(
+                "{\"version\":1,\"controller\":{\"feedforward\":{\"kV\":0.5,\"units\":\"volts\"}}}");
     }
 
     private void assertPowers(double fl, double fr, double bl, double br) {
@@ -262,15 +278,53 @@ public class MecanumDriveTest {
         drive.update();
         assertEquals("power-mode feedforward never needs the battery", 0, io.batteryReads);
 
-        KineticProject volts = KineticProject.parse(
-                "{\"version\":1,\"controller\":{\"feedforward\":{\"kV\":0.5,\"units\":\"volts\"}}}");
-        MecanumDrive d = new MecanumDrive(io, pose, volts, null);
+        RobotConstants.Drive.BATTERY_EVERY_LOOPS = 5;
+        MecanumDrive d = new MecanumDrive(io, pose, voltsProject(), null);
         d.update();
         assertEquals("the first update reads the battery", 1, io.batteryReads);
         for (int i = 0; i < 4; i++) d.update();
         assertEquals(1, io.batteryReads);
         d.update();
         assertEquals(2, io.batteryReads);
+    }
+
+    @Test
+    public void batteryReadSpacingFollowsTheConstant() {
+        RobotConstants.Drive.BATTERY_EVERY_LOOPS = 2;
+        MecanumDrive d = new MecanumDrive(io, pose, voltsProject(), null);
+        for (int i = 0; i < 5; i++) d.update();
+        assertEquals("loops 1, 3, and 5 read the battery", 3, io.batteryReads);
+
+        RobotConstants.Drive.BATTERY_EVERY_LOOPS = 1; // tuned live: every loop from now on
+        d.update();
+        d.update();
+        assertEquals(5, io.batteryReads);
+
+        RobotConstants.Drive.BATTERY_EVERY_LOOPS = 0; // out of range: treated as every loop
+        d.update();
+        assertEquals(6, io.batteryReads);
+    }
+
+    @Test
+    public void batteryFilterFollowsTheConstant() {
+        RobotConstants.Drive.BATTERY_EVERY_LOOPS = 1;
+        RobotConstants.Drive.BATTERY_FILTER = 0.1;
+        MecanumDrive d = new MecanumDrive(io, pose, voltsProject(), null);
+        io.volts = 12.0;
+        d.update();
+        assertEquals("the first reading is taken as it is", 12.0, d.filteredBatteryVolts(), EPS);
+        io.volts = 11.0;
+        d.update();
+        assertEquals(12.0 - 0.1, d.filteredBatteryVolts(), EPS);
+
+        RobotConstants.Drive.BATTERY_FILTER = 1.0; // each reading as it is
+        io.volts = 10.0;
+        d.update();
+        assertEquals(10.0, d.filteredBatteryVolts(), EPS);
+
+        io.volts = Double.NaN; // no reading: the filtered value is kept
+        d.update();
+        assertEquals(10.0, d.filteredBatteryVolts(), EPS);
     }
 
     @Test
@@ -325,8 +379,8 @@ public class MecanumDriveTest {
 
     @Test
     public void chassisSpeedsComeFromTheWheelVelocities() {
-        double inPerTick = RobotConstants.Drive.GEAR_RATIO * Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / RobotConstants.Drive.TICKS_PER_REV;
+        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / (RobotConstants.Drive.TICKS_PER_REV * RobotConstants.Drive.GEAR_RATIO);
         io.velocities[0] = 100;
         io.velocities[1] = 100;
         io.velocities[2] = 100;
@@ -349,6 +403,21 @@ public class MecanumDriveTest {
         assertEquals(0, c[0], 1e-9);
         assertEquals(0, c[1], 1e-9);
         assertEquals(100 * inPerTick / r, c[2], 1e-9);
+    }
+
+    @Test
+    public void gearRatioIsMotorTurnsPerWheelTurn() {
+        RobotConstants.Drive.GEAR_RATIO = 1.0;
+        for (int i = 0; i < 4; i++) io.velocities[i] = 200;
+        drive.update();
+        double direct = drive.chassisSpeeds()[0];
+        assertTrue(direct > 0);
+
+        RobotConstants.Drive.GEAR_RATIO = 2.0; // geared down 2:1: the wheel turns once per two motor turns
+        assertEquals("the same motor speed rolls the wheel half as fast", direct / 2, drive.chassisSpeeds()[0], 1e-9);
+
+        RobotConstants.Drive.GEAR_RATIO = 0;
+        assertNull("a gear ratio of 0 is not usable", drive.chassisSpeeds());
     }
 
     @Test

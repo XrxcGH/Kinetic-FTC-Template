@@ -38,16 +38,6 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 public class MecanumDrive implements KineticDrivetrain {
     /** The Kinetic topic group the drive publishes under. */
     public static final String TOPIC_NAME = "Drive";
-    /**
-     * How much of each new battery reading the filtered voltage takes (0 to 1). Volts-mode feedforward divides by the
-     * filtered voltage, so a short dip does not jerk the robot.
-     */
-    private static final double VOLTAGE_FILTER = 0.1;
-    /**
-     * Volts mode reads the battery on every this many {@link #update()} calls (each hub's voltage is a separate bus
-     * read, not part of the bulk cache); Kinetic's drive and mechanism tuners use the same spacing.
-     */
-    private static final int BATTERY_EVERY_LOOPS = 5;
 
     private final DriveIO io;
     private final KineticDrivetrains.PoseSource poseSource;
@@ -65,7 +55,8 @@ public class MecanumDrive implements KineticDrivetrain {
     /** The last value seen in {@code RobotConstants.Drive.FIELD_CENTRIC}, so a live change in Kinetic is followed. */
     private boolean fieldCentricConstant = RobotConstants.Drive.FIELD_CENTRIC;
     private boolean fieldCentric = fieldCentricConstant;
-    private int loopsSinceBattery = BATTERY_EVERY_LOOPS;
+    private boolean batteryRead;
+    private int loopsSinceBattery;
     private double headingOffsetRad;
     private double filteredVolts = Double.NaN;
     private double commandForward;
@@ -229,16 +220,22 @@ public class MecanumDrive implements KineticDrivetrain {
 
     /**
      * Call once per loop, after driving: reads the wheel velocities and, when the project's feedforward is in volts,
-     * the battery voltage every few loops (the filtered voltage feeds volts-mode feedforward), then publishes the
-     * drive's Kinetic topics.
+     * the battery voltage on the first loop and then every {@code RobotConstants.Drive.BATTERY_EVERY_LOOPS} loops
+     * (each hub's voltage is a separate bus read, not part of the bulk cache; Kinetic's drive and mechanism tuners use
+     * the same spacing by default), then publishes the drive's Kinetic topics. Each reading moves the filtered voltage
+     * by {@code RobotConstants.Drive.BATTERY_FILTER} of the difference; volts-mode feedforward divides by the filtered
+     * voltage, so a short dip does not jerk the robot.
      */
     public void update() {
         io.readVelocities(velocities);
-        if (mecanum.isVolts() && ++loopsSinceBattery >= BATTERY_EVERY_LOOPS) {
+        if (mecanum.isVolts() && (!batteryRead
+                || ++loopsSinceBattery >= Math.max(1, RobotConstants.Drive.BATTERY_EVERY_LOOPS))) {
+            batteryRead = true;
             loopsSinceBattery = 0;
             double v = io.batteryVolts();
             if (v > 0 && !Double.isInfinite(v)) {
-                filteredVolts = Double.isNaN(filteredVolts) ? v : filteredVolts + VOLTAGE_FILTER * (v - filteredVolts);
+                double share = clamp01(RobotConstants.Drive.BATTERY_FILTER);
+                filteredVolts = Double.isNaN(filteredVolts) ? v : filteredVolts + share * (v - filteredVolts);
                 mecanum.batteryVolts(filteredVolts);
             }
         }
@@ -254,12 +251,13 @@ public class MecanumDrive implements KineticDrivetrain {
     /**
      * The measured robot-relative chassis speeds {forward in/s, left in/s, counter-clockwise rad/s} from the last
      * {@link #update()}'s wheel velocities and {@code RobotConstants.Drive}'s wheel diameter, ticks per revolution, and
-     * gear ratio; null when those facts or the project's track width and wheelbase are not usable.
+     * gear ratio (motor output turns per wheel turn); null when those facts or the project's track width and wheelbase
+     * are not usable.
      */
     public double[] chassisSpeeds() {
         double ticksPerRev = RobotConstants.Drive.TICKS_PER_REV;
-        double inPerTick = RobotConstants.Drive.GEAR_RATIO * Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / ticksPerRev;
+        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
         if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick) || !(turnRadiusIn > 0)) return null;
         double fl = velocities[DriveIO.FRONT_LEFT] * inPerTick;
         double fr = velocities[DriveIO.FRONT_RIGHT] * inPerTick;
@@ -269,6 +267,11 @@ public class MecanumDrive implements KineticDrivetrain {
         double left = (-fl + fr + bl - br) / 4 / strafeMultiplier;
         double omega = (-fl + fr - bl + br) / 4 / turnRadiusIn;
         return new double[]{forward, left, omega};
+    }
+
+    /** The filtered battery voltage volts-mode feedforward divides by; NaN before the first good reading. */
+    double filteredBatteryVolts() {
+        return filteredVolts;
     }
 
     /** The last power sent to a wheel ({@link DriveIO#FRONT_LEFT} and so on). */

@@ -104,11 +104,12 @@ public final class Units {
     // ------------------------------------------------------------------------------------------------ wheels
 
     /**
-     * Inches a wheel rolls per encoder tick: π · wheel diameter (in) · gear ratio / ticks per revolution, with the gear
-     * ratio as wheel turns per motor output turn (RobotConstants.Drive.GEAR_RATIO's meaning).
+     * Inches a wheel rolls per encoder tick: π · wheel diameter (in) / (ticks per revolution · gear ratio), with the
+     * gear ratio as motor output turns per wheel turn (RobotConstants.Drive.GEAR_RATIO's meaning, and the Kinetic
+     * project's robot.motor.gearRatio): 1 for direct drive, above 1 when geared down.
      */
     public static double inchesPerTick(double wheelDiameterIn, double ticksPerRev, double gearRatio) {
-        return Math.PI * wheelDiameterIn * gearRatio / ticksPerRev;
+        return Math.PI * wheelDiameterIn / (ticksPerRev * gearRatio);
     }
 
     /** Ticks per second of a motor whose wheel rolls at {@code inchesPerSecond} (same gear ratio meaning). */
