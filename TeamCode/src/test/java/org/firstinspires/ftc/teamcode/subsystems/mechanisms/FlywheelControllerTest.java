@@ -75,7 +75,7 @@ public class FlywheelControllerTest {
     /** Encoder ticks per second for this wheel speed. */
     private static double ticksPerSec(double wheelRpm) {
         return wheelRpm / 60 * RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV
-                / RobotConstants.Mechanisms.Flywheel.GEAR_RATIO;
+                * RobotConstants.Mechanisms.Flywheel.GEAR_RATIO;
     }
 
     /** One loop with the wheel spinning at {@code wheelRpm}. */
@@ -112,12 +112,19 @@ public class FlywheelControllerTest {
 
     @Test
     public void rpmReadsTheWheelThroughTheGearRatio() {
-        RobotConstants.Mechanisms.Flywheel.GEAR_RATIO = 2.0; // the wheel turns twice per motor turn
+        RobotConstants.Mechanisms.Flywheel.GEAR_RATIO = 0.5; // geared up: the wheel turns twice per motor turn
         Flywheel f = new Flywheel(io);
         step(f, 3000);
         assertEquals(3000, f.rpm(), 1e-6);
         assertEquals("half the motor ticks of a direct drive",
                 3000.0 / 60 * RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV / 2, io.velocityTicksPerSec, 1e-9);
+
+        RobotConstants.Mechanisms.Flywheel.GEAR_RATIO = 2.0; // geared down: two motor turns per wheel turn
+        Flywheel down = new Flywheel(io);
+        step(down, 3000);
+        assertEquals(3000, down.rpm(), 1e-6);
+        assertEquals("twice the motor ticks of a direct drive, as Drive.GEAR_RATIO = 2 means",
+                3000.0 / 60 * RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV * 2, io.velocityTicksPerSec, 1e-9);
     }
 
     @Test

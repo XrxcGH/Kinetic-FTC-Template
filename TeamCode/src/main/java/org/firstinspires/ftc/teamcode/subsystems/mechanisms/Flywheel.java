@@ -26,9 +26,10 @@ import org.firstinspires.ftc.teamcode.util.Units;
  * <p>Control: Kinetic's {@link KineticMechanismControl} (type FLYWHEEL) in velocity mode: volt feedforward (kS, kV,
  * kA) plus PID on the speed error, with the speed target ramped at {@code RAMP_RPM_PER_S} so a spin-up does not pull
  * the battery down. The controller works in wheel revolutions (its graphs show rev/s); this class converts the RPM
- * values in RobotConstants (speeds, tolerance, ramp, and the per-RPM gains) on the way in and out. The wheel turns
- * {@code GEAR_RATIO} times per motor turn, so one wheel revolution is {@code TICKS_PER_REV / GEAR_RATIO} encoder
- * ticks. Gains, tolerance, and setpoints are read every loop (tunable live); the rest when the flywheel is built.
+ * values in RobotConstants (speeds, tolerance, ramp, and the per-RPM gains) on the way in and out. {@code GEAR_RATIO}
+ * is motor turns per wheel turn (the same meaning as {@code Drive.GEAR_RATIO}: above 1 when geared down, below 1 when
+ * geared up), so one wheel revolution is {@code TICKS_PER_REV * GEAR_RATIO} encoder ticks. Gains, tolerance, and
+ * setpoints are read every loop (tunable live); the rest when the flywheel is built.
  *
  * <p>At speed: {@link #atSpeed()} is true once the ramp reached the target and the wheel is within
  * {@code TOLERANCE_RPM} of it. {@link #stop()} lets the wheel coast down (the motors FLOAT at zero power, so they
@@ -145,7 +146,7 @@ public class Flywheel {
         double gear = RobotConstants.Mechanisms.Flywheel.GEAR_RATIO;
         control = new KineticMechanismControl(NAME, KineticMechanismControl.Type.FLYWHEEL)
                 .units("rev")
-                .ticksPerUnit(gear > 0 ? RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV / gear
+                .ticksPerUnit(gear > 0 ? RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV * gear
                         : RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV)
                 .maxPower(RobotConstants.Mechanisms.Flywheel.MAX_POWER)
                 .velocityRamp(perSecond(RobotConstants.Mechanisms.Flywheel.RAMP_RPM_PER_S));

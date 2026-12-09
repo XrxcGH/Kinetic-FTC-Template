@@ -175,7 +175,8 @@ public final class RobotConstants {
                 description = "Encoder ticks per turn of the motor's output shaft (a goBILDA 312 RPM motor is 537.7).")
         public static double TICKS_PER_REV = 537.7;
         @KineticTunable(label = "Gear ratio", units = "ratio", min = 0.01, max = 100, step = 0.01, whileRunning = false,
-                description = "Motor output turns per wheel turn: 1 for direct drive, above 1 when geared down.")
+                description = "Motor output turns per wheel turn: 1 for direct drive, above 1 when geared down, "
+                        + "below 1 when geared up.")
         public static double GEAR_RATIO = 1.0;
 
         // Battery (volts-mode feedforward in kinetic.project.json divides by the filtered battery voltage)
@@ -541,7 +542,9 @@ public final class RobotConstants {
                     description = "Encoder ticks per turn of the motor shaft (28 for a bare goBILDA or REV motor).")
             public static double TICKS_PER_REV = 28.0;
             @KineticTunable(label = "Flywheel gear ratio", units = "ratio", min = 0.1, max = 20, step = 0.01,
-                    whileRunning = false, description = "Wheel turns per motor turn: above 1 when geared up.")
+                    whileRunning = false,
+                    description = "Motor turns per flywheel turn: 1 for direct drive, above 1 when geared down, "
+                            + "below 1 when geared up (0.5 when the wheel turns twice per motor turn).")
             public static double GEAR_RATIO = 1.0;
 
             // Limits
