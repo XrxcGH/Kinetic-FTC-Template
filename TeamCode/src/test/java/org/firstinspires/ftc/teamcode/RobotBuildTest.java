@@ -1,0 +1,226 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.auto.KineticClock;
+import com.kinetic.auto.KineticCommands;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.LogSink;
+
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
+import org.firstinspires.ftc.teamcode.util.LedSignals;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * How Robot builds itself (C8): only ENABLED mechanisms are built, an enabled one whose device is missing logs one
+ * plain line and stays off, and the robot still runs; plus RobotState and the lights it drives.
+ */
+public class RobotBuildTest {
+    private final boolean[] saved = new boolean[8];
+    private final List<String> lines = new ArrayList<String>();
+    private FakeRobotParts parts;
+    private double now = 100;
+
+    @Before
+    public void setUp() {
+        saved[0] = RobotConstants.Mechanisms.Lift.ENABLED;
+        saved[1] = RobotConstants.Mechanisms.Arm.ENABLED;
+        saved[2] = RobotConstants.Mechanisms.Flywheel.ENABLED;
+        saved[3] = RobotConstants.Mechanisms.Turret.ENABLED;
+        saved[4] = RobotConstants.Mechanisms.Intake.ENABLED;
+        saved[5] = RobotConstants.Mechanisms.Claw.ENABLED;
+        saved[6] = RobotConstants.Vision.ENABLED;
+        saved[7] = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
+        enableAll(false);
+        KineticCommands.setClock(new KineticClock() {
+            @Override
+            public double nowS() {
+                return now;
+            }
+        });
+        parts = new FakeRobotParts(1);
+        lines.clear();
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                if (Robot.NAME.equals(src)) lines.add(level + ": " + msg);
+            }
+        });
+    }
+
+    @After
+    public void tearDown() {
+        KineticCore.get().setLogSink(null);
+        KineticCommands.setClock(null);
+        RobotConstants.Mechanisms.Lift.ENABLED = saved[0];
+        RobotConstants.Mechanisms.Arm.ENABLED = saved[1];
+        RobotConstants.Mechanisms.Flywheel.ENABLED = saved[2];
+        RobotConstants.Mechanisms.Turret.ENABLED = saved[3];
+        RobotConstants.Mechanisms.Intake.ENABLED = saved[4];
+        RobotConstants.Mechanisms.Claw.ENABLED = saved[5];
+        RobotConstants.Vision.ENABLED = saved[6];
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = saved[7];
+        Lift.forgetZero();
+        Arm.forgetZero();
+        Turret.forgetZero();
+    }
+
+    private static void enableAll(boolean on) {
+        RobotConstants.Mechanisms.Lift.ENABLED = on;
+        RobotConstants.Mechanisms.Arm.ENABLED = on;
+        RobotConstants.Mechanisms.Flywheel.ENABLED = on;
+        RobotConstants.Mechanisms.Turret.ENABLED = on;
+        RobotConstants.Mechanisms.Intake.ENABLED = on;
+        RobotConstants.Mechanisms.Claw.ENABLED = on;
+    }
+
+    private void update(Robot r) {
+        now += 0.02;
+        r.update();
+    }
+
+    @Test
+    public void theDefaultsBuildNoMechanism() {
+        assertFalse("the template ships with every mechanism off", saved[0] || saved[1] || saved[2] || saved[3]
+                || saved[4] || saved[5]);
+        Robot r = new Robot(parts);
+        assertTrue("a disabled mechanism is never built", parts.built.isEmpty());
+        assertNull(r.lift());
+        assertNull(r.arm());
+        assertNull(r.flywheel());
+        assertNull(r.turret());
+        assertNull(r.intake());
+        assertNull(r.claw());
+        assertTrue(r.superstructure().empty());
+        assertEquals("", r.offMechanisms());
+        assertTrue("nothing to log", lines.isEmpty());
+        assertFalse(r.fault());
+        r.start(RobotState.Mode.TELEOP);
+        update(r);
+        assertFalse("the superstructure's commands are no-ops", r.superstructure().intake());
+    }
+
+    @Test
+    public void everyEnabledMechanismIsBuilt() {
+        enableAll(true);
+        Robot r = new Robot(parts);
+        assertEquals(Arrays.asList("Lift", "Arm", "Flywheel", "Turret", "Intake", "Claw"), parts.built);
+        assertNotNull(r.lift());
+        assertNotNull(r.arm());
+        assertNotNull(r.flywheel());
+        assertNotNull(r.turret());
+        assertNotNull(r.intake());
+        assertNotNull(r.claw());
+        assertTrue(lines.isEmpty());
+        r.start(RobotState.Mode.TELEOP);
+        update(r);
+        assertTrue(parts.count("lift.read") > 0);
+        assertEquals(1, parts.count("arm.read"));
+        assertTrue(parts.count("turret.read") > 0);
+    }
+
+    @Test
+    public void aMissingDeviceTurnsThatMechanismOffWithOneLine() {
+        RobotConstants.Mechanisms.Lift.ENABLED = true;
+        RobotConstants.Mechanisms.Claw.ENABLED = true;
+        parts.missing.add("Lift");
+        Robot r = new Robot(parts);
+        assertNull("the lift stays off", r.lift());
+        assertNotNull("the claw is built", r.claw());
+        assertEquals("Lift", r.offMechanisms());
+        assertEquals(1, lines.size());
+        String line = lines.get(0);
+        assertTrue(line, line.startsWith("warn: Lift is off: "));
+        assertTrue("names the device: " + line, line.contains("\"liftMotor\""));
+        assertTrue("names the fix: " + line, line.contains("RobotConstants.Mechanisms.Lift.ENABLED to false"));
+        assertTrue("one sentence each, no double period: " + line, !line.contains(".."));
+
+        r.start(RobotState.Mode.TELEOP);
+        update(r);
+        assertTrue("the light shows a fault", r.fault());
+        assertSame(LedSignals.Signal.FAULT, r.leds().shown());
+        assertTrue("the claw still works", r.superstructure().eject());
+        assertEquals("still one line", 1, lines.size());
+    }
+
+    @Test
+    public void twoMissingDevicesLogTwoLines() {
+        enableAll(true);
+        parts.missing.add("Arm");
+        parts.missing.add("Intake");
+        Robot r = new Robot(parts);
+        assertEquals("Arm, Intake", r.offMechanisms());
+        assertEquals(2, lines.size());
+        assertNull(r.arm());
+        assertNull(r.intake());
+        assertNotNull(r.lift());
+    }
+
+    @Test
+    public void aMissingCameraIsAFault() {
+        RobotConstants.Vision.ENABLED = true;
+        Robot ok = new Robot(parts);
+        assertFalse(ok.fault());
+        parts.cameraMissing = true;
+        Robot missing = new Robot(parts);
+        assertFalse(missing.vision().enabled());
+        assertTrue("an enabled camera that is missing is a fault", missing.fault());
+        update(missing);
+        assertSame(LedSignals.Signal.FAULT, missing.leds().shown());
+        RobotConstants.Vision.ENABLED = false;
+        Robot off = new Robot(parts);
+        assertFalse("vision turned off on purpose is no fault", off.fault());
+    }
+
+    @Test
+    public void robotStateFollowsTheRobot() {
+        RobotConstants.Mechanisms.Intake.ENABLED = true;
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Robot r = new Robot(parts);
+        RobotState s = r.state();
+        assertSame(RobotState.Mode.INIT, s.mode);
+        assertSame(RobotConstants.Field.ALLIANCE, s.alliance);
+        s.alliance("Blue");
+        assertSame(RobotConstants.Alliance.BLUE, s.alliance);
+        s.alliance("purple");
+        assertSame("an unknown name is ignored", RobotConstants.Alliance.BLUE, s.alliance);
+        parts.localizer.pose[0] = 12;
+        parts.localizer.pose[1] = -3;
+        parts.localizer.pose[2] = 0.25;
+        update(r);
+        assertEquals(12, s.x, 1e-9);
+        assertEquals(-3, s.y, 1e-9);
+        assertEquals(0.25, s.headingRad, 1e-9);
+        assertSame(RobotState.PoseSource.ODOMETRY, s.poseSource);
+        assertTrue(s.heldKnown);
+        assertEquals(0, s.heldCount);
+        assertSame("INIT: ready", LedSignals.Signal.READY, r.leds().shown());
+
+        r.start(RobotState.Mode.TELEOP);
+        update(r);
+        assertSame("after START: the alliance color", LedSignals.Signal.ALLIANCE_BLUE, r.leds().shown());
+        r.superstructure().intake();
+        update(r);
+        assertSame(Superstructure.State.INTAKE, s.superstructure);
+        assertSame(LedSignals.Signal.INTAKING, r.leds().shown());
+        parts.intakeIO.distanceCm = 0;
+        update(r);
+        assertEquals(1, s.heldCount);
+        assertTrue(s.holdsPiece());
+        assertSame("a held piece stows", Superstructure.State.STOW, s.superstructure);
+        assertSame(LedSignals.Signal.HAS_GAME_PIECE, r.leds().shown());
+    }
+}

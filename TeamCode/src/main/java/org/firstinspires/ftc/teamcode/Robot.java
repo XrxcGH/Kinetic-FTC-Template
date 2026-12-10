@@ -1,0 +1,528 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.kinetic.Kinetic;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticCommands;
+import com.kinetic.auto.KineticDrivetrains;
+import com.kinetic.auto.KineticFrames;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+
+import org.firstinspires.ftc.teamcode.subsystems.Leds;
+import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIOHardware;
+import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
+import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
+import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Claw;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Flywheel;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
+import org.firstinspires.ftc.teamcode.util.LedSignals;
+
+import java.util.List;
+
+/**
+ * The whole robot, built once from {@link RobotConstants} and updated once per loop. Every OpMode starts here:
+ * <pre>
+ *   Robot robot = Robot.create(hardwareMap);     // init(): builds everything, robot still
+ *   robot.update();                              // init_loop(): sensors and the app, no mechanism moves
+ *   robot.start(RobotState.Mode.TELEOP);         // start(): mechanisms may move from now on
+ *   robot.update();                              // loop(): first, then drive and buttons
+ *   robot.stop();                                // stop()
+ * </pre>
+ *
+ * <p>What it builds, in order: the Kinetic tunables ({@code Kinetic.tunables(RobotConstants.class)}, once, so saved
+ * values apply before anything reads them); every hub in MANUAL bulk caching; the localizer
+ * {@code RobotConstants.Localizer.TYPE} names; the mecanum drive; the camera ({@code Vision.create}, after the
+ * localizer it corrects); only the ENABLED mechanisms (a disabled one is never built, and an enabled one whose device
+ * is missing logs one plain line and stays off, so INIT never crashes on it); the indicator light; and the
+ * {@link Superstructure} over the mechanisms that were built.
+ *
+ * <p>{@link #update()}, once per loop, in this order: one {@code clearBulkCache()} per hub, before any read; the
+ * localizer's update; vision's update; the drive's and (after {@link #start}) each mechanism's update, which also
+ * publishes its topics, then the superstructure's automatic steps; {@link RobotState}; the localizer's, vision's, and
+ * the superstructure's publishes; the lights; and {@code Kinetic.loop()} exactly once, last (the loop time on the
+ * Kinetic app's Robot health card). No allocation per loop in this class.
+ *
+ * <p>Poses: {@link #setPose} moves the localizer and resets vision's pose estimator together, and the drive the autos
+ * use goes through it, so the estimator never counts a pose reset as drift. The localizer's poses are in the Auto
+ * Builder project's frame (the one the autos set the starting pose in); vision is told that frame only when it differs
+ * from {@code Kinetic.setFieldFrame}'s. With {@code RobotConstants.Vision.FUSION_ENABLED} false (the default) vision
+ * runs in SHADOW: the app shows the fused pose and the localizer is never moved.
+ */
+public final class Robot {
+    /** The name in the Kinetic app's log. */
+    public static final String NAME = "Robot";
+
+    /** One hub's bulk cache (a LynxModule on the robot, a fake in unit tests). */
+    public interface Hub {
+        /** Forgets the cached bulk read, so the next read asks the hub again. */
+        void clearBulkCache();
+    }
+
+    /**
+     * Builds each part of the robot; {@link #create(HardwareMap)} builds the real ones, and unit tests pass fakes. A
+     * mechanism method is called only when that mechanism is ENABLED, and may throw when a device is missing.
+     */
+    public interface Parts {
+        /** Every hub, already in MANUAL bulk caching. */
+        Hub[] hubs();
+
+        /** The localizer. */
+        Localizer localizer();
+
+        /** The drive, reading and setting its pose through {@code poseSource}. */
+        MecanumDrive drive(KineticDrivetrains.PoseSource poseSource);
+
+        /** The camera, fusing with {@code localizer} (a Vision that is off when there is none). */
+        Vision vision(Localizer localizer);
+
+        Lift lift();
+
+        Arm arm();
+
+        Flywheel flywheel();
+
+        Turret turret();
+
+        Intake intake();
+
+        Claw claw();
+
+        /** The indicator light (Leds that do nothing when there is none). */
+        Leds leds();
+    }
+
+    private static final Runnable KINETIC_LOOP = new Runnable() {
+        @Override
+        public void run() {
+            Kinetic.loop();
+        }
+    };
+
+    private final Hub[] hubs;
+    private final Localizer localizer;
+    private final KineticDrivetrains.PoseSource localizerView;
+    private final MecanumDrive drive;
+    private final Vision vision;
+    private final Lift lift;
+    private final Arm arm;
+    private final Flywheel flywheel;
+    private final Turret turret;
+    private final Intake intake;
+    private final Claw claw;
+    private final Leds leds;
+    private final Superstructure superstructure;
+    private final RobotState state = new RobotState();
+    private final Runnable kineticLoop;
+    private final String offMechanisms;
+    private final boolean faultAtInit;
+    private boolean started;
+    private boolean fixPending;
+
+    // ------------------------------------------------------------------------------------------------ building
+
+    /** The robot, built from {@code hardwareMap} and RobotConstants. Call it once, in init(), with the robot still. */
+    public static Robot create(HardwareMap hardwareMap) {
+        return new Robot(new HardwareParts(hardwareMap), KINETIC_LOOP);
+    }
+
+    /** The robot built from any {@link Parts} (a simulator, or fakes). */
+    public Robot(Parts parts) {
+        this(parts, KINETIC_LOOP);
+    }
+
+    /** As {@link #Robot(Parts)}, with the call that ends each loop ({@code Kinetic.loop()}; tests count it). */
+    Robot(Parts parts, Runnable kineticLoop) {
+        if (parts == null) throw new IllegalArgumentException("Robot needs its Parts");
+        this.kineticLoop = kineticLoop == null ? KINETIC_LOOP : kineticLoop;
+        Kinetic.tunables(RobotConstants.class);
+        state.alliance = RobotConstants.Field.ALLIANCE; // after the tunables, so a saved value applies
+
+        Hub[] h = parts.hubs();
+        hubs = h == null ? new Hub[0] : h;
+        localizer = parts.localizer();
+        if (localizer == null) throw new IllegalArgumentException("Robot needs a localizer");
+        localizerView = localizer.asPoseSource();
+        drive = parts.drive(new PoseThroughRobot());
+        if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
+        vision = parts.vision(localizer);
+        if (vision == null) throw new IllegalArgumentException("Robot needs a Vision (one that is off is fine)");
+        String frame = localizerFrame();
+        if (!KineticFrames.sameFrame(frame, kineticFrame())) vision.frame(frame);
+
+        StringBuilder off = new StringBuilder();
+        lift = RobotConstants.Mechanisms.Lift.ENABLED ? buildLift(parts, off) : null;
+        arm = RobotConstants.Mechanisms.Arm.ENABLED ? buildArm(parts, off) : null;
+        flywheel = RobotConstants.Mechanisms.Flywheel.ENABLED ? buildFlywheel(parts, off) : null;
+        turret = RobotConstants.Mechanisms.Turret.ENABLED ? buildTurret(parts, off) : null;
+        intake = RobotConstants.Mechanisms.Intake.ENABLED ? buildIntake(parts, off) : null;
+        claw = RobotConstants.Mechanisms.Claw.ENABLED ? buildClaw(parts, off) : null;
+        offMechanisms = off.toString();
+
+        Leds l = parts.leds();
+        leds = l == null ? Leds.none() : l;
+        superstructure = new Superstructure(lift, arm, flywheel, turret, intake, claw);
+        faultAtInit = !offMechanisms.isEmpty() || (RobotConstants.Vision.ENABLED && !vision.enabled());
+        fillState();
+    }
+
+    private Lift buildLift(Parts parts, StringBuilder off) {
+        try {
+            Lift m = parts.lift();
+            if (m != null) return m;
+        } catch (RuntimeException e) {
+            return mechanismOff("Lift", e, off);
+        }
+        return mechanismOff("Lift", null, off);
+    }
+
+    private Arm buildArm(Parts parts, StringBuilder off) {
+        try {
+            Arm m = parts.arm();
+            if (m != null) return m;
+        } catch (RuntimeException e) {
+            return mechanismOff("Arm", e, off);
+        }
+        return mechanismOff("Arm", null, off);
+    }
+
+    private Flywheel buildFlywheel(Parts parts, StringBuilder off) {
+        try {
+            Flywheel m = parts.flywheel();
+            if (m != null) return m;
+        } catch (RuntimeException e) {
+            return mechanismOff("Flywheel", e, off);
+        }
+        return mechanismOff("Flywheel", null, off);
+    }
+
+    private Turret buildTurret(Parts parts, StringBuilder off) {
+        try {
+            Turret m = parts.turret();
+            if (m != null) return m;
+        } catch (RuntimeException e) {
+            return mechanismOff("Turret", e, off);
+        }
+        return mechanismOff("Turret", null, off);
+    }
+
+    private Intake buildIntake(Parts parts, StringBuilder off) {
+        try {
+            Intake m = parts.intake();
+            if (m != null) return m;
+        } catch (RuntimeException e) {
+            return mechanismOff("Intake", e, off);
+        }
+        return mechanismOff("Intake", null, off);
+    }
+
+    private Claw buildClaw(Parts parts, StringBuilder off) {
+        try {
+            Claw m = parts.claw();
+            if (m != null) return m;
+        } catch (RuntimeException e) {
+            return mechanismOff("Claw", e, off);
+        }
+        return mechanismOff("Claw", null, off);
+    }
+
+    /**
+     * Logs the one plain line for an enabled mechanism that could not be built (its device is missing) and returns
+     * null, so the robot runs without it.
+     */
+    private static <T> T mechanismOff(String name, RuntimeException e, StringBuilder off) {
+        String why = e == null || e.getMessage() == null || e.getMessage().trim().isEmpty()
+                ? "a device it uses is missing from the active configuration"
+                : e.getMessage().trim();
+        if (why.endsWith(".")) why = why.substring(0, why.length() - 1);
+        String line = name + " is off: " + why + ". Check its names in RobotConstants.Hardware against the Driver "
+                + "Station's active configuration, or set RobotConstants.Mechanisms." + name + ".ENABLED to false.";
+        try {
+            Kinetic.log("warn", NAME, line);
+        } catch (RuntimeException ignored) {
+            // the log line is a courtesy; the mechanism stays off either way
+        }
+        if (off.length() > 0) off.append(", ");
+        off.append(name);
+        return null;
+    }
+
+    /** The Auto Builder project's frame, which the autos set the localizer's pose in ("pedro" or "ftc"). */
+    private static String localizerFrame() {
+        try {
+            return KineticFrames.FTC.equals(KineticAuto.project().frame) ? KineticFrames.FTC : KineticFrames.PEDRO;
+        } catch (RuntimeException e) {
+            return KineticFrames.PEDRO;
+        }
+    }
+
+    /** The frame named with {@code Kinetic.setFieldFrame}; Pedro when the robot code named none. */
+    private static String kineticFrame() {
+        return KineticFrames.FTC.equals(Kinetic.fieldFrame()) ? KineticFrames.FTC : KineticFrames.PEDRO;
+    }
+
+    // ------------------------------------------------------------------------------------------------ OpMode hooks
+
+    /** Marks START: from now on {@link #update()} runs the mechanisms (no mechanism moves during INIT). */
+    public void start(RobotState.Mode mode) {
+        state.mode = mode == null ? RobotState.Mode.TELEOP : mode;
+        started = true;
+    }
+
+    /** Once per loop: reads every sensor once, runs the mechanisms, publishes, and ends the loop (class comment). */
+    public void update() {
+        for (int i = 0; i < hubs.length; i++) hubs[i].clearBulkCache();
+
+        localizer.update();
+        vision.update();
+
+        drive.update();
+        if (started) {
+            if (lift != null) lift.update();
+            if (arm != null) arm.update();
+            if (flywheel != null) flywheel.update();
+            if (turret != null) turret.update();
+            if (intake != null) intake.update();
+            if (claw != null) claw.update();
+            superstructure.update();
+        }
+        fillState();
+
+        localizer.publish();
+        vision.publish();
+        superstructure.publish();
+
+        showLights();
+        kineticLoop.run();
+    }
+
+    /**
+     * Moves the localizer's pose to (x, y, heading), in the localizer's frame (inches, radians), and resets vision's
+     * pose estimator to the same pose: always both, never one without the other.
+     */
+    public void setPose(double x, double y, double headingRad) {
+        localizer.setPose(x, y, headingRad);
+        vision.resetPose(x, y, headingRad);
+        fillPose();
+    }
+
+    /** At the end of the OpMode: stops the mechanisms, the drive, and the camera, and turns the light off. */
+    public void stop() {
+        started = false;
+        state.mode = RobotState.Mode.STOPPED;
+        superstructure.idle();
+        drive.stop();
+        vision.stop();
+        leds.update(KineticCommands.nowS());
+    }
+
+    private void fillState() {
+        fillPose();
+        // a correction vision handed over last loop was applied by this loop's localizer update
+        state.poseSource = fixPending ? RobotState.PoseSource.TAG_FIX : RobotState.PoseSource.ODOMETRY;
+        fixPending = vision.correctionHandedOver();
+        state.visionDecision = vision.lastDecision();
+        state.heldKnown = superstructure.heldKnown();
+        state.heldCount = superstructure.heldCount();
+        state.superstructure = superstructure.state();
+    }
+
+    private void fillPose() {
+        double[] p = localizer.pose();
+        if (p != null && p.length > 2) {
+            state.x = p[0];
+            state.y = p[1];
+            state.headingRad = p[2];
+        }
+    }
+
+    private void showLights() {
+        // READY in INIT, the alliance color after START (the alliance outranks READY, so never both at once)
+        if (state.mode == RobotState.Mode.INIT) leds.request(LedSignals.Signal.READY);
+        else leds.request(state.isRed() ? LedSignals.Signal.ALLIANCE_RED : LedSignals.Signal.ALLIANCE_BLUE);
+        leds.requestIf(state.superstructure == Superstructure.State.INTAKE, LedSignals.Signal.INTAKING);
+        leds.requestIf(state.holdsPiece(), LedSignals.Signal.HAS_GAME_PIECE);
+        leds.requestIf(state.superstructure == Superstructure.State.SCORE && superstructure.ready(),
+                LedSignals.Signal.AT_TARGET);
+        leds.requestIf(fault(), LedSignals.Signal.FAULT);
+        leds.update(KineticCommands.nowS());
+    }
+
+    /** True when an enabled mechanism or camera could not start, or the camera stopped answering. */
+    public boolean fault() {
+        return faultAtInit || "ERROR".equals(vision.status());
+    }
+
+    // ------------------------------------------------------------------------------------------------ parts
+
+    /** The robot's state this loop. */
+    public RobotState state() {
+        return state;
+    }
+
+    /** The mecanum drive (also the auto runner's drivetrain). */
+    public MecanumDrive drive() {
+        return drive;
+    }
+
+    public Localizer localizer() {
+        return localizer;
+    }
+
+    /** The camera (off when {@code RobotConstants.Vision.ENABLED} is false or it could not start). */
+    public Vision vision() {
+        return vision;
+    }
+
+    public Superstructure superstructure() {
+        return superstructure;
+    }
+
+    public Leds leds() {
+        return leds;
+    }
+
+    /** The lift, or null when it is disabled or could not start. */
+    public Lift lift() {
+        return lift;
+    }
+
+    /** The arm, or null when it is disabled or could not start. */
+    public Arm arm() {
+        return arm;
+    }
+
+    /** The flywheel, or null when it is disabled or could not start. */
+    public Flywheel flywheel() {
+        return flywheel;
+    }
+
+    /** The turret, or null when it is disabled or could not start. */
+    public Turret turret() {
+        return turret;
+    }
+
+    /** The intake, or null when it is disabled or could not start. */
+    public Intake intake() {
+        return intake;
+    }
+
+    /** The claw, or null when it is disabled or could not start. */
+    public Claw claw() {
+        return claw;
+    }
+
+    /** The enabled mechanisms that could not start, for example "Lift, Claw"; empty when none. */
+    public String offMechanisms() {
+        return offMechanisms;
+    }
+
+    /** How many hubs are bulk cached. */
+    public int hubCount() {
+        return hubs.length;
+    }
+
+    /** True between {@link #start} and {@link #stop()}. */
+    public boolean started() {
+        return started;
+    }
+
+    // ------------------------------------------------------------------------------------------------ internals
+
+    /**
+     * The pose source the drive (and so the auto runner) uses: the localizer's view for reading, and
+     * {@link Robot#setPose} for setting, so an auto's starting pose resets vision too.
+     */
+    private final class PoseThroughRobot implements KineticDrivetrains.PoseSource {
+        @Override
+        public double[] pose() {
+            return localizerView.pose();
+        }
+
+        @Override
+        public void setPose(double x, double y, double headingRad) {
+            Robot.this.setPose(x, y, headingRad);
+        }
+    }
+
+    /** The real parts, from the hardware map and RobotConstants. */
+    static final class HardwareParts implements Parts {
+        private final HardwareMap hardwareMap;
+
+        HardwareParts(HardwareMap hardwareMap) {
+            if (hardwareMap == null) throw new IllegalArgumentException("Robot needs the hardwareMap");
+            this.hardwareMap = hardwareMap;
+        }
+
+        @Override
+        public Hub[] hubs() {
+            List<LynxModule> modules = hardwareMap.getAll(LynxModule.class);
+            Hub[] out = new Hub[modules.size()];
+            for (int i = 0; i < out.length; i++) {
+                final LynxModule module = modules.get(i);
+                module.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+                out[i] = new Hub() {
+                    @Override
+                    public void clearBulkCache() {
+                        module.clearBulkCache();
+                    }
+                };
+            }
+            return out;
+        }
+
+        @Override
+        public Localizer localizer() {
+            return Localizers.create(hardwareMap);
+        }
+
+        @Override
+        public MecanumDrive drive(KineticDrivetrains.PoseSource poseSource) {
+            return new MecanumDrive(new DriveIOHardware(hardwareMap), poseSource);
+        }
+
+        @Override
+        public Vision vision(Localizer localizer) {
+            return Vision.create(hardwareMap, localizer);
+        }
+
+        @Override
+        public Lift lift() {
+            return new Lift(hardwareMap);
+        }
+
+        @Override
+        public Arm arm() {
+            return new Arm(hardwareMap);
+        }
+
+        @Override
+        public Flywheel flywheel() {
+            return new Flywheel(hardwareMap);
+        }
+
+        @Override
+        public Turret turret() {
+            return new Turret(hardwareMap);
+        }
+
+        @Override
+        public Intake intake() {
+            return new Intake(hardwareMap);
+        }
+
+        @Override
+        public Claw claw() {
+            return new Claw(hardwareMap);
+        }
+
+        @Override
+        public Leds leds() {
+            return Leds.create(hardwareMap);
+        }
+    }
+}
