@@ -1,0 +1,95 @@
+{
+  "format": "kinetic.robot3d/1",
+  "name": "Starter robot",
+  "model": null,
+  "alignment": {
+    "matrix": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "units": "in",
+    "upAxis": "z",
+    "forward": [
+      1,
+      0,
+      0
+    ],
+    "floorOffsetIn": 0
+  },
+  "quality": {
+    "preset": "medium",
+    "triangles": 0,
+    "originalTriangles": 0
+  },
+  "parts": [],
+  "pois": [
+    {
+      "id": "camera",
+      "name": "Camera",
+      "type": "camera",
+      "color": "#2f80ed",
+      "label": "",
+      "xIn": 6,
+      "yIn": 0,
+      "zIn": 8,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": "Matches RobotConstants.Vision's camera position. The field of view is a typical webcam's; type your camera's own, and keep the resolution equal to the webcam width and height.",
+      "camera": {
+        "hfovDeg": 60,
+        "vfovDeg": 46.8,
+        "resolution": [
+          640,
+          480
+        ]
+      }
+    },
+    {
+      "id": "intake",
+      "name": "Intake",
+      "type": "intake",
+      "color": "#27ae60",
+      "label": "",
+      "xIn": 9,
+      "yIn": 0,
+      "zIn": 2,
+      "yawDeg": 0,
+      "pitchDeg": 0,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": "An example spot at the robot's front edge; move it to where your intake takes in game pieces."
+    },
+    {
+      "id": "launcher-exit",
+      "name": "Launcher exit",
+      "type": "shooterExit",
+      "color": "#eb5757",
+      "label": "",
+      "xIn": -3,
+      "yIn": 0,
+      "zIn": 14,
+      "yawDeg": 0,
+      "pitchDeg": 45,
+      "rollDeg": 0,
+      "visible": true,
+      "notes": "An example spot; move it to where game pieces leave your launcher."
+    }
+  ],
+  "components": []
+}
