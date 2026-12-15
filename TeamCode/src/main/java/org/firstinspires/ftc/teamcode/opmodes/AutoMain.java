@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
+import org.firstinspires.ftc.teamcode.Superstructure;
 
 import java.util.Locale;
 
@@ -19,13 +20,21 @@ import java.util.Locale;
  * <ul>
  *   <li>{@link #createDrivetrain()}: {@link Robot}'s mecanum drive, whose pose resets go through
  *       {@link Robot#setPose}, so the auto's starting pose resets vision too.</li>
- *   <li>{@link #registerCommands()}: the {@link org.firstinspires.ftc.teamcode.Superstructure}'s named commands
- *       "intake", "score", "stow", and "eject".</li>
- *   <li>{@link #configure(KineticAuto.Options)}: the library's alliance chooser, starting on
- *       {@code RobotConstants.Auto.CHOOSER_ALLIANCE}, and the auto chooser starting on
- *       {@code RobotConstants.Auto.DEFAULT_AUTO}.</li>
+ *   <li>{@link #registerCommands()}: the {@link Superstructure}'s named commands "intake", "score", "stow", and
+ *       "eject".</li>
+ *   <li>{@link #configure(KineticAuto.Options)}: the auto and alliance to run when nobody picks one
+ *       ({@code RobotConstants.Auto.DEFAULT_AUTO} and {@code CHOOSER_ALLIANCE}), which are also where the app's
+ *       choosers start, and the library's alliance chooser.</li>
+ *   <li>{@link #onInitLoop()}: {@link Robot#update()} every INIT loop (sensors, lights, and the dashboard; no
+ *       mechanism moves before START).</li>
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
+ *   <li>{@link #onStop()}: {@link Robot#stop()} after the auto stops (mechanisms, camera, and light).</li>
  * </ul>
+ *
+ * <p>In competition mode the app's choosers are off. During INIT, gamepad 1 picks instead: D-pad down and up step
+ * through the autos, X picks blue, and B picks red; the Driver Station shows the choice. Without a pick, the auto runs
+ * {@code DEFAULT_AUTO} for {@code CHOOSER_ALLIANCE}. To add your own INIT or stop work, add it to
+ * {@link #onInitLoop()} or {@link #onStop()}.
  */
 @Autonomous(name = "Auto")
 public class AutoMain extends KineticAutoOpMode {
@@ -57,7 +66,14 @@ public class AutoMain extends KineticAutoOpMode {
     protected void configure(KineticAuto.Options options) {
         options.alliance = null;
         options.allianceChooser = true;
+        options.defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
+        options.defaultAlliance = RobotConstants.Auto.CHOOSER_ALLIANCE == RobotConstants.Alliance.BLUE ? "blue" : "red";
         seedChoosers(options.chooserTopic, ALLIANCE_CHOOSER, KineticAuto.autos(), KineticAuto.project().allianceFlip);
+    }
+
+    @Override
+    protected void onInitLoop() {
+        if (robot != null) robot.update();
     }
 
     @Override
@@ -75,11 +91,17 @@ public class AutoMain extends KineticAutoOpMode {
         telemetry.addData("Superstructure", s.superstructure);
     }
 
+    @Override
+    protected void onStop() {
+        if (robot != null) robot.stop();
+    }
+
     /**
-     * Starts the choosers on RobotConstants.Auto's choices by defining them first, with the same options KineticAuto
-     * uses: the auto chooser on {@code DEFAULT_AUTO} when it names one of {@code autos}, and the alliance chooser on
-     * {@code CHOOSER_ALLIANCE} when the project flips paths ({@code allianceFlip} is not "none"). A choice already made
-     * in the app is kept.
+     * Starts the app's choosers on RobotConstants.Auto's choices by defining them first, with the same options
+     * KineticAuto uses: the auto chooser on {@code DEFAULT_AUTO} when it names one of {@code autos}, and the alliance
+     * chooser on {@code CHOOSER_ALLIANCE} when the project flips paths ({@code allianceFlip} is not "none"). A choice
+     * already made in the app is kept. This only seeds the app: in competition mode it does nothing, and the library
+     * runs the defaults set in {@link #configure(KineticAuto.Options)}.
      */
     static void seedChoosers(String autoChooser, String allianceChooser, String[] autos, String allianceFlip) {
         String auto = RobotConstants.Auto.DEFAULT_AUTO;

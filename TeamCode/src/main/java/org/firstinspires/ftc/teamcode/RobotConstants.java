@@ -24,7 +24,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *   <li>{@link Field}: the field preset and the default alliance (Robot and RobotState).</li>
  *   <li>{@link Controls}: deadbands and the driver and operator buttons (opmodes/TeleOp; matches
  *       docs/CONTROLS.md).</li>
- *   <li>{@link Auto}: the auto chooser's starting choices (opmodes/Auto).</li>
+ *   <li>{@link Auto}: the auto and alliance to run when nobody picks one (opmodes/AutoMain).</li>
  * </ul>
  *
  * <p>Not here: the Kinetic follower's gains and constraints, robot size, track width, wheelbase, max wheel speed, and
@@ -886,17 +886,20 @@ public final class RobotConstants {
 
     // ------------------------------------------------------------------------------------------------ Auto
 
-    /** What the auto chooser starts on during INIT. */
-    @KineticTunable(label = "Auto", description = "The auto chooser's starting choices.")
+    /**
+     * The auto and alliance to run when nobody picks one, in the app or (in competition mode) with gamepad 1 during
+     * INIT. The app's choosers also start on them.
+     */
+    @KineticTunable(label = "Auto", description = "The auto and alliance to run when nobody picks one.")
     public static final class Auto {
         private Auto() {
         }
 
         @KineticTunable(label = "Default auto",
-                description = "The Auto Builder auto the chooser starts on; empty starts on the first auto.")
+                description = "The Auto Builder auto to run when nobody picks one; empty runs the first auto.")
         public static String DEFAULT_AUTO = "";
         @KineticTunable(label = "Chooser alliance",
-                description = "The alliance the auto chooser starts on.")
+                description = "The alliance to run when nobody picks one.")
         public static Alliance CHOOSER_ALLIANCE = Alliance.RED;
     }
 }
