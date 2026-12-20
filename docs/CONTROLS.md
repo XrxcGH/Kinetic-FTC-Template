@@ -1,0 +1,59 @@
+# Controls
+
+Every button comes from `RobotConstants.Controls`. To move an action to another button, change its constant and redeploy. The TeleOp code holds no button of its own. The unit test `DocsControlsTableTest` fails when the table below and `RobotConstants.Controls` disagree, so update both together.
+
+## Constants
+
+| Constant | Default | Gamepad | What it does |
+|---|---|---|---|
+| `STICK_DEADBAND` | `0.05` | Both | Stick readings closer to center than this count as zero. |
+| `TRIGGER_THRESHOLD` | `0.5` | Both | A trigger counts as pressed past this reading. |
+| `DRIVER_SLOW_MODE` | `RIGHT_TRIGGER` | Driver | Held: drive and turn powers are multiplied by `Drive.SLOW_MODE_SCALE`. |
+| `DRIVER_RESET_HEADING` | `BACK` | Driver | Pressed: the robot's current heading becomes forward for field-centric drive. |
+| `DRIVER_TOGGLE_FIELD_CENTRIC` | `LEFT_STICK_BUTTON` | Driver | Pressed: switches between field-centric and robot-centric drive. |
+| `OPERATOR_GAMEPAD` | `2` | Operator | Which gamepad the operator's buttons are on: 2, or 1 when one person drives and operates. |
+| `OPERATOR_INTAKE` | `RIGHT_BUMPER` | Operator | Pressed: the superstructure goes to its intake state. |
+| `OPERATOR_EJECT` | `LEFT_BUMPER` | Operator | Held: the superstructure ejects the held game piece. On release it goes back to stow. |
+| `OPERATOR_SCORE` | `Y` | Operator | Pressed: the superstructure goes to its score state. |
+| `OPERATOR_STOW` | `A` | Operator | Pressed: the superstructure goes to its stow state. |
+
+A button is one of `NONE`, `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK_BUTTON`, `RIGHT_STICK_BUTTON`, `BACK`, or `START`. `NONE` leaves an action unbound. The names follow the fields of the SDK's `Gamepad` class.
+
+## Driving
+
+The driver is always gamepad 1.
+
+| Control | Action |
+|---|---|
+| Left stick, forward and back | Drive forward and back. |
+| Left stick, left and right | Strafe left and right (mecanum and X-drive only). |
+| Right stick, left and right | Turn. |
+
+The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED` (0.8), and slow mode multiplies both by `Drive.SLOW_MODE_SCALE` (0.4).
+
+**Field-centric and robot-centric.** `Drive.FIELD_CENTRIC` picks the mode TeleOp starts in. The driver's toggle button, or the Drive mode card in the Kinetic app, changes it, and the choice lasts until the Robot Controller app restarts. A tank drive has no sideways motion, so it ignores the left stick's sideways movement and always drives robot-centric.
+
+**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button.
+
+## Operating
+
+| Button | Superstructure state | What the example mechanisms do |
+|---|---|---|
+| `OPERATOR_INTAKE` | `INTAKE` | The lift and arm go to their intake setpoints, the turret faces forward, the intake runs in, and the claw opens. It goes to `STOW` by itself once the intake's sensor sees a game piece. |
+| `OPERATOR_SCORE` | `SCORE` | The lift and arm go to their score setpoints and the flywheel spins up. The piece is released once everything is at its target. |
+| `OPERATOR_STOW` | `STOW` | The lift and arm go to stow, the turret faces forward, the flywheel stops, the intake holds a piece it has, and the claw closes. |
+| `OPERATOR_EJECT` (held) | `EJECT` | The intake runs out and the claw opens. Releasing the button stows. |
+
+A mechanism that is off (`ENABLED` is false, or its device was missing) is skipped. The rows describe the shipped example. The table in `Superstructure.java` is the one to change for your game.
+
+## One gamepad for both jobs
+
+Set `Controls.OPERATOR_GAMEPAD` to 1 and the operator's buttons move to gamepad 1. The gamepad is chosen once, at INIT.
+
+With one gamepad, an operator button that is also a driver button would run both actions at once. The INIT report prints a warning for each pair. If `OPERATOR_INTAKE` were also set to `RIGHT_TRIGGER`, it would read:
+
+```
+warn: Controls.OPERATOR_GAMEPAD = 1: OPERATOR_INTAKE and DRIVER_SLOW_MODE are both RIGHT_TRIGGER on gamepad 1.
+```
+
+The warning does not stop INIT. Change one of the two constants to fix it. The shipped defaults do not collide, so changing only `OPERATOR_GAMEPAD` is safe. `NONE` never collides.

@@ -1,0 +1,152 @@
+# Test day checklist
+
+A checklist for a practice session with this robot. Kinetic's Test Day page reads this file, turns each step into a button row next to the live robot, and saves your results. Open it from the project folder, or from the Test Day page. To use it in any other Markdown viewer, read it as it is: steps are `- [ ]` lines, and `____` is a blank to fill in.
+
+Delete the steps for parts your robot does not have, and add steps of your own. An OpMode name in quotes (like "TeleOp") gets Run buttons on its step.
+
+## 1. Before power
+
+- [ ] **1.1** The battery is charged: ____ V (12.6 V or more is good)
+  <!-- kinetic-check: battery-rest -->
+- [ ] **1.2** Wires, connectors, and the battery strap are secure, and nothing rubs on a moving part
+- [ ] **1.3** The robot is on blocks or has room to move, and you know how to stop it (practice it once)
+  > **STOP** if anyone is unsure how to stop the robot. Use the Driver Station's stop, and practice it before the first drive.
+
+## 2. Connect and INIT
+
+- [ ] **2.1** The Driver Station and the Control Hub are paired, and the active configuration is ____
+  <!-- kinetic-check: config-name -->
+- [ ] **2.2** Every device has the name in docs/HARDWARE.md (Hardware page, Name check)
+  <!-- kinetic-check: device-names -->
+  > **STOP** if a name is wrong. Fix the configuration or `RobotConstants.Hardware` before you drive.
+- [ ] **2.3** Every hub reports, and the Kinetic app shows the robot as connected
+  <!-- kinetic-check: hubs-responding -->
+- [ ] **2.4** INIT "TeleOp". The Driver Station shows the Setup report with no error lines
+  You should see: a `Setup:` section, then `Device status:`.
+  If not: the report lists each problem and the constant to change. Fix them, then INIT again.
+- [ ] **2.5** The report matches the robot: drivetrain ____, drive motor ____, odometry ____
+- [ ] **2.6** Any warning in the report is understood or fixed. Warnings: ____
+- [ ] **2.7** The localizer's status under Device status reads READY, with the robot held still: ____
+
+## 3. Drive
+
+- [ ] **3.1** START "TeleOp" and drive forward, back, left, and right slowly: every wheel turns the right way
+  You should see: the robot goes where the left stick points.
+  If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test.
+- [ ] **3.2** Turn in place both ways: the right stick turns the robot the way it is pushed
+- [ ] **3.3** Slow mode (right trigger by default) makes the robot slower while it is held
+- [ ] **3.4** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
+- [ ] **3.5** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
+- [ ] **3.6** STOP works from the Driver Station and from Kinetic
+- [ ] **3.7** Drive Tuning was run with this battery set: yes or no ____
+
+## 4. Localizer
+
+- [ ] **4.1** Push the robot forward 24 in by hand. The pose on the Driver Station reads about ____ in forward
+- [ ] **4.2** Turn the robot a half turn by hand. The heading reads about ____ degrees
+- [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
+
+## 5. Autonomous
+
+- [ ] **5.1** Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
+- [ ] **5.2** Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
+- [ ] **5.3** Run the auto Square test: the robot finishes where it started. It ended ____ in from the start
+- [ ] **5.4** Run it again for the other alliance: it mirrors the paths. Result: ____
+- [ ] **5.5** After an auto, INIT "TeleOp" within 30 seconds: field-centric forward is away from the alliance's wall, with no reset heading press
+- [ ] **5.6** Competition mode picker: with competition mode on, gamepad 1's D-pad changes the auto, X picks blue, and B picks red
+  You should see: the Auto and Alliance lines change on the Driver Station.
+
+## 6. Vision
+
+Skip this section when `Vision.ENABLED` is false.
+
+- [ ] **6.1** Run "Vision check". The camera status reads ready: ____
+- [ ] **6.2** Point the camera at a tag. Tags seen lists its id: ____
+- [ ] **6.3** The vision pose and the odometry pose agree within ____ in
+- [ ] **6.4** Pose fusion is on only when the camera position was measured (`Vision.FUSION_ENABLED`)
+
+## 7. Mechanism bring-up
+
+For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Skip the sections for mechanisms the robot does not have.
+
+### 7.1 Lift
+
+- [ ] **7.1.1** Every motor and limit switch of **Lift** has the name the code expects (Mechanisms page, Devices)
+- [ ] **7.1.2** The zero and top marks of **Lift** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
+- [ ] **7.1.3** A nudge moves **Lift** the right way, and you and the encoder agree (Mechanisms page, Check)
+- [ ] **7.1.4** Run the mechanism checks for **Lift** from the Mechanism checks card: ____ passed, ____ failed
+  On the card, pick this step and press Add to the step: the report and the gains are kept with it.
+  > **STOP** if a check fails. Fix what its message says, then run the checks again.
+- [ ] **7.1.5** **Lift** moves to each setpoint without overshoot, and it holds still at rest (Mechanisms page, Tune)
+- [ ] **7.1.6** The gains of **Lift** are saved in the code, and the robot runs with them (Mechanisms page, Save)
+
+### 7.2 Arm
+
+- [ ] **7.2.1** The motor and limit switch of **Arm** have the names the code expects (Mechanisms page, Devices)
+- [ ] **7.2.2** The zero, top, and horizontal marks of **Arm** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
+- [ ] **7.2.3** A nudge moves **Arm** the right way, and you and the encoder agree (Mechanisms page, Check)
+- [ ] **7.2.4** Run the mechanism checks for **Arm** from the Mechanism checks card: ____ passed, ____ failed
+  On the card, pick this step and press Add to the step: the report and the gains are kept with it.
+  > **STOP** if a check fails. Fix what its message says, then run the checks again.
+- [ ] **7.2.5** **Arm** moves to each setpoint without overshoot, and it holds still at rest (Mechanisms page, Tune)
+- [ ] **7.2.6** The gains of **Arm** are saved in the code, and the robot runs with them (Mechanisms page, Save)
+
+### 7.3 Turret
+
+- [ ] **7.3.1** The motor of **Turret** has the name the code expects (Mechanisms page, Devices)
+- [ ] **7.3.2** The zero and far end marks of **Turret** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
+- [ ] **7.3.3** A nudge moves **Turret** the right way, and you and the encoder agree (Mechanisms page, Check)
+- [ ] **7.3.4** Run the mechanism checks for **Turret** from the Mechanism checks card: ____ passed, ____ failed
+  On the card, pick this step and press Add to the step: the report and the gains are kept with it.
+  > **STOP** if a check fails. Fix what its message says, then run the checks again.
+- [ ] **7.3.5** **Turret** moves to each setpoint without overshoot, and it holds still at rest (Mechanisms page, Tune)
+- [ ] **7.3.6** The gains of **Turret** are saved in the code, and the robot runs with them (Mechanisms page, Save)
+
+### 7.4 Flywheel
+
+- [ ] **7.4.1** Every motor of **Flywheel** has the name the code expects (Mechanisms page, Devices)
+- [ ] **7.4.2** When you turn **Flywheel** by hand, its encoder count changes (it needs no calibration: its speed is in encoder ticks per second)
+- [ ] **7.4.3** A nudge spins **Flywheel** the right way, and you and the encoder agree (Mechanisms page, Check)
+- [ ] **7.4.4** Run the mechanism checks for **Flywheel** from the Mechanism checks card: ____ passed, ____ failed
+  On the card, pick this step and press Add to the step: the report and the gains are kept with it.
+  > **STOP** if a check fails. Fix what its message says, then run the checks again.
+- [ ] **7.4.5** **Flywheel** reaches its set speed and recovers after a shot (Mechanisms page, Tune)
+- [ ] **7.4.6** The gains of **Flywheel** are saved in the code, and the robot runs with them (Mechanisms page, Save)
+
+### 7.5 Intake
+
+- [ ] **7.5.1** The motor or servos of **Intake** have the names the code expects (Mechanisms page, Devices)
+- [ ] **7.5.2** When you turn **Intake** by hand, its encoder count changes. Skip this step for servos
+- [ ] **7.5.3** Intake in pulls a game piece in, and out pushes it out. If not, flip the direction constant
+- [ ] **7.5.4** Run the mechanism checks for **Intake** from the Mechanism checks card: ____ passed, ____ failed
+  On the card, pick this step and press Add to the step: the report and the gains are kept with it.
+  > **STOP** if a check fails. Fix what its message says, then run the checks again.
+- [ ] **7.5.5** With a piece sensor, the intake reports a held piece at the distance it is set for: ____ cm
+- [ ] **7.5.6** The intake powers are saved in the code, and the robot runs with them
+
+### 7.6 Claw
+
+- [ ] **7.6.1** The servo of **Claw** has the name the code expects (Mechanisms page, Devices)
+- [ ] **7.6.2** The range of **Claw** is found, and it stops short of anything it would push against (Mechanisms page, Calibrate)
+- [ ] **7.6.3** When the position number goes up, **Claw** moves toward the higher position (Mechanisms page, Check)
+- [ ] **7.6.4** Open and closed are where they should be, with a game piece: open ____, closed ____
+- [ ] **7.6.5** The open and closed positions of **Claw** are saved in the code, and the robot runs with them
+
+## 8. Superstructure
+
+- [ ] **8.1** With each enabled mechanism, press the operator's intake button: the mechanisms go to their intake positions
+- [ ] **8.2** Press score: the mechanisms go to their score positions, and the piece is released once they are there
+- [ ] **8.3** Press stow: the mechanisms go to stow
+- [ ] **8.4** Hold eject: the intake runs out, and releasing it stows
+- [ ] **8.5** A mechanism that is off (disabled, or its device is missing) does not stop the others, and TeleOp lists it on the Mechanisms off line
+
+## 9. Practice match
+
+- [ ] **9.1** Run a full practice match on the Practice Match page. Total: ____ points
+  Use the Practice Match button in the toolbar. When the match is saved, its summary is attached to this step.
+
+## 10. Wrap up
+
+- [ ] **10.1** Battery at the end: ____ V
+- [ ] **10.2** Anything tuned today is written to the code and committed
+- [ ] **10.3** Notes for the next session are written down, and the report is exported
