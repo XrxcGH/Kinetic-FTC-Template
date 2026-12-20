@@ -1,0 +1,19 @@
+# Changelog
+
+## 1.0.0
+
+The first release of the Kinetic FTC Template: a starter robot project for FIRST Tech Challenge, in Java for Android Studio, built on FTC SDK 12.0.0 with the Kinetic 1.9.9 robot library.
+
+- **Drivetrains**: mecanum, X-drive (TeleOp only for now; its autos plan as mecanum), and tank.
+- **Localizers**: goBILDA Pinpoint, SparkFun OTOS, three dead wheels, or two dead wheels and the hub IMU.
+- **Vision**: a webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer.
+- **Mechanisms**: a lift, an arm, a flywheel, a turret, a roller intake, and a servo claw, each off until you switch it on.
+- **Superstructure**: one state machine behind the driver's buttons and the autos' named commands.
+- **Hardware choices**: one constants file picks every device; the code works out what follows from your choices and prints a setup report on the Driver Station at INIT.
+- **Kit presets**: the goBILDA starter chassis and the REV FTC Starter Kit, which Kinetic's New project dialog offers.
+- **OpModes**: TeleOp, Auto, and Vision check. Tuning OpModes are built into Kinetic.
+- **Autos**: two examples and the project file the Kinetic Auto Builder works from.
+- **Dashboard layout**: a Kinetic layout with Setup, Autonomous, TeleOp, and Testing tabs.
+- **Docs**: start here, controls, hardware names, tuning, autos, a test-day checklist, and match-day rules.
+- **Tests**: unit tests that run on a laptop, with no robot.
+- **License**: the template's own code is under the Apache License 2.0; the FTC SDK keeps its own license.
