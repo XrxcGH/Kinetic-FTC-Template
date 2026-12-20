@@ -1,9 +1,10 @@
 package org.firstinspires.ftc.teamcode.subsystems.drive;
 
 /**
- * The drive's hardware, behind an interface so {@link MecanumDrive} runs the same on the robot
+ * The drive's hardware, behind an interface so {@link MecanumDrive} and {@link TankDrive} run the same on the robot
  * ({@link DriveIOHardware}) and in unit tests (a fake). Wheel order everywhere: front left, front right, back left,
- * back right (the order Kinetic's {@code KineticMecanum} uses).
+ * back right (the order Kinetic's {@code KineticMecanum} uses). A tank drive uses front left and front right as each
+ * side's motor, and back left and back right as an optional second pair.
  *
  * <p>Positive power must drive each wheel forward: set the motor directions in {@code RobotConstants.Drive} so that
  * power 1 on all four wheels drives the robot straight forward.

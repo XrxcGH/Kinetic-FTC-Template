@@ -1,7 +1,17 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
+import com.kinetic.Kinetic;
+import com.kinetic.KineticDrive;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticDrivetrains;
+import com.kinetic.auto.KineticProject;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
+import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIOHardware;
+import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.TankDrive;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 
@@ -10,15 +20,16 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
  * backs the axis, so tests check the choice without hardware. Mechanisms keep their own {@code IOHardware} classes and
  * read {@link Resolved} values, so they have no entry here.
  *
- * <p>Nothing calls this class yet: {@code Robot.HardwareParts} moves to it in a later lane, together with the
- * {@code Drive} interface that a tank drive needs. Until then the robot builds exactly what it builds today.
+ * <p>{@code Robot.HardwareParts} builds the drive here ({@link #drive(HardwareMap, HardwareSelection,
+ * KineticDrivetrains.PoseSource)}), by the project's {@code robot.drivetrain}. The other axes move here in later
+ * lanes; until then the robot builds them as it does today.
  */
 public final class Backends {
     /** The class that drives the wheels. */
     public enum DriveIo {
         /** {@code MecanumDrive}: mecanum, and X-drive (the same TeleOp mixing on normalized powers). */
         MECANUM_DRIVE,
-        /** {@code TankDrive}, which arrives with the tank lane. */
+        /** {@code TankDrive}. */
         TANK_DRIVE
     }
 
@@ -105,6 +116,42 @@ public final class Backends {
             default:
                 return LedIo.NONE;
         }
+    }
+
+    /**
+     * Builds the drive for the selected drivetrain on the robot: {@link MecanumDrive} for mecanum and X-drive, or
+     * {@link TankDrive} for tank (its back pair only when both back motors are configured), with the Auto Builder
+     * project's wheel math and topics under {@link Drive#TOPIC_NAME}. Call it at INIT, after the setup check, which
+     * stops INIT for a drivetrain with no drive.
+     *
+     * @throws IllegalArgumentException for a drivetrain with no drive (an unknown id, or swerve)
+     */
+    public static Drive drive(HardwareMap hardwareMap, HardwareSelection s, KineticDrivetrains.PoseSource poseSource) {
+        DriveIo kind = requireDrive(s);
+        DriveIOHardware io = kind == DriveIo.TANK_DRIVE ? DriveIOHardware.tank(hardwareMap)
+                : new DriveIOHardware(hardwareMap);
+        return drive(kind, io, io.hasBackPair(), poseSource, KineticAuto.project(), Kinetic.drive(Drive.TOPIC_NAME));
+    }
+
+    /**
+     * Builds the drive class {@code kind} names on any {@link DriveIO} (a fake in tests). {@code backPair} matters
+     * only for a tank drive; {@code project} null uses the library's defaults, and {@code telemetry} null publishes
+     * nothing.
+     */
+    public static Drive drive(DriveIo kind, DriveIO io, boolean backPair, KineticDrivetrains.PoseSource poseSource,
+            KineticProject project, KineticDrive telemetry) {
+        if (kind == DriveIo.TANK_DRIVE) return new TankDrive(io, poseSource, backPair, project, telemetry);
+        return new MecanumDrive(io, poseSource, project, telemetry);
+    }
+
+    /** The drive class for this selection, or an exception naming the drivetrain that has none. */
+    public static DriveIo requireDrive(HardwareSelection s) {
+        DriveIo kind = drive(s);
+        if (kind == null) {
+            throw new IllegalArgumentException(s.drivetrain().constant + " is \"" + s.drivetrain().raw
+                    + "\", which has no drive here. Use mecanum, tank, or xdrive.");
+        }
+        return kind;
     }
 
     /**

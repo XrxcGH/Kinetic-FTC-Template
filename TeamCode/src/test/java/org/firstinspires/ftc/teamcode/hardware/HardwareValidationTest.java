@@ -152,16 +152,16 @@ public class HardwareValidationTest {
     }
 
     @Test
-    public void xdriveWarnsTeleOpOnlyAndAboutDriveEncoders() {
+    public void xdriveWarnsTeleOpOnly() {
         HardwareSelection.Inputs in = plain();
         in.drivetrain = "xdrive";
         Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build();
-        assertEquals(Collections.singletonList("xdrive: TeleOp only until Kinetic's X-drive follower kinematics ship; "
-                + "autos plan as mecanum."), messages(check(in, inv), Level.WARNING));
+        List<String> teleOpOnly = Collections.singletonList("xdrive: TeleOp only until Kinetic's X-drive follower "
+                + "kinematics ship; autos plan as mecanum.");
+        assertEquals(teleOpOnly, messages(check(in, inv), Level.WARNING));
+        // MecanumDrive measures an X-drive with its own radius and wheel angle (KR 6), so driveEncoders adds nothing
         in.odometry = "driveEncoders";
-        List<String> warnings = messages(check(in, inv), Level.WARNING);
-        assertEquals(2, warnings.size());
-        assertTrue(warnings.get(1).startsWith("xdrive with driveEncoders: the drive still uses mecanum chassis speeds"));
+        assertEquals(teleOpOnly, messages(check(in, inv), Level.WARNING));
     }
 
     // ------------------------------------------------------------------------------------------------ sdk

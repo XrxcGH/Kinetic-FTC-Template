@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.KineticTunable;
+import com.kinetic.auto.KineticRobotConfig;
 
 import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.junit.BeforeClass;
@@ -133,6 +134,12 @@ public class TemplateMapTest {
                         assertTrue(id + ": localizer id " + l, LOCALIZERS.contains(l));
                     }
                 }
+                if (when.get("drive") != null) {
+                    for (Object d : TemplateAssets.list(when.get("drive"))) {
+                        assertTrue(id + ": drivetrain id " + d,
+                                Arrays.asList(KineticRobotConfig.DRIVETRAINS).contains(d));
+                    }
+                }
             }
         }
     }
@@ -151,6 +158,21 @@ public class TemplateMapTest {
         assertEquals(Catalog.motorSelectorIds(), strings(t.get("enumValues")));
         assertEquals("Setup", t.get("group"));
         assertNull("every drive needs a motor, so no when condition", t.get("when"));
+    }
+
+    /**
+     * The drive motor directions show for every drivetrain the template drives (mecanum, X-drive, and tank); the strafe
+     * multiplier only for the two that strafe.
+     */
+    @Test
+    public void theDriveConditionsNameEveryDrivetrainThatUsesTheTarget() {
+        for (String wheel : new String[]{"FRONT_LEFT", "FRONT_RIGHT", "BACK_LEFT", "BACK_RIGHT"}) {
+            Map<String, Object> t = target("Drive." + wheel + "_DIRECTION");
+            assertEquals(wheel, Arrays.asList("mecanum", "xdrive", "tank"),
+                    strings(TemplateAssets.obj(t.get("when")).get("drive")));
+        }
+        Map<String, Object> strafe = target("robot.strafeMultiplier");
+        assertEquals(Arrays.asList("mecanum", "xdrive"), strings(TemplateAssets.obj(strafe.get("when")).get("drive")));
     }
 
     /** Controls.OPERATOR_GAMEPAD is a gamepad number, 1 or 2. */

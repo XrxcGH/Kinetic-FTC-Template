@@ -3,12 +3,17 @@ package org.firstinspires.ftc.teamcode;
 import com.kinetic.Kinetic;
 import com.kinetic.auto.KineticClock;
 import com.kinetic.auto.KineticCommands;
+import com.kinetic.auto.KineticProject;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
+import com.qualcomm.hardware.motors.GoBILDA5202Series;
 
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
+import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
+import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.TankDrive;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
@@ -143,6 +148,50 @@ public class RobotBuildTest {
         assertEquals("  " + parts.localizer.type(), r.deviceStatusLabel());
         assertEquals(1, setupLog.size());
         assertEquals("info: " + r.setup().text(), setupLog.get(0));
+    }
+
+    @Test
+    public void theDefaultProjectBuildsTheMecanumDrive() {
+        Robot r = new Robot(parts);
+        assertTrue(r.drive() instanceof MecanumDrive);
+    }
+
+    /** A tank robot (design 8.3): the one project setting picks TankDrive, with or without the back pair. */
+    @Test
+    public void aTankProjectBuildsTheTankDrive() {
+        parts.project = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"tank\"}}");
+        Robot r = new Robot(parts);
+        assertEquals(r.setup().text(), 0, HardwareValidation.at(r.setup().problems(),
+                HardwareValidation.Level.ERROR).size());
+        assertTrue(r.drive() instanceof TankDrive);
+        assertTrue("four motors: the back pair drives too", ((TankDrive) r.drive()).hasBackPair());
+        r.start(RobotState.Mode.TELEOP);
+        r.drive().drive(0.5, 0.5, 0, false);
+        double[] p = parts.driveIO.powers;
+        assertEquals("no strafe", p[DriveIO.FRONT_LEFT], p[DriveIO.FRONT_RIGHT], 1e-9);
+        update(r);
+
+        FakeRobotParts two = new FakeRobotParts(1);
+        two.project = parts.project;
+        two.inventory = Inventory.builder()
+                .motors(Inventory.MotorType.ofSdkClass(GoBILDA5202Series.class), RobotConstants.Hardware.FRONT_LEFT,
+                        RobotConstants.Hardware.FRONT_RIGHT)
+                .imu(RobotConstants.Hardware.IMU)
+                .pinpoint(RobotConstants.Hardware.PINPOINT)
+                .build();
+        Robot r2 = new Robot(two);
+        assertTrue(r2.drive() instanceof TankDrive);
+        assertFalse("two motors: no back pair", ((TankDrive) r2.drive()).hasBackPair());
+    }
+
+    /** An X-drive robot (design 8.3) builds MecanumDrive, with the TeleOp-only warning. */
+    @Test
+    public void anXDriveProjectBuildsTheMecanumDrive() {
+        parts.project = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"xdrive\"}}");
+        Robot r = new Robot(parts);
+        assertTrue(r.drive() instanceof MecanumDrive);
+        assertEquals(r.setup().text(), 1, HardwareValidation.at(r.setup().problems(),
+                HardwareValidation.Level.WARNING).size());
     }
 
     @Test

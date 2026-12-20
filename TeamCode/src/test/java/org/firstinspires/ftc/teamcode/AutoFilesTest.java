@@ -88,6 +88,8 @@ public class AutoFilesTest {
         assertTrue("no unknown top-level keys (no season key): " + project.extras.keySet(), project.extras.isEmpty());
         Map<String, Object> raw = TemplateAssets.json("kinetic.project.json");
         assertFalse("no season key", raw.containsKey("season"));
+        // absent, holonomic follows the drivetrain (true for all but tank), so a tank needs only robot.drivetrain
+        assertFalse("no holonomic key", raw.containsKey("holonomic"));
     }
 
     // ------------------------------------------------------------------------------------------------ autos

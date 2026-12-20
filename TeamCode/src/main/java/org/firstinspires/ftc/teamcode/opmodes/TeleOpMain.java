@@ -12,7 +12,7 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
 import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
-import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 
 import java.util.Locale;
@@ -24,7 +24,8 @@ import java.util.Locale;
  * <ul>
  *   <li>Driver: left stick drives, right stick x turns; {@code DRIVER_SLOW_MODE} held is slow mode;
  *       {@code DRIVER_RESET_HEADING} makes the robot's current heading forward; {@code DRIVER_TOGGLE_FIELD_CENTRIC}
- *       switches between field-centric and robot-centric driving.</li>
+ *       switches between field-centric and robot-centric driving. A tank drive uses the left stick's y only and
+ *       always drives robot-centric.</li>
  *   <li>Operator: {@code OPERATOR_INTAKE} intakes, {@code OPERATOR_SCORE} scores, {@code OPERATOR_STOW} stows, and
  *       {@code OPERATOR_EJECT} ejects while held (stow on release).</li>
  * </ul>
@@ -112,7 +113,7 @@ public class TeleOpMain extends OpMode {
      * {@code headingRad} is the robot's heading in Kinetic's field frame ({@link Robot#driveHeadingRad()}; radians,
      * counterclockwise positive).
      */
-    static Kinetic.DriveMode drive(GamepadEdges driver, MecanumDrive drive, double headingRad, double leftX,
+    static Kinetic.DriveMode drive(GamepadEdges driver, Drive drive, double headingRad, double leftX,
             double leftY, double rightX) {
         if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) Kinetic.resetHeading();
         Kinetic.DriveMode mode = Kinetic.driveMode(defaultMode());
