@@ -382,6 +382,38 @@ public class HardwareValidationTest {
                 messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build()), Level.WARNING));
     }
 
+    /**
+     * User answer U5: the shipped cruise (25 in/s) stays, and INIT warns that it is above what the power cap allows:
+     * the derived free speed (312 rpm on the 1.496 in example spool, 24.44 in/s) x MAX_POWER 0.8 = 19.55 in/s.
+     */
+    @Test
+    public void aLiftCruiseAboveTheReachableSpeedWarns() {
+        HardwareSelection.Inputs in = plain();
+        in.liftEnabled = true;
+        in.liftSpoolDiameterIn = 1.496;
+        in.liftMaxVelocity = 25.0; // the shipped Lift.MAX_VELOCITY
+        in.liftMaxPower = 0.8; // the shipped Lift.MAX_POWER
+        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        double reachable = Derived.of(HardwareSelection.resolve(in, inv), inv).liftFreeSpeedInPerS() * in.liftMaxPower;
+        assertEquals(19.55, reachable, 0.01);
+        List<Problem> problems = check(in, inv);
+        assertEquals(Collections.singletonList("Mechanisms.Lift.MAX_VELOCITY 25 in/s is above the reachable 19.55 in/s "
+                + "(free speed 24.44 in/s x Mechanisms.Lift.MAX_POWER 0.8, from gobilda-5203-312, spool 1.496 in); "
+                + "the profile cannot be followed. Run Mechanism Tuning's Tune step for a suggested limit."),
+                messages(problems, Level.WARNING));
+        assertEquals("a warning, never an error", Collections.<String>emptyList(), messages(problems, Level.ERROR));
+        HardwareValidation.requireDriveReady(problems); // does not throw
+
+        in.liftMaxVelocity = 19; // inside the reachable speed
+        assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.WARNING));
+        in.liftMaxVelocity = 25;
+        in.liftMaxPower = 1; // 24.44 in/s reachable: still too fast
+        assertEquals(1, messages(check(in, inv), Level.WARNING).size());
+        in.liftSpoolDiameterIn = 0; // no derived free speed: no warning, and nothing guessed
+        in.liftTicksPerIn = 114.4;
+        assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.WARNING));
+    }
+
     // ------------------------------------------------------------------------------------------------ vision, leds
 
     @Test

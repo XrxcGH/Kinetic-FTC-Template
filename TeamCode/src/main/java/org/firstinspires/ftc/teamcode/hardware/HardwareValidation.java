@@ -23,8 +23,9 @@ import java.util.List;
  * ({@code Claw.pwmRangeReport}, in {@link SetupReport}) and each device's status (after the build, in the OpModes).
  * The gamepad collision check is a warning on the controls: with {@code Controls.OPERATOR_GAMEPAD = 1} the operator's
  * buttons are on the driver's gamepad, so each operator button the driver also uses is named. Rows that need a
- * constant or a reader from a later lane are not here yet: the lift's reachable-speed warning, the kV seed range
- * refusal, and the example-hardware warning for an enabled arm or turret.
+ * constant or a reader from a later lane are not here yet: the kV seed range refusal and the example-hardware warning
+ * for an enabled arm or turret. The lift's reachable-speed warning needs the derived free speed, so it shows once the
+ * lift's spool diameter is given (lane fb-mech adds that field).
  */
 public final class HardwareValidation {
     /**
@@ -443,6 +444,17 @@ public final class HardwareValidation {
             out.add(new Problem(Level.WARNING, part, "Mechanisms.Flywheel.MAX_RPM " + num(in.flywheelMaxRpm)
                     + " is above the free speed " + num(d.flywheelFreeRpm()) + " rpm from " + motor.value.id
                     + "; the target cannot be reached."));
+        }
+        if (m == HardwareSelection.Mechanism.LIFT && usable(d.liftFreeSpeedInPerS()) && in.liftMaxPower > 0) {
+            // Reachable cruise: the derived free speed at the power cap (user answer U5: keep the typed cruise, warn)
+            double reachable = d.liftFreeSpeedInPerS() * in.liftMaxPower;
+            if (in.liftMaxVelocity > reachable) {
+                out.add(new Problem(Level.WARNING, part, "Mechanisms.Lift.MAX_VELOCITY " + num(in.liftMaxVelocity)
+                        + " in/s is above the reachable " + num(reachable) + " in/s (free speed "
+                        + num(d.liftFreeSpeedInPerS()) + " in/s x Mechanisms.Lift.MAX_POWER " + num(in.liftMaxPower)
+                        + ", from " + motor.value.id + geometry + "); the profile cannot be followed. Run Mechanism "
+                        + "Tuning's Tune step for a suggested limit."));
+            }
         }
     }
 

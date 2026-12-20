@@ -78,3 +78,22 @@ The Setup report says where each number came from. See [Setup and the INIT repor
 |---|---|---|
 | `gobilda-4bar` | 19.894 | 505.32 |
 | `gobilda-swingarm` | 13.263 | 336.88 |
+
+## Kit presets
+
+Kinetic's New project dialog can apply a kit preset. It writes the lines below once, as plain values, into `RobotConstants` and `kinetic.project.json`. Nothing reads a preset while the robot runs, so a team may edit any line afterwards, and the edit stays. The lines can also be copied by hand. The presets live in `kinetic.template.json`, under `tiers` and `chassisPresets`.
+
+A tier says which sensors the team owns. It never turns a feature on: vision stays off until `Vision.ENABLED` is true.
+
+| Constant | `starter` | `standard` | `advanced` |
+|---|---|---|---|
+| `Localizer.TYPE` | `driveEncoders` | `pinpoint` | `pinpoint` |
+| `Vision.BACKEND` | `webcam` | `webcam` | `limelight` |
+
+With `driveEncoders`, the heading comes from the hub IMU named `imu`. With `pinpoint` and no Pinpoint in the configuration, INIT stops and says so; the robot never switches to another localizer on its own.
+
+A chassis preset sets the drivetrain and the drive motor of a starter kit's robot. It writes ids only, never a measurement: measure the wheels and type `Drive.WHEEL_DIAMETER_IN`.
+
+| Preset | `robot.drivetrain` | `Setup.DRIVE_MOTOR` |
+|---|---|---|
+| `gobilda-starter` | `tank` | `gobilda-5203-312` |
