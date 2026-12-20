@@ -1,0 +1,571 @@
+package org.firstinspires.ftc.teamcode.hardware;
+
+import org.firstinspires.ftc.teamcode.RobotConstants;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * Fail-fast validation of a {@link HardwareSelection} against the active configuration ({@link Inventory}): every
+ * problem at once, each naming the constant to change and what the configuration actually has. Pure, so every rule
+ * has a unit test with a fake inventory.
+ *
+ * <p>An error on the drive or the localizer stops INIT ({@link Problem#stopsInit()}); an error on vision, the light,
+ * or a mechanism turns only that part off, as a missing mechanism device does today. Warnings and information lines
+ * go in the INIT report.
+ *
+ * <p>Rows that need a constant or a reader from a later lane are not here yet: the gamepad collision check
+ * ({@code Controls.OPERATOR_GAMEPAD}), the claw's pulse range, the Pinpoint's device status (after the build), the
+ * lift's reachable-speed warning, the kV seed range refusal, and the example-hardware warning for an enabled arm or
+ * turret.
+ */
+public final class HardwareValidation {
+    /**
+     * Kinetic's existing cross-check threshold for ticks against theory ({@code THEORY_TOLERANCE},
+     * {@code app/src/tuning/drive/push.ts:31-32}; DRIVE-TUNING-SPEC:248). Used for ticks only; kV seeds print with no
+     * threshold.
+     */
+    static final double TICKS_TOLERANCE = 0.05;
+    /** Significant digits in a number printed in a message. */
+    private static final MathContext PRINT = new MathContext(4);
+
+    /** How serious a problem is. */
+    public enum Level {
+        ERROR("error"),
+        WARNING("warn"),
+        INFO("info");
+
+        public final String label;
+
+        Level(String label) {
+            this.label = label;
+        }
+    }
+
+    /** The part of the robot a problem belongs to. */
+    public enum Part {
+        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET;
+
+        static Part of(HardwareSelection.Mechanism m) {
+            switch (m) {
+                case LIFT:
+                    return LIFT;
+                case ARM:
+                    return ARM;
+                case FLYWHEEL:
+                    return FLYWHEEL;
+                default:
+                    return TURRET;
+            }
+        }
+    }
+
+    /** One problem: its level, its part, and a message that names the fix. */
+    public static final class Problem {
+        public final Level level;
+        public final Part part;
+        public final String message;
+
+        Problem(Level level, Part part, String message) {
+            this.level = level;
+            this.part = part;
+            this.message = message;
+        }
+
+        /** Whether this problem stops INIT: an error on the drive or the localizer. */
+        public boolean stopsInit() {
+            return level == Level.ERROR && (part == Part.DRIVE || part == Part.ODOMETRY);
+        }
+
+        @Override
+        public String toString() {
+            return level.label + ": " + message;
+        }
+    }
+
+    private HardwareValidation() {
+    }
+
+    // ------------------------------------------------------------------------------------------------ results
+
+    /** Only the problems at this level, in order. */
+    public static List<Problem> at(List<Problem> problems, Level level) {
+        List<Problem> out = new ArrayList<Problem>();
+        for (Problem p : problems) {
+            if (p.level == level) out.add(p);
+        }
+        return out;
+    }
+
+    /**
+     * Throws one exception whose message lists every problem that stops INIT, one per line, so the Driver Station
+     * shows the whole list. Does nothing when none does.
+     *
+     * @throws IllegalStateException when any problem stops INIT
+     */
+    public static void requireDriveReady(List<Problem> problems) {
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (Problem p : problems) {
+            if (!p.stopsInit()) continue;
+            sb.append('\n').append(p.message);
+            n++;
+        }
+        if (n == 0) return;
+        throw new IllegalStateException((n == 1 ? "1 hardware problem" : n + " hardware problems")
+                + " stop INIT:" + sb);
+    }
+
+    // ------------------------------------------------------------------------------------------------ check
+
+    /** Every problem with this selection on this configuration, in a stable order: drive, odometry, then the rest. */
+    public static List<Problem> check(HardwareSelection s, Inventory inv) {
+        if (inv == null) inv = Inventory.empty();
+        List<Problem> out = new ArrayList<Problem>();
+        Derived d = Derived.of(s, inv);
+        HardwareSelection.Inputs in = s.inputs();
+        checkDrive(s, inv, d, in, out);
+        checkOdometry(s, inv, d, in, out);
+        checkVisionAndLeds(s, in, out);
+        for (HardwareSelection.Mechanism m : HardwareSelection.Mechanism.values()) {
+            if (in.enabled(m)) checkMechanism(m, s, inv, d, in, out);
+        }
+        if (in.projectDriveKv == 0) {
+            out.add(new Problem(Level.INFO, Part.DRIVE, "Drive kV is 0 in kinetic.project.json; the follower uses "
+                    + "speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning."));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    // ------------------------------------------------------------------------------------------------ drive
+
+    private static void checkDrive(HardwareSelection s, Inventory inv, Derived d, HardwareSelection.Inputs in,
+            List<Problem> out) {
+        HardwareSelection.Choice<HardwareSelection.Drivetrain> dt = s.drivetrain();
+        HardwareSelection.Drivetrain drivetrain = dt.value;
+        if (drivetrain == null) {
+            out.add(new Problem(Level.ERROR, Part.DRIVE, dt.constant + " is " + quote(dt.raw)
+                    + "; use mecanum, tank, or xdrive."));
+        } else if (drivetrain == HardwareSelection.Drivetrain.SWERVE) {
+            out.add(new Problem(Level.ERROR, Part.DRIVE, dt.constant
+                    + " is swerve, which has no FTC runtime yet. Use mecanum, tank, or xdrive."));
+        } else {
+            if (drivetrain == HardwareSelection.Drivetrain.TANK && in.holonomic) {
+                out.add(new Problem(Level.ERROR, Part.DRIVE, "robot.drivetrain is tank but kinetic.project.json sets "
+                        + "holonomic true. Set the drivetrain in the Auto Builder's Project settings (one setting), "
+                        + "or set holonomic to false by hand."));
+            }
+            if (drivetrain == HardwareSelection.Drivetrain.XDRIVE) {
+                out.add(new Problem(Level.WARNING, Part.DRIVE, "xdrive: TeleOp only until Kinetic's X-drive "
+                        + "follower kinematics ship; autos plan as mecanum."));
+                if (s.odometry().value == HardwareSelection.Odometry.DRIVE_ENCODERS) {
+                    out.add(new Problem(Level.WARNING, Part.DRIVE, "xdrive with driveEncoders: the drive still uses "
+                            + "mecanum chassis speeds and turn radius, so odometry and Drive telemetry read short."));
+                }
+            }
+            checkDriveMotors(drivetrain, inv, out);
+        }
+
+        List<String> driveNames = configured(inv, RobotConstants.Hardware.FRONT_LEFT,
+                RobotConstants.Hardware.FRONT_RIGHT, RobotConstants.Hardware.BACK_LEFT,
+                RobotConstants.Hardware.BACK_RIGHT);
+        checkMotorSelector(s.driveMotor(), driveNames, inv, Part.DRIVE, out);
+        HardwareSelection.MotorChoice choice = s.driveMotor().value;
+        if (choice != null && choice.kind == HardwareSelection.MotorChoice.Kind.CUSTOM && in.driveTicksPerRev == 0) {
+            out.add(new Problem(Level.ERROR, Part.DRIVE, s.driveMotor().constant
+                    + " = custom: type Drive.TICKS_PER_REV (counts per output turn)."));
+        }
+        checkTicks("Drive.TICKS_PER_REV", in.driveTicksPerRev, d.driveTicksPerRev(), d.driveMotor().id, "",
+                Part.DRIVE, out);
+    }
+
+    private static void checkDriveMotors(HardwareSelection.Drivetrain drivetrain, Inventory inv, List<Problem> out) {
+        String label = "Drive (" + drivetrain.id + ")";
+        String[][] required = drivetrain == HardwareSelection.Drivetrain.TANK
+                ? new String[][]{{RobotConstants.Hardware.FRONT_LEFT, "FRONT_LEFT"},
+                {RobotConstants.Hardware.FRONT_RIGHT, "FRONT_RIGHT"}}
+                : new String[][]{{RobotConstants.Hardware.FRONT_LEFT, "FRONT_LEFT"},
+                {RobotConstants.Hardware.FRONT_RIGHT, "FRONT_RIGHT"},
+                {RobotConstants.Hardware.BACK_LEFT, "BACK_LEFT"}, {RobotConstants.Hardware.BACK_RIGHT, "BACK_RIGHT"}};
+        for (String[] r : required) {
+            if (inv.hasMotor(r[0])) continue;
+            out.add(new Problem(Level.ERROR, Part.DRIVE, label + ": no motor named " + quote(r[0])
+                    + ". Configured motors: " + listOrNone(inv.motors()) + ". Rename them in the Driver Station "
+                    + "configuration, or change RobotConstants.Hardware." + r[1] + "."));
+        }
+        if (drivetrain == HardwareSelection.Drivetrain.TANK) {
+            boolean bl = inv.hasMotor(RobotConstants.Hardware.BACK_LEFT);
+            boolean br = inv.hasMotor(RobotConstants.Hardware.BACK_RIGHT);
+            if (bl != br) {
+                String has = bl ? RobotConstants.Hardware.BACK_LEFT : RobotConstants.Hardware.BACK_RIGHT;
+                String lacks = bl ? RobotConstants.Hardware.BACK_RIGHT : RobotConstants.Hardware.BACK_LEFT;
+                out.add(new Problem(Level.ERROR, Part.DRIVE, label + ": " + has + " is configured but " + lacks
+                        + " is not. Configure both or neither."));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ odometry
+
+    private static void checkOdometry(HardwareSelection s, Inventory inv, Derived d, HardwareSelection.Inputs in,
+            List<Problem> out) {
+        HardwareSelection.Choice<HardwareSelection.Odometry> odo = s.odometry();
+        if (odo.value == null) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, unknownId(odo)));
+            return;
+        }
+        String label = "Odometry (" + odo.value.id + ")";
+        switch (odo.value) {
+            case PINPOINT:
+                checkI2c(label, "goBILDA Pinpoint", RobotConstants.Hardware.PINPOINT, "PINPOINT", inv.pinpoints(),
+                        inv, out);
+                break;
+            case OTOS:
+                checkI2c(label, "SparkFun OTOS", RobotConstants.Hardware.OTOS, "OTOS", inv.otos(), inv, out);
+                break;
+            case DEAD_WHEELS_3:
+                checkEncoder(label, RobotConstants.Hardware.PAR_LEFT, "PAR_LEFT", inv, out);
+                checkEncoder(label, RobotConstants.Hardware.PAR_RIGHT, "PAR_RIGHT", inv, out);
+                checkEncoder(label, RobotConstants.Hardware.PERP, "PERP", inv, out);
+                break;
+            case DEAD_WHEELS_2:
+                checkEncoder(label, RobotConstants.Hardware.PAR_LEFT, "PAR_LEFT", inv, out);
+                checkEncoder(label, RobotConstants.Hardware.PERP, "PERP", inv, out);
+                break;
+            default:
+                break;
+        }
+        if (odo.value.usesHubImu) checkHubImu(odo.value, inv, in, out);
+
+        boolean pinpoint = odo.value == HardwareSelection.Odometry.PINPOINT;
+        boolean deadWheels = odo.value == HardwareSelection.Odometry.DEAD_WHEELS_3
+                || odo.value == HardwareSelection.Odometry.DEAD_WHEELS_2;
+        if (!pinpoint && !deadWheels) return;
+        HardwareSelection.Choice<HardwareSelection.PodChoice> pod = s.pod();
+        if (pod.value == null) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, unknownId(pod)));
+            return;
+        }
+        String field = pinpoint ? "Localizer.PINPOINT_POD_TICKS_PER_MM" : "Localizer.DEAD_WHEEL_TICKS_PER_IN";
+        double typed = pinpoint ? in.pinpointPodTicksPerMm : in.deadWheelTicksPerIn;
+        if (pod.value == HardwareSelection.PodChoice.CUSTOM && typed == 0) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, pod.constant + " = custom: type " + field + "."));
+        }
+        checkTicks(field, typed, pinpoint ? d.pinpointPodTicksPerMm() : d.deadWheelTicksPerIn(), pod.value.id, "",
+                Part.ODOMETRY, out);
+    }
+
+    private static void checkI2c(String label, String kind, String name, String constant, Collection<String> found,
+            Inventory inv, List<Problem> out) {
+        if (found.contains(name)) return;
+        if (!found.isEmpty()) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, "Found a " + kind + " named "
+                    + quote(found.iterator().next()) + ". Rename it to " + quote(name)
+                    + " in the configuration, or change RobotConstants.Hardware." + constant + "."));
+            return;
+        }
+        List<String> devices = new ArrayList<String>(inv.pinpoints());
+        devices.addAll(inv.otos());
+        String fix;
+        if (!inv.pinpoints().isEmpty() && !"PINPOINT".equals(constant)) {
+            fix = "Set Localizer.TYPE = \"" + HardwareSelection.Odometry.PINPOINT.id + "\".";
+        } else if (!inv.otos().isEmpty() && !"OTOS".equals(constant)) {
+            fix = "Set Localizer.TYPE = \"" + HardwareSelection.Odometry.OTOS.id + "\".";
+        } else {
+            fix = "Configure it, or set Localizer.TYPE to the odometry the robot has.";
+        }
+        out.add(new Problem(Level.ERROR, Part.ODOMETRY, label + ": no " + kind + " named " + quote(name)
+                + ". Configured odometry devices: " + listOrNone(devices) + ". " + fix));
+    }
+
+    private static void checkEncoder(String label, String name, String constant, Inventory inv, List<Problem> out) {
+        if (inv.hasMotor(name)) return;
+        out.add(new Problem(Level.ERROR, Part.ODOMETRY, label + ": no encoder port named " + quote(name)
+                + ". Configured motors: " + listOrNone(inv.motors()) + ". Name the port in the configuration, or "
+                + "change RobotConstants.Hardware." + constant + "."));
+    }
+
+    private static void checkHubImu(HardwareSelection.Odometry odo, Inventory inv, HardwareSelection.Inputs in,
+            List<Problem> out) {
+        String name = RobotConstants.Hardware.IMU;
+        if (!inv.imus().contains(name)) {
+            if (!inv.imus().isEmpty()) {
+                out.add(new Problem(Level.ERROR, Part.ODOMETRY, "Found an IMU named "
+                        + quote(inv.imus().iterator().next()) + ". Rename it to " + quote(name)
+                        + " in the configuration, or change RobotConstants.Hardware.IMU."));
+            } else {
+                out.add(new Problem(Level.ERROR, Part.ODOMETRY, "Odometry " + odo.id + " needs a heading, and no "
+                        + "IMU named " + quote(name) + " is configured. Configure the hub IMU as " + quote(name)
+                        + ", or use a localizer with its own heading (pinpoint, otos, or deadWheels3)."));
+            }
+        }
+        if (parallel(in.imuLogoFacing, in.imuUsbFacing)) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, "RobotConstants.Localizer.IMU_LOGO_FACING ("
+                    + in.imuLogoFacing + ") and IMU_USB_FACING (" + in.imuUsbFacing
+                    + ") must be at right angles to each other."));
+        }
+    }
+
+    /** Whether two hub faces are the same or opposite (the SDK refuses such an orientation). */
+    private static boolean parallel(RobotConstants.HubFacing a, RobotConstants.HubFacing b) {
+        return a != null && b != null && axis(a) == axis(b);
+    }
+
+    private static int axis(RobotConstants.HubFacing f) {
+        switch (f) {
+            case UP:
+            case DOWN:
+                return 0;
+            case FORWARD:
+            case BACKWARD:
+                return 1;
+            default:
+                return 2;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ vision, leds
+
+    private static void checkVisionAndLeds(HardwareSelection s, HardwareSelection.Inputs in, List<Problem> out) {
+        if (in.visionEnabled && !s.vision().known()) {
+            out.add(new Problem(Level.ERROR, Part.VISION, unknownId(s.vision()) + " Vision stays off."));
+        }
+        if (!s.leds().known()) {
+            out.add(new Problem(Level.ERROR, Part.LEDS, unknownId(s.leds()) + " The light stays off."));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ mechanisms
+
+    private static void checkMechanism(HardwareSelection.Mechanism m, HardwareSelection s, Inventory inv, Derived d,
+            HardwareSelection.Inputs in, List<Problem> out) {
+        Part part = Part.of(m);
+        HardwareSelection.Choice<HardwareSelection.MotorChoice> motor = s.mechanismMotor(m);
+        checkMotorSelector(motor, configured(inv, m.motorName), inv, part, out);
+        if (!motor.known()) return;
+
+        String field;
+        double typed;
+        double derived;
+        String geometry;
+        switch (m) {
+            case LIFT:
+                field = "Mechanisms.Lift.TICKS_PER_IN";
+                typed = in.liftTicksPerIn;
+                derived = d.liftTicksPerIn();
+                geometry = in.liftSpoolDiameterIn > 0 ? ", spool " + num(in.liftSpoolDiameterIn) + " in" : "";
+                break;
+            case ARM:
+                field = "Mechanisms.Arm.TICKS_PER_DEG";
+                typed = in.armTicksPerDeg;
+                derived = d.armTicksPerDeg();
+                geometry = "";
+                break;
+            case FLYWHEEL:
+                field = "Mechanisms.Flywheel.TICKS_PER_REV";
+                typed = in.flywheelTicksPerRev;
+                derived = d.flywheelTicksPerRev();
+                geometry = "";
+                break;
+            default:
+                field = "Mechanisms.Turret.TICKS_PER_DEG";
+                typed = in.turretTicksPerDeg;
+                derived = d.turretTicksPerDeg();
+                geometry = "";
+                break;
+        }
+        if (typed == 0 && !usable(derived)) {
+            String why = motor.value.kind == HardwareSelection.MotorChoice.Kind.CUSTOM
+                    ? motor.constant + " = custom: type " + field + "."
+                    : field + " is 0 and cannot be derived" + (m == HardwareSelection.Mechanism.LIFT
+                    && !(in.liftSpoolDiameterIn > 0) ? " without the spool diameter" : "") + ": type it.";
+            out.add(new Problem(Level.ERROR, part, why + " " + m.label + " stays off."));
+        }
+        checkTicks(field, typed, derived, motor.value.id, geometry, part, out);
+
+        double seed;
+        double kv;
+        switch (m) {
+            case LIFT:
+                seed = d.liftKvSeed();
+                kv = in.liftKv;
+                break;
+            case ARM:
+                seed = d.armKvSeed();
+                kv = in.armKv;
+                break;
+            case FLYWHEEL:
+                seed = d.flywheelKvSeed();
+                kv = in.flywheelKv;
+                break;
+            default:
+                seed = d.turretKvSeed();
+                kv = in.turretKv;
+                break;
+        }
+        if (usable(seed)) {
+            out.add(new Problem(Level.INFO, part, "Mechanisms." + m.label + ".KV " + num(kv) + " typed; "
+                    + d.mechanismMotor(m).origin.label + " seed " + num(seed) + " from " + motor.value.id + geometry
+                    + "."));
+        }
+        if (m == HardwareSelection.Mechanism.FLYWHEEL && usable(d.flywheelFreeRpm())
+                && in.flywheelMaxRpm > d.flywheelFreeRpm()) {
+            out.add(new Problem(Level.WARNING, part, "Mechanisms.Flywheel.MAX_RPM " + num(in.flywheelMaxRpm)
+                    + " is above the free speed " + num(d.flywheelFreeRpm()) + " rpm from " + motor.value.id
+                    + "; the target cannot be reached."));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ shared rows
+
+    /**
+     * A motor selector against the configured motor types of its motors: an unknown id; {@code sdk} on a type the SDK
+     * cannot give, or on motors of different types; the NeveRest 20 note; a configured exact type that is not the
+     * selected gearmotor; and a catalog row whose own SDK type reports other numbers.
+     */
+    private static void checkMotorSelector(HardwareSelection.Choice<HardwareSelection.MotorChoice> choice,
+            List<String> names, Inventory inv, Part part, List<Problem> out) {
+        if (choice.value == null) {
+            out.add(new Problem(Level.ERROR, part, unknownId(choice)));
+            return;
+        }
+        HardwareSelection.MotorChoice c = choice.value;
+        if (c.kind == HardwareSelection.MotorChoice.Kind.SDK) {
+            Inventory.MotorType first = null;
+            String firstName = null;
+            boolean refused = false;
+            for (String name : names) {
+                Inventory.MotorType t = inv.motorType(name);
+                if (t == null) continue;
+                if (first == null) {
+                    first = t;
+                    firstName = name;
+                }
+                Catalog.SdkTrust trust = Catalog.sdkTrust(t.xmlTag);
+                if (trust != Catalog.SdkTrust.EXACT && !refused) {
+                    refused = true;
+                    out.add(new Problem(Level.ERROR, part, choice.constant + " = sdk, but " + name
+                            + " is configured as " + quote(t.label()) + why(trust) + " Set the catalog id, or custom "
+                            + "with the ticks field."));
+                }
+            }
+            for (String name : names) {
+                Inventory.MotorType t = inv.motorType(name);
+                if (first != null && t != null && !t.xmlTag.equals(first.xmlTag)) {
+                    out.add(new Problem(Level.ERROR, part, choice.constant + " = sdk: " + firstName + " is "
+                            + first.label() + " but " + name + " is " + t.label() + "."));
+                    break;
+                }
+            }
+            if (first != null && !refused && first.xmlTag.equals(Catalog.neveRest20Tag())) {
+                out.add(new Problem(Level.INFO, part, firstName + " is configured as " + quote(first.label())
+                        + ": using the SDK's " + num(first.ticksPerRev) + " ticks and " + num(first.maxRpm)
+                        + " rpm, which are AndyMark am-3102's. An Orbital 20 has no SDK type; if that is the motor, "
+                        + "set custom and type its counts."));
+            }
+            return;
+        }
+        if (c.kind != HardwareSelection.MotorChoice.Kind.CATALOG) return;
+        String rowTag = c.row.sdkTypeTag();
+        for (String name : names) {
+            Inventory.MotorType t = inv.motorType(name);
+            if (t == null) continue;
+            Catalog.SdkTrust trust = Catalog.sdkTrust(t.xmlTag);
+            if (trust == Catalog.SdkTrust.EXACT && !t.xmlTag.equals(rowTag)) {
+                out.add(new Problem(Level.WARNING, part, name + " is configured as " + t.label() + ", but "
+                        + choice.constant + " is " + c.id + "."));
+                return;
+            }
+            if (trust == Catalog.SdkTrust.ULTRAPLANETARY && t.xmlTag.equals(rowTag)
+                    && (t.ticksPerRev != c.row.countsPerRev || t.maxRpm != c.row.freeRpm)) {
+                out.add(new Problem(Level.INFO, part, c.id + ": catalog " + num(c.row.countsPerRev) + " ticks/rev, "
+                        + num(c.row.freeRpm) + " rpm; the SDK's " + t.label() + " type says " + num(t.ticksPerRev)
+                        + ", " + num(t.maxRpm) + ". Using the catalog; Drive Tuning measures the truth."));
+                return;
+            }
+        }
+    }
+
+    /** A typed non-zero ticks value more than {@link #TICKS_TOLERANCE} from the derived one prints both. */
+    private static void checkTicks(String field, double typed, double derived, String from, String geometry,
+            Part part, List<Problem> out) {
+        if (typed == 0 || !usable(derived)) return;
+        if (Math.abs(typed - derived) <= TICKS_TOLERANCE * derived) return;
+        out.add(new Problem(Level.WARNING, part, field + " " + num(typed) + " typed; derived " + num(derived)
+                + " from " + from + geometry + "."));
+    }
+
+    private static String why(Catalog.SdkTrust trust) {
+        switch (trust) {
+            case SERIES:
+                return ", one SDK type for every ratio.";
+            case ULTRAPLANETARY:
+                return ", one SDK type for every UltraPlanetary stack.";
+            case UNSPECIFIED:
+                return ", which has no motor data of its own.";
+            case UNSETTLED:
+                return ", whose SDK values are not confirmed for one ratio.";
+            default:
+                return ", a type this template does not know.";
+        }
+    }
+
+    private static String unknownId(HardwareSelection.Choice<?> c) {
+        return c.constant + " is " + quote(c.raw) + "; use " + (c.validIds.size() > 2 ? "one of " : "")
+                + joinOr(c.validIds) + ".";
+    }
+
+    // ------------------------------------------------------------------------------------------------ text
+
+    private static List<String> configured(Inventory inv, String... names) {
+        List<String> out = new ArrayList<String>();
+        for (String n : names) {
+            if (inv.hasMotor(n)) out.add(n);
+        }
+        return out;
+    }
+
+    private static boolean usable(double v) {
+        return v > 0 && !Double.isInfinite(v);
+    }
+
+    private static String quote(String s) {
+        return "\"" + s + "\"";
+    }
+
+    /** A number with 4 significant digits and no trailing zeros, independent of the device's locale. */
+    static String num(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return String.valueOf(v);
+        return new BigDecimal(v).round(PRINT).stripTrailingZeros().toPlainString();
+    }
+
+    private static String listOrNone(Collection<String> names) {
+        if (names.isEmpty()) return "none";
+        StringBuilder sb = new StringBuilder();
+        for (Iterator<String> it = names.iterator(); it.hasNext(); ) {
+            sb.append(it.next());
+            if (it.hasNext()) sb.append(", ");
+        }
+        return sb.toString();
+    }
+
+    /** "a", "a or b", or "a, b, or c" (the Oxford comma). */
+    static String joinOr(List<String> items) {
+        int n = items.size();
+        if (n == 0) return "";
+        if (n == 1) return items.get(0);
+        if (n == 2) return items.get(0) + " or " + items.get(1);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            if (i > 0) sb.append(", ");
+            if (i == n - 1) sb.append("or ");
+            sb.append(items.get(i));
+        }
+        return sb.toString();
+    }
+}
