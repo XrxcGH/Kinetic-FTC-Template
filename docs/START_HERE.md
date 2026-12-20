@@ -1,0 +1,165 @@
+# Start here
+
+A first-time path from nothing to a robot that drives and runs an autonomous. The times are for one person doing each step the first time. Most of the long ones are waiting for a download or a build.
+
+| Step | What | How long |
+|---|---|---|
+| 1 | Install Android Studio and Kinetic | 45 to 60 min, mostly download |
+| 2 | Make your project | 5 min |
+| 3 | Open it in Android Studio | 10 to 20 min, mostly the first sync |
+| 4 | Name the hardware in the Driver Station configuration | 15 min |
+| 5 | Tell the code what your robot has | 10 min |
+| 6 | Deploy | 10 min |
+| 7 | Read the INIT report | 5 min |
+| 8 | Connect Kinetic | 5 min |
+| 9 | Run Drive Tuning | 45 to 90 min |
+| 10 | Run an auto | 15 min |
+| 11 | Drive in TeleOp | 10 min |
+
+About three hours in total, with a robot that has its drivetrain wired and a Control Hub that is configured.
+
+## 1. Install Android Studio and Kinetic
+
+Install Android Studio from the Android developer site, and let it install the Android SDK it asks for. The FTC SDK in this project is version 12.0.0, and Android Studio brings the Java it needs.
+
+Install Kinetic from its [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest): a Windows installer or a Mac disk image. See [Getting started](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/getting-started.md) for the details of each.
+
+## 2. Make your project
+
+In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name, your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
+
+To do it by hand instead, download or clone this repository, then edit three lines in `RobotConstants.Team`:
+
+| Constant | Placeholder | Put in |
+|---|---|---|
+| `NUMBER` | `"00000"` | Your team number, as a string. |
+| `NAME` | `"XXXX"` | Your team name. |
+| `ROBOT_NAME` | `"Robot"` | Your robot's name. |
+
+You also have to copy the Kinetic robot library into `TeamCode/src/main/java/com/kinetic`. Kinetic's Code & Deploy page does it with **Install Kinetic into this project**. Never edit the files in that folder: Kinetic replaces them when the library updates.
+
+## 3. Open it in Android Studio
+
+Open the project folder (the one that holds `gradlew` and `TeamCode`). Android Studio syncs Gradle, which downloads the FTC SDK the first time. When it finishes, build once with **Build > Make Project**.
+
+To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass before you change anything.
+
+## 4. Name the hardware in the Driver Station configuration
+
+On the Driver Station (or the Robot Controller phone), make a configuration and give each device the name in [HARDWARE.md](HARDWARE.md). For a first drive you need only the four drive motors (`frontLeft`, `frontRight`, `backLeft`, and `backRight`) and the localizer's device (`pinpoint` for a Pinpoint). Everything else is optional.
+
+If you would rather keep your own names, change the strings in `RobotConstants.Hardware` instead. Either way, the configuration and the constants must agree exactly.
+
+## 5. Tell the code what your robot has
+
+Open `RobotConstants.java`. Each line below is one choice, and everything that follows from it is worked out for you.
+
+| Constant | Set it to | Shipped value |
+|---|---|---|
+| `Setup.DRIVE_MOTOR` | The id of your drive gearmotor, from [Drive motor ids](HARDWARE.md#drive-motor-ids), or `sdk`, or `custom` | `gobilda-5203-312` |
+| `Setup.ODOMETRY_POD` | `gobilda-4bar` or `gobilda-swingarm`, or `custom` | `gobilda-4bar` |
+| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, or `deadWheels2` | `pinpoint` |
+| `Drive.WHEEL_DIAMETER_IN` | Your drive wheel's diameter, measured | `4.094` |
+| `Drive.GEAR_RATIO` | Motor turns per wheel turn, for gearing outside the motor | `1.0` |
+
+Two choices are not in `RobotConstants`:
+
+- **The drivetrain.** The shipped drivetrain is mecanum. For a tank drive or an X-drive, open the Auto Builder, then Project settings, then the Robot tab, and change the drivetrain **Type**. That one setting writes `robot.drivetrain` and `holonomic` together in `kinetic.project.json`, which both the robot and the app read. By hand, set `robot.drivetrain` to `tank` in that file, and if it has a top-level `holonomic` line, set it to `false`. A tank drive needs only `frontLeft` and `frontRight` (and `backLeft` and `backRight` together, if it has four motors). An X-drive drives in TeleOp only: its autos plan as a mecanum drive.
+- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam` or `limelight`.
+
+
+Motor and encoder directions are checked later, by the Drive Tuning directions test in step 9.
+
+### Zero means derive
+
+Three fields ship as `0`. A `0` means "work it out from the setting above", and any number you type replaces it.
+
+| Field | Follows | Where the derived value comes from |
+|---|---|---|
+| `Drive.TICKS_PER_REV` | `Setup.DRIVE_MOTOR` | A catalog id uses the ticks of that gearmotor in Kinetic's motor catalog, which holds vendor datasheet values (the report says `datasheet`). `sdk` reads the ticks from the motor type chosen in the Driver Station configuration (the report says `sdk`). `custom` derives nothing, so you type the field. |
+| `Localizer.PINPOINT_POD_TICKS_PER_MM` | `Setup.ODOMETRY_POD` | The pod's resolution from the FTC SDK's Pinpoint driver: 19.894 ticks per mm for `gobilda-4bar`, 13.263 for `gobilda-swingarm`. With `custom`, type the field. |
+| `Localizer.DEAD_WHEEL_TICKS_PER_IN` | `Setup.ODOMETRY_POD` | The same pod resolution times 25.4 mm per inch: 505.32 for `gobilda-4bar`, 336.88 for `gobilda-swingarm`. With `custom`, type the field. |
+
+A number you type always wins. When it is more than 5% from the derived one, the INIT report prints both, so a wrong motor id or a changed pulley shows up. The 5% is the same limit Kinetic Drive Tuning uses to compare measured ticks with theory.
+
+The mechanisms' ticks fields (`Mechanisms.Lift.TICKS_PER_IN` and the others) are typed numbers for now.
+
+## 6. Deploy
+
+Connect the Control Hub (a USB cable, or its Wi-Fi), then press Run in Android Studio, or use Kinetic's Code & Deploy page. The first deploy takes a few minutes.
+
+## 7. Read the INIT report
+
+On the Driver Station, choose **TeleOp** or **Auto** and press INIT. The screen shows a Setup section: what the code decided from your choices. A real report looks like this:
+
+```
+Setup:
+  drivetrain: mecanum (project)
+  drive motor: gobilda-5203-312 (typed; datasheet) 537.7 ticks/rev, 312 rpm
+  wheel: 4.094 in (typed) 41.81 ticks/in, 66.88 in/s max (project: 66.88 in/s, estimated)
+  odometry: pinpoint (typed) pod gobilda-4bar 19.89 ticks/mm (SDK pod, field is 0)
+  heading: pinpoint (the localizer's own)
+  vision: off (Vision.ENABLED = false)
+  info: Drive kV is 0 in kinetic.project.json; the follower uses speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning.
+Device status:
+  pinpoint : READY
+```
+
+| Line | What it says |
+|---|---|
+| `drivetrain` | The drivetrain, and where it came from: `project` means `robot.drivetrain` in `kinetic.project.json`. |
+| `drive motor` | The `Setup.DRIVE_MOTOR` value, where it came from (`typed`), the source of its numbers (`datasheet` for a catalog id, `sdk` for the configured motor type), and the ticks per turn and free speed it gives. With `custom`, it shows the `Drive.TICKS_PER_REV` you typed. |
+| `wheel` | The wheel diameter you typed, the ticks per inch of wheel travel it gives with the gear ratio, and the top wheel speed. The part in parentheses is what `kinetic.project.json` holds for the top speed and how it got there (`estimated`, `datasheet`, `typed`, or `measured`). |
+| `odometry` | The localizer, and for a Pinpoint or dead wheels the pod resolution in use. `(SDK pod, field is 0)` means the number was derived. `(Localizer.PINPOINT_POD_TICKS_PER_MM, typed)` means your typed number is in use. |
+| `heading` | Where the heading comes from: the localizer's own, or the hub IMU named `imu` for `deadWheels2`. |
+| `vision` | `off`, or the backend in use. |
+| `info`, `warn`, `error` | Lines about this setup, each naming the constant to change. A warning does not stop anything. An error on the drive or the localizer stops INIT. |
+| `Device status` | Each device's own status after the build. A Pinpoint shows `CALIBRATING` while it settles (keep the robot still), then `READY`. |
+
+When an error on the drive or the localizer stops INIT, the Driver Station shows every problem at once instead of the SDK's first missing device:
+
+```
+2 hardware problems stop INIT:
+Drive (mecanum): no motor named "backLeft". Configured motors: frontLeft, frontRight, backRight. Rename them in the Driver Station configuration, or change RobotConstants.Hardware.BACK_LEFT.
+Odometry (pinpoint): no goBILDA Pinpoint named "pinpoint". Configured odometry devices: none. Configure it, or set Localizer.TYPE to the odometry the robot has.
+```
+
+An error on the camera, the light, or a mechanism turns only that part off. TeleOp shows a `Mechanisms off` line that names what is off, and the Kinetic log has the reason.
+
+The report also goes to Kinetic. Each choice and each derived number is sent as a topic under `Setup/`, named for the constant it comes from:
+
+| Topic | Holds |
+|---|---|
+| `Setup/Setup.DRIVE_MOTOR`, `Setup/Setup.ODOMETRY_POD`, `Setup/Localizer.TYPE`, `Setup/Vision.BACKEND` | The id in use. |
+| `Setup/Drive.TICKS_PER_REV`, `Setup/Localizer.PINPOINT_POD_TICKS_PER_MM`, `Setup/Localizer.DEAD_WHEEL_TICKS_PER_IN` | The number in use: the typed value, or the derived one while the field is `0`. |
+| `Setup/Mechanisms.Lift.TICKS_PER_IN`, `Setup/Mechanisms.Arm.TICKS_PER_DEG`, `Setup/Mechanisms.Turret.TICKS_PER_DEG`, `Setup/Mechanisms.Flywheel.TICKS_PER_REV` | The typed number in use. |
+
+The Tunables page shows what a `0` works out to, Drive Tuning checks its measurements against them, and Kinetic keeps the last values it saw for each project, so they show with the robot off. Competition mode turns the topics off with the rest of Kinetic.
+
+## 8. Connect Kinetic
+
+Join the robot's Wi-Fi network on the laptop, or plug in a USB cable, then open Kinetic. It connects by itself. If it does not, see [Troubleshooting](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/troubleshooting.md#kinetic-does-not-connect). Open the Dashboard page: Kinetic offers this project's dashboard layout (Setup, Autonomous, TeleOp, and Testing tabs). Use it, or keep your own.
+
+## 9. Run Drive Tuning
+
+On Drive Tuning, pick **Kinetic starter template** as the drive library. It is offered when the project folder holds `kinetic.template.json`. Work through the tests in the order the page gives. Each result lands in `RobotConstants.java` or `kinetic.project.json` when you apply it, so the next deploy keeps it. [TUNING.md](TUNING.md) has the details for this template.
+
+Do this before the first auto. Until Drive Tuning has run, the project's drive kV is 0 and the follower falls back to speed divided by the top wheel speed. That drives, but it is only approximate.
+
+## 10. Run an auto
+
+The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start, then press START. See [AUTOS.md](AUTOS.md).
+
+## 11. Drive in TeleOp
+
+Choose **TeleOp**, INIT, then START. The driver's controls are in [CONTROLS.md](CONTROLS.md). Point the robot away from the drivers before START, or press the reset heading button, so field-centric forward is right.
+
+## When something is wrong
+
+| Problem | Look at |
+|---|---|
+| INIT stops with a list of problems | The list names each constant or device. Fix them and INIT again. |
+| A wheel spins backward | The Drive Tuning directions test, or flip the matching `Drive.*_DIRECTION` constant. |
+| The robot drives crooked in an auto | Run Drive Tuning, or check `Localizer.PINPOINT_X_DIRECTION` and `PINPOINT_Y_DIRECTION`. |
+| A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
+| Match day | [COMPETITION.md](COMPETITION.md). |

@@ -1,0 +1,86 @@
+# Autos
+
+The template runs autonomous routines made in the Kinetic Auto Builder. You draw paths and put them in order with commands, and the robot follows them. This page covers the files, the commands, the alliance, how to pick an auto at the Driver Station, and what carries over to TeleOp. For the Auto Builder itself, see [Auto Builder](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/auto-builder.md).
+
+## Files
+
+Everything the Auto Builder makes is in `TeamCode/src/main/assets/kinetic`:
+
+| Path | What it is |
+|---|---|
+| `kinetic.project.json` | The robot's size and drivetrain, default speed limits, the field and its coordinate frame, the named commands, how the other alliance's version is made, and the follower's gains. |
+| `paths/*.kpath` | One path each: waypoints, rotation targets, and speed limits. |
+| `autos/*.kauto` | One auto each: paths and commands in order. |
+
+Save from the Auto Builder to the project, then build and deploy, and the files travel with the robot code. **Send to robot** puts a copy on the robot's own storage without a rebuild, and on the robot the newer copy of each file wins. Before an event, save to the project and deploy, so the code in Git is what runs.
+
+The project's field and frame are `fieldPreset` and `frame` in `kinetic.project.json`. `RobotConstants.Field.PRESET` names the field preset the robot's own field drawings use. Set both to the preset your autos use.
+
+## The examples
+
+Both start by running the `stow` command, and both run on an empty field. Positions are inches in the `pedro` frame.
+
+| Auto | What it does |
+|---|---|
+| `Drive forward and park` | Stows, then follows the path `Drive forward`: 24 in straight ahead, from (60, 12) to (60, 36), facing 90 degrees the whole way. |
+| `Square test` | Stows, then follows four 24 in legs with the heading held: `Square forward` from (60, 12) to (60, 36), `Square left` to (36, 36), `Square back` to (36, 12), and `Square right` back to (60, 12). |
+
+Use `Square test` to check the localizer and the follower: the robot should finish where it started. If it ends short or off to a side, run Drive Tuning ([TUNING.md](TUNING.md)).
+
+At START, the auto sets the localizer's pose to the auto's starting pose, so put the robot on the first path's start point with the heading the path expects. The first auto by name runs when nobody picks one, unless `RobotConstants.Auto.DEFAULT_AUTO` names another.
+
+## Named commands
+
+An auto calls the robot's mechanisms through named commands. The template registers four, all on the `Superstructure`:
+
+| Command | Goes to | Finishes when |
+|---|---|---|
+| `intake` | `INTAKE` | A game piece is held, or at once when the intake has no sensor. |
+| `score` | `SCORE` | The game piece is released. |
+| `stow` | `STOW` | The lift, arm, and turret are stowed. |
+| `eject` | `EJECT` | No game piece is held, or at once when the intake has no sensor. The rollers keep running. |
+
+The commands are the same states the operator's buttons use ([CONTROLS.md](CONTROLS.md#operating)). A command whose mechanisms are all off does nothing, and logs one plain line, so an auto never crashes on a mechanism the robot does not have.
+
+To add a command, add its name to `Superstructure.COMMANDS`, register it in `Superstructure.registerNamedCommands()`, and add it to `namedCommands` in `kinetic.project.json`, so the Auto Builder offers it. The unit test `NamedCommandsTest` fails when an auto, a path's event marker, or the project file names a command that is not registered, or when a registered command is missing from the project file.
+
+## Alliance
+
+Paths are drawn for one alliance, and the project flips them for the other with its flip rule (`allianceFlip`, shipped as `mirrorX`). The alliance an auto runs for is the first of these that is set:
+
+1. A pick: the Driver Station picker, or the alliance chooser in the Kinetic app.
+2. The match-wide alliance: the app's alliance chip while no OpMode runs, or `Kinetic.setAlliance` in code.
+3. `RobotConstants.Field.ALLIANCE` (shipped as `RED`).
+4. The project's `defaultAlliance` in `kinetic.project.json`.
+
+A pick also becomes the match-wide alliance, and so does the alliance an auto ran for when none was known, so TeleOp keeps it.
+
+## Picking an auto at the Driver Station
+
+In practice, pick the auto and the alliance in the Kinetic app during INIT. In competition mode Kinetic is off, so the app's choosers are gone and gamepad 1 picks instead, during INIT:
+
+| Button | Action |
+|---|---|
+| D-pad down | The next auto. |
+| D-pad up | The previous auto. |
+| X | Blue alliance. |
+| B | Red alliance. |
+
+Each press counts once. The Driver Station shows the choice: lines named `Auto`, `Alliance`, and `Status`, and a `Pick` line that reminds you of the buttons. The auto list wraps around, so keep pressing in one direction to get back to the start. With no pick, the auto is `Auto.DEFAULT_AUTO` (empty means the first auto by name) and the alliance is the one in the list above.
+
+Check the Driver Station before each match: it must show the auto and alliance you mean.
+
+## From the Auto to TeleOp
+
+When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). TeleOp takes it during INIT and, if it is fresh, sets it at START. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
+
+| Case | What TeleOp does |
+|---|---|
+| The Auto ran and stopped, and TeleOp starts INIT within 30 seconds | Uses the Auto's pose. |
+| TeleOp alone, a wait longer than 30 seconds, or an Auto stopped during INIT | Treats the robot's heading at START as forward, as the reset heading button does. |
+
+The pose lives in memory for as long as the Robot Controller app runs, and TeleOp uses it once. Restarting the app forgets it. It needs no storage on the robot, and it works in competition mode, because it does not use the Kinetic server.
+
+## On the Driver Station during an auto
+
+Both OpModes show `Pose` (x and y in inches, heading in degrees) and the `Superstructure` state. The INIT report ([START_HERE.md](START_HERE.md#7-read-the-init-report)) shows on `Auto` too.

@@ -1,0 +1,166 @@
+# Kinetic FTC template
+
+A starter robot project for FIRST Tech Challenge, written in Java for Android Studio. It drives a mecanum, X-drive, or tank robot in TeleOp, runs autonomous routines you draw in the [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard) Auto Builder, and has example mechanisms you switch on one at a time. It builds and passes its unit tests out of the box, with placeholders for your team.
+
+Everything you change is in one file, `RobotConstants.java`. One state machine, `Superstructure`, runs every mechanism, so drivers and autos ask for a job ("intake", "score") and do not move each mechanism themselves.
+
+**New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes about three hours from nothing to a robot that drives and runs an auto.
+
+## Contents
+
+- [What is included](#what-is-included)
+- [Start here](#start-here)
+- [Project structure](#project-structure)
+- [The single constants file](#the-single-constants-file)
+- [What to change when something is wrong](#what-to-change-when-something-is-wrong)
+- [Live tuning](#live-tuning)
+- [Adding or removing a mechanism](#adding-or-removing-a-mechanism)
+- [Dependencies](#dependencies)
+- [First-setup checklist](#first-setup-checklist)
+- [Moving to next season](#moving-to-next-season)
+- [Credits](#credits)
+
+## What is included
+
+| Part | What it gives you |
+|---|---|
+| Drivetrains | Mecanum, X-drive (TeleOp only for now: its autos plan as mecanum), and tank. |
+| Localizers | goBILDA Pinpoint, SparkFun OTOS, three dead wheels, or two dead wheels and the hub IMU. |
+| Vision | A webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer. |
+| Mechanisms | A lift, an arm, a flywheel, a turret, a roller intake, and a servo claw. Each is off until you switch it on. |
+| Superstructure | One state machine (`IDLE`, `INTAKE`, `SCORE`, `STOW`, `EJECT`) behind the driver's buttons and the autos' named commands. |
+| OpModes | `TeleOp`, `Auto`, and `Vision check`. Tuning OpModes are built into Kinetic. |
+| Setup report | What the code decided from your hardware choices, printed on the Driver Station at INIT. |
+| Autos | Two examples, `Drive forward and park` and `Square test`, and the project file the Auto Builder works from. |
+| Dashboard layout | A Kinetic dashboard layout with Setup, Autonomous, TeleOp, and Testing tabs. |
+| Docs | Start here, controls, hardware names, tuning, autos, a test-day checklist, and match-day rules. |
+| Tests | Unit tests that run on a laptop, with no robot. |
+
+## Start here
+
+| Read | When |
+|---|---|
+| [docs/START_HERE.md](docs/START_HERE.md) | First time. The whole path, with times. |
+| [docs/HARDWARE.md](docs/HARDWARE.md) | Naming devices in the Driver Station configuration. |
+| [docs/CONTROLS.md](docs/CONTROLS.md) | The gamepad buttons, and one gamepad for both jobs. |
+| [docs/TUNING.md](docs/TUNING.md) | Measuring the drivetrain and tuning the mechanisms. |
+| [docs/AUTOS.md](docs/AUTOS.md) | Autos, named commands, the alliance, and the Driver Station picker. |
+| [docs/TEST_DAY.md](docs/TEST_DAY.md) | A practice-session checklist the Kinetic Test Day page reads. |
+| [docs/COMPETITION.md](docs/COMPETITION.md) | Rules R704 and R904, and competition mode. |
+
+## Project structure
+
+```
+TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
+  RobotConstants.java     every value you change
+  Robot.java              builds the robot at INIT and updates it once per loop
+  RobotState.java         what the robot knows each loop: pose, alliance, held pieces, and mode
+  Superstructure.java     the state machine over the mechanisms
+  PoseHandoff.java        carries the pose from the Auto to TeleOp
+  hardware/               turns your choices into numbers, checks them, and writes the INIT report
+  opmodes/                TeleOpMain, AutoMain, VisionCheck
+  subsystems/
+    drive/                mecanum and tank drives
+    localization/         the localizers and vision correction
+    mechanisms/           lift, arm, flywheel, turret, intake, and claw
+    vision/               the camera
+    Leds.java             the indicator light
+  util/                   small helpers
+TeamCode/src/main/java/com/kinetic/   the Kinetic robot library. Do not edit it.
+TeamCode/src/main/assets/kinetic/     what the Auto Builder and the dashboard read
+  kinetic.project.json    robot size, drivetrain, limits, named commands, and gains
+  kinetic.template.json   tells Kinetic which constant each measurement belongs to
+  paths/  autos/          your paths and autos
+  layout.json             the dashboard layout
+  robot/robot3d.json      points on the robot for the 3D view
+TeamCode/src/test/        unit tests
+TeamCode/libs/            the Kinetic test kit, used by the tests
+docs/                     the guides listed above
+```
+
+Kinetic copies its robot library into `com/kinetic` and replaces it when the library updates, so keep your own code outside that folder.
+
+## The single constants file
+
+`RobotConstants.java` has one nested class for each kind of value:
+
+| Class | Holds |
+|---|---|
+| `Team` | Team number, team name, and robot name. |
+| `Setup` | Which hardware the robot has: the drive motor and the odometry pod. |
+| `Hardware` | Every Driver Station configuration name. |
+| `Drive` | Motor directions, wheel and gearing facts, battery reading, and TeleOp speeds. |
+| `Localizer` | Which localizer, and its offsets, scalars, and directions. |
+| `Mechanisms` | One section for each example mechanism, each with an `ENABLED` switch. |
+| `Vision` | The camera, its position on the robot, and pose correction. |
+| `Field` | The field preset and the default alliance. |
+| `Controls` | Deadbands and the buttons. |
+| `Auto` | The auto to run when nobody picks one. |
+
+The follower's gains, the path limits, the robot's size, and the track width are not here. They are in `kinetic.project.json`, where the Auto Builder and Drive Tuning already read and write them.
+
+Keep to the file's rules so Kinetic can write values back: one field per line, a plain literal on the right, and no `final` on a tunable field.
+
+## What to change when something is wrong
+
+| Symptom | Change |
+|---|---|
+| INIT stops with a list | Each line names the constant or device. Fix them all, then INIT again. |
+| A device is not found | The name in the configuration, or the string in `Hardware`. See [docs/HARDWARE.md](docs/HARDWARE.md). |
+| A wheel spins backward | `Drive.FRONT_LEFT_DIRECTION` and the other three directions. |
+| The ticks per revolution look wrong | `Setup.DRIVE_MOTOR`. Leave `Drive.TICKS_PER_REV` at `0` to derive it, or type a number. |
+| Distances are off | `Drive.WHEEL_DIAMETER_IN` and `Drive.GEAR_RATIO`, then Drive Tuning. |
+| The pose drifts or turns the wrong way | The pod offsets and directions in `Localizer`, then Drive Tuning. |
+| The robot drives crooked in an auto | Drive Tuning. The project's drive kV is `0` until you run it. |
+| A mechanism moves the wrong way | Its direction constant under `Mechanisms.<Name>`. |
+| A button collides with another | The `Controls` constants. The INIT report warns when one gamepad has two actions on one button. |
+| Field-centric forward is wrong | Point the robot away from the drivers before START, or press the reset heading button. |
+
+## Live tuning
+
+Every tunable value has a label, units, and a range, so the Kinetic app can change it on the running robot. Change a value on the Tunables page, keep it on the robot, and write it to `RobotConstants.java` when you are happy. [docs/TUNING.md](docs/TUNING.md) has the details.
+
+## Adding or removing a mechanism
+
+**Turn an example on or off:** set `Mechanisms.<Name>.ENABLED`. A disabled mechanism is never built, so its devices need not be configured. An enabled mechanism whose device is missing logs one plain line and stays off, and INIT does not stop.
+
+**Remove one for good:** delete its section in `RobotConstants.Mechanisms`, its names in `Hardware`, its class in `subsystems/mechanisms`, its build step in `Robot`, and its lines in `Superstructure`. Then fix what the compiler and the tests point at.
+
+**Add one:** add a section to `RobotConstants.Mechanisms` with an `ENABLED` switch, hardware names in `Hardware`, a class in `subsystems/mechanisms` that reads only `RobotConstants`, a build step in `Robot`, and the states it takes part in in `Superstructure`. The Kinetic Mechanisms page can then tune it and write its gains into your section.
+
+## Dependencies
+
+| What | Where it comes from |
+|---|---|
+| FTC SDK 12.0.0 | `build.dependencies.gradle`. Gradle downloads it. |
+| AndroidX AppCompat 1.2.0 | `build.dependencies.gradle`. |
+| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. |
+| JUnit 4.13.2 and the Kinetic test kit | Unit tests only. The test kit is `TeamCode/libs/kinetic-testkit.jar`. |
+
+Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows).
+
+## First-setup checklist
+
+- [ ] `RobotConstants.Team.NUMBER`, `NAME`, and `ROBOT_NAME` hold your team number, team name, and robot name. Kinetic's New project dialog sets them. By hand, replace the placeholders `"00000"`, `"XXXX"`, and `"Robot"`.
+- [ ] The Driver Station configuration has the names in [docs/HARDWARE.md](docs/HARDWARE.md).
+- [ ] `Setup.DRIVE_MOTOR` and `Setup.ODOMETRY_POD` match your robot.
+- [ ] `Localizer.TYPE` names the localizer you have.
+- [ ] The drivetrain is set in the Auto Builder's Project settings, if it is not mecanum.
+- [ ] `Drive.WHEEL_DIAMETER_IN` is measured.
+- [ ] INIT shows a Setup report with no errors.
+- [ ] Drive Tuning has run, and its results are written to the code.
+- [ ] `Field.PRESET` and `Field.ALLIANCE` are right for your field.
+- [ ] The unit tests pass.
+
+## Moving to next season
+
+1. Update the FTC SDK. Take the new FtcRobotController and the version numbers in `build.dependencies.gradle` from FIRST's release, and keep your `TeamCode` folder. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
+2. Update the Kinetic app, and let it update the robot library in `com/kinetic`.
+3. Set `Field.PRESET` to the new season's preset id, and redraw your autos in the Auto Builder.
+4. Rewrite the `Superstructure` states, the mechanism setpoints, and the named commands for the new game.
+5. Run Drive Tuning again only if the drivetrain changed. Run the Mechanisms page again for any mechanism that changed.
+
+## Credits
+
+- The FIRST Tech Challenge SDK, from FIRST. Its license is in [LICENSE](LICENSE).
+- [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard): the robot library, the Auto Builder, and the tuners. This template's own license is in [LICENSE-TEMPLATE](LICENSE-TEMPLATE).
