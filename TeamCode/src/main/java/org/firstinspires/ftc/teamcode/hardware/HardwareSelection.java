@@ -17,7 +17,7 @@ import java.util.List;
  *
  * <p>Built from {@link Inputs}, a plain copy of the selector values and typed fields, so tests pass any combination.
  * {@link Inputs#fromConstants(KineticProject)} reads today's {@code RobotConstants} and project; a selector constant
- * that later lanes add (for example {@code Setup.DRIVE_MOTOR}) starts at the template's shipped example id here, which
+ * that later lanes add (for example {@code Setup.ODOMETRY_POD}) starts at the template's shipped example id here, which
  * reproduces today's typed values. An unknown id parses to a null value, which {@link HardwareValidation} reports with
  * the list of valid ids; parsing never throws.
  *
@@ -209,7 +209,7 @@ public final class HardwareSelection {
      * facts, and the typed geometry and ticks fields. Public and mutable so tests can set any combination.
      */
     public static final class Inputs {
-        /** Today's drive motor (lane fb-setup adds {@code Setup.DRIVE_MOTOR}); reproduces Drive.TICKS_PER_REV. */
+        /** {@code Setup.DRIVE_MOTOR}'s shipped value, for inputs not read from it; reproduces Drive.TICKS_PER_REV. */
         public static final String DEFAULT_DRIVE_MOTOR = "gobilda-5203-312";
         /** Today's pod (lane fb-derive adds {@code Setup.ODOMETRY_POD}); reproduces the Pinpoint resolution field. */
         public static final String DEFAULT_POD = "gobilda-4bar";
@@ -273,10 +273,11 @@ public final class HardwareSelection {
         public double turretKv;
 
         /**
-         * Today's values: {@code RobotConstants} as it is now (saved tunables already applied), the project's
-         * drivetrain facts (the library's defaults when {@code project} is null), and the shipped example ids for
-         * selector constants that later lanes add. The lift's spool diameter, and the lift, arm, and turret gear
-         * ratios, have no field yet (lane fb-mech adds them): the spool stays 0 (not given) and the ratios 1.
+         * Today's values: {@code RobotConstants} as it is now (saved tunables already applied, {@code Setup}
+         * included), the project's drivetrain facts (the library's defaults when {@code project} is null), and the
+         * shipped example ids for selector constants that later lanes add. The lift's spool diameter, and the lift,
+         * arm, and turret gear ratios, have no field yet (lane fb-mech adds them): the spool stays 0 (not given) and
+         * the ratios 1.
          */
         public static Inputs fromConstants(KineticProject project) {
             KineticProject p = project != null ? project : KineticProject.defaults();
@@ -287,6 +288,7 @@ public final class HardwareSelection {
             in.projectMaxWheelSpeedProvenance = p.robot.provenance("maxWheelSpeedIn");
             in.projectDriveKv = p.controller.kV;
 
+            in.driveMotor = RobotConstants.Setup.DRIVE_MOTOR;
             in.odometry = RobotConstants.Localizer.TYPE;
             in.visionEnabled = RobotConstants.Vision.ENABLED;
             in.visionBackend = RobotConstants.Vision.BACKEND;

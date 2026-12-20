@@ -6,7 +6,9 @@ import com.kinetic.KineticMechanismView;
 import com.kinetic.auto.KineticCommand;
 import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.configuration.annotations.ServoType;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
 
@@ -218,5 +220,41 @@ public class Claw {
     /** The named position last asked for, or null (a raw position, or stopped). */
     public Setpoint setpoint() {
         return setpoint;
+    }
+
+    // ------------------------------------------------------------------------------------------------ INIT report
+
+    /** The SDK's "Servo (full range)" configuration type, whose pulse range the SDK declares on {@link Servo}. */
+    private static final String FULL_RANGE_TAG = "ServoFullRange";
+
+    /**
+     * The INIT report's line for the claw servo's pulse range, or null when {@code Claw.ENABLED} is false or the servo
+     * is not a {@link PwmControl}. The range is the one its configuration type set ({@code ServoImplEx} reports the
+     * range but not the type), so the type is inferred from it: the SDK's default range, or the "Servo (full range)"
+     * type's. A full-range servo on the default range moves less than it can, and its positions change with the type.
+     */
+    public static String pwmRangeReport(Object servo) {
+        if (!RobotConstants.Mechanisms.Claw.ENABLED || !(servo instanceof PwmControl)) return null;
+        PwmControl.PwmRange r = ((PwmControl) servo).getPwmRange();
+        if (r == null) return null;
+        String head = "Claw servo \"" + RobotConstants.Hardware.CLAW + "\": " + us(r.usPulseLower) + "-"
+                + us(r.usPulseUpper) + " us";
+        PwmControl.PwmRange sdkDefault = PwmControl.PwmRange.defaultRange;
+        if (r.usPulseLower == sdkDefault.usPulseLower && r.usPulseUpper == sdkDefault.usPulseUpper) {
+            return head + ", the SDK default range. A full-range servo needs the \"Servo (full range)\" configuration "
+                    + "type; re-measure OPEN_POSITION and CLOSED_POSITION after changing it.";
+        }
+        for (ServoType t : Servo.class.getAnnotationsByType(ServoType.class)) {
+            if (FULL_RANGE_TAG.equals(t.xmlTag()) && r.usPulseLower == t.usPulseLower()
+                    && r.usPulseUpper == t.usPulseUpper()) {
+                return head + ", the full range (the \"Servo (full range)\" configuration type).";
+            }
+        }
+        return head + ", set by its configuration type or by code.";
+    }
+
+    /** Microseconds without a trailing ".0". */
+    private static String us(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 }

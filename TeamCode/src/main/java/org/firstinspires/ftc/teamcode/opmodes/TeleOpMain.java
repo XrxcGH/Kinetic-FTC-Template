@@ -5,11 +5,13 @@ import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
 import org.firstinspires.ftc.teamcode.Superstructure;
+import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
 import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 
@@ -17,7 +19,8 @@ import java.util.Locale;
 
 /**
  * The driver-controlled period. Gamepad 1 drives (field-centric by default, with slow mode); gamepad 2 runs the
- * {@link Superstructure}. Every button comes from {@code RobotConstants.Controls} (docs/CONTROLS.md lists them):
+ * {@link Superstructure}, or gamepad 1 too when {@code RobotConstants.Controls.OPERATOR_GAMEPAD} is 1 (one person
+ * drives and operates). Every button comes from {@code RobotConstants.Controls} (docs/CONTROLS.md lists them):
  * <ul>
  *   <li>Driver: left stick drives, right stick x turns; {@code DRIVER_SLOW_MODE} held is slow mode;
  *       {@code DRIVER_RESET_HEADING} makes the robot's current heading forward; {@code DRIVER_TOGGLE_FIELD_CENTRIC}
@@ -32,6 +35,9 @@ import java.util.Locale;
  * {@code Kinetic.resetHeading}, and {@code Kinetic.driveHeading}. Field "forward" is away from the alliance's wall
  * ({@code Kinetic.alliance()}) when the pose came from the Auto ({@link PoseHandoff}, set at START); otherwise the
  * robot's heading at START is forward, so point the robot away from the drivers before START, or press reset heading.
+ *
+ * <p>During INIT the Driver Station shows the INIT report: the Setup section (what each hardware choice gives, and
+ * its warnings) and each device's status. A drive or localizer problem stops INIT with the whole list instead.
  *
  * <p>Each loop: the button edges, then {@link Robot#update()} (every sensor read once), then the drive and the
  * superstructure commands, which the next update sends to the mechanisms. No mechanism moves during INIT.
@@ -50,7 +56,7 @@ public class TeleOpMain extends OpMode {
     public void init() {
         robot = Robot.create(hardwareMap);
         driver = new GamepadEdges(gamepad1);
-        operator = new GamepadEdges(gamepad2);
+        operator = new GamepadEdges(operatorGamepad(gamepad1, gamepad2));
         handedOff = PoseHandoff.take(KineticCommands.nowS(), handoff);
         mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
@@ -118,6 +124,14 @@ public class TeleOpMain extends OpMode {
         return mode;
     }
 
+    /**
+     * The operator's gamepad: {@code gamepad1} when {@code RobotConstants.Controls.OPERATOR_GAMEPAD} is 1 (the driver's
+     * own, for one person driving and operating), otherwise {@code gamepad2}. Read once, at INIT.
+     */
+    static <T> T operatorGamepad(T gamepad1, T gamepad2) {
+        return RobotConstants.Controls.OPERATOR_GAMEPAD == 1 ? gamepad1 : gamepad2;
+    }
+
     /** The drive mode until the driver or the app picks one: {@code RobotConstants.Drive.FIELD_CENTRIC}. */
     static Kinetic.DriveMode defaultMode() {
         return RobotConstants.Drive.FIELD_CENTRIC ? Kinetic.DriveMode.FIELD : Kinetic.DriveMode.ROBOT;
@@ -142,6 +156,7 @@ public class TeleOpMain extends OpMode {
             telemetry.addData("Status", "Ready. Press START to drive.");
             telemetry.addData("Forward", handedOff ? "away from the alliance's wall (pose from the Auto)"
                     : "the robot's heading at START");
+            addInitReport(telemetry, robot);
         }
         if (!robot.offMechanisms().isEmpty()) {
             telemetry.addData("Mechanisms off", robot.offMechanisms() + " (see the Kinetic log)");
@@ -153,5 +168,16 @@ public class TeleOpMain extends OpMode {
         if (s.heldKnown) telemetry.addData("Held", s.heldCount);
         telemetry.addData("Localizer", robot.localizer().status());
         telemetry.addData("Vision", robot.vision().status());
+    }
+
+    /**
+     * The INIT report on the Driver Station (TeleOp and Auto both send it each INIT loop): the Setup section, built
+     * once ({@link Robot#setup()}), then the device status section, read now. It builds no strings; it only sends them.
+     */
+    static void addInitReport(Telemetry telemetry, Robot robot) {
+        SetupReport setup = robot.setup();
+        for (int i = 0; i < setup.lineCount(); i++) telemetry.addLine(setup.line(i));
+        telemetry.addLine(Robot.DEVICE_STATUS);
+        telemetry.addData(robot.deviceStatusLabel(), robot.localizer().status());
     }
 }

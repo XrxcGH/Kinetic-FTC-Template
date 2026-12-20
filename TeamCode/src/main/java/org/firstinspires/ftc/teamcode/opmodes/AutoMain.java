@@ -28,7 +28,8 @@ import java.util.Locale;
  *       ({@code RobotConstants.Auto.DEFAULT_AUTO} and {@code RobotConstants.Field.ALLIANCE}), which are also where
  *       the app's choosers start, and the library's alliance chooser.</li>
  *   <li>{@link #onInitLoop()}: {@link Robot#update()} every INIT loop (sensors, lights, and the dashboard; no
- *       mechanism moves before START).</li>
+ *       mechanism moves before START), and the INIT report (the Setup section and each device's status), or the list of
+ *       hardware problems that stopped INIT.</li>
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
  *   <li>{@link #onStop()}: saves the pose for TeleOp ({@link PoseHandoff}), then {@link Robot#stop()} after the auto
  *       stops (mechanisms, camera, and light).</li>
@@ -57,10 +58,23 @@ public class AutoMain extends KineticAutoOpMode {
 
     private Robot robot;
     private boolean started;
+    /** Why the robot could not be built (the hardware problems that stop INIT), shown every INIT loop; else null. */
+    private String initProblem;
 
-    /** The robot, built the first time the library asks for a part (in init()). */
+    /**
+     * The robot, built the first time the library asks for a part (in init()). When that build failed, later calls
+     * (each loop after START) throw the same problem again instead of rebuilding and logging it every loop.
+     */
     private Robot robot() {
-        if (robot == null) robot = Robot.create(hardwareMap);
+        if (robot == null) {
+            if (initProblem != null) throw new IllegalStateException(initProblem);
+            try {
+                robot = Robot.create(hardwareMap);
+            } catch (RuntimeException e) {
+                initProblem = e.getMessage() != null ? e.getMessage() : e.toString();
+                throw e;
+            }
+        }
         return robot;
     }
 
@@ -85,7 +99,12 @@ public class AutoMain extends KineticAutoOpMode {
 
     @Override
     protected void onInitLoop() {
-        if (robot != null) robot.update();
+        if (robot != null) {
+            robot.update();
+            TeleOpMain.addInitReport(telemetry, robot);
+        } else if (initProblem != null) {
+            telemetry.addLine(initProblem);
+        }
     }
 
     @Override

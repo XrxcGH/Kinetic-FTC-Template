@@ -5,9 +5,14 @@ import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticFrames;
+import com.kinetic.auto.KineticProject;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
 
+import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.Inventory;
+import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIOHardware;
 import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
@@ -35,8 +40,9 @@ import java.util.List;
  * </pre>
  *
  * <p>What it builds, in order: the Kinetic tunables ({@code Kinetic.tunables(RobotConstants.class)}, once, so saved
- * values apply before anything reads them); every hub in MANUAL bulk caching; the localizer
- * {@code RobotConstants.Localizer.TYPE} names; the mecanum drive; the camera ({@code Vision.create}, after the
+ * values apply before anything reads them); the hardware selection and its check ({@link Parts#setup()}: a drive or
+ * localizer problem stops INIT here, with the whole list, before any part is built); every hub in MANUAL bulk
+ * caching; the localizer {@code RobotConstants.Localizer.TYPE} names; the mecanum drive; the camera ({@code Vision.create}, after the
  * localizer it corrects); only the ENABLED mechanisms (a disabled one is never built, and an enabled one whose device
  * is missing logs one plain line and stays off, so INIT never crashes on it); the indicator light; and the
  * {@link Superstructure} over the mechanisms that were built.
@@ -57,6 +63,8 @@ import java.util.List;
 public final class Robot {
     /** The name in the Kinetic app's log. */
     public static final String NAME = "Robot";
+    /** The INIT report's last section's title: each device's status, read after the build. */
+    public static final String DEVICE_STATUS = "Device status:";
 
     /** One hub's bulk cache (a LynxModule on the robot, a fake in unit tests). */
     public interface Hub {
@@ -69,6 +77,12 @@ public final class Robot {
      * mechanism method is called only when that mechanism is ENABLED, and may throw when a device is missing.
      */
     public interface Parts {
+        /**
+         * The hardware selection resolved from RobotConstants (saved tunables applied) and the active configuration,
+         * its validation, and the Setup section of the INIT report. Robot calls it first, before any other part.
+         */
+        SetupReport setup();
+
         /** Every hub, already in MANUAL bulk caching. */
         Hub[] hubs();
 
@@ -104,6 +118,8 @@ public final class Robot {
         }
     };
 
+    private final SetupReport setup;
+    private final String deviceStatusLabel;
     private final Hub[] hubs;
     private final Localizer localizer;
     private final KineticDrivetrains.PoseSource localizerView;
@@ -145,11 +161,23 @@ public final class Robot {
         Kinetic.tunables(RobotConstants.class);
         state.readAlliance(Kinetic.alliance()); // after the tunables, so a saved Field.ALLIANCE applies
 
+        // the selection and its check, after the tunables and before any part (a drive or localizer problem stops here)
+        setup = parts.setup();
+        if (setup == null) throw new IllegalArgumentException("Robot needs its setup report");
+        try {
+            setup.requireDriveReady();
+        } catch (IllegalStateException e) {
+            logSetup("error", e.getMessage());
+            throw e;
+        }
+        logSetup("info", setup.text());
+
         Hub[] h = parts.hubs();
         hubs = h == null ? new Hub[0] : h;
         localizer = parts.localizer();
         if (localizer == null) throw new IllegalArgumentException("Robot needs a localizer");
         localizerView = localizer.asPoseSource();
+        deviceStatusLabel = "  " + localizer.type();
         drive = parts.drive(new PoseThroughRobot());
         if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
         vision = parts.vision(localizer);
@@ -252,6 +280,15 @@ public final class Robot {
         if (off.length() > 0) off.append(", ");
         off.append(name);
         return null;
+    }
+
+    /** The INIT report's one Kinetic log entry (or the list of problems that stopped INIT). */
+    private static void logSetup(String level, String text) {
+        try {
+            Kinetic.log(level, SetupReport.LOG_SOURCE, text);
+        } catch (RuntimeException ignored) {
+            // the log entry is a courtesy; the Driver Station shows the report either way
+        }
     }
 
     /** The Auto Builder project's frame, which the autos set the localizer's pose in ("pedro" or "ftc"). */
@@ -383,6 +420,19 @@ public final class Robot {
         return state;
     }
 
+    /** The hardware selection, its problems, and the Setup section of the INIT report, built once at INIT. */
+    public SetupReport setup() {
+        return setup;
+    }
+
+    /**
+     * The label of the INIT report's device status line (indented, the localizer's type); the OpModes pair it with
+     * {@code localizer().status()}, read each INIT loop.
+     */
+    public String deviceStatusLabel() {
+        return deviceStatusLabel;
+    }
+
     /** The mecanum drive (also the auto runner's drivetrain). */
     public MecanumDrive drive() {
         return drive;
@@ -471,10 +521,33 @@ public final class Robot {
     /** The real parts, from the hardware map and RobotConstants. */
     static final class HardwareParts implements Parts {
         private final HardwareMap hardwareMap;
+        private SetupReport setup;
 
         HardwareParts(HardwareMap hardwareMap) {
             if (hardwareMap == null) throw new IllegalArgumentException("Robot needs the hardwareMap");
             this.hardwareMap = hardwareMap;
+        }
+
+        /**
+         * Built on the first call (Robot's first, after the tunables apply): the active configuration's inventory, the
+         * selection from RobotConstants and the Auto Builder project, its check, and the claw servo's pulse range.
+         */
+        @Override
+        public SetupReport setup() {
+            if (setup != null) return setup;
+            KineticProject project;
+            try {
+                project = KineticAuto.project();
+            } catch (RuntimeException e) {
+                project = null; // the library's defaults; the Auto reports a missing project itself
+            }
+            Inventory inventory = Inventory.of(hardwareMap);
+            HardwareSelection selection = HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(project),
+                    inventory);
+            String claw = RobotConstants.Mechanisms.Claw.ENABLED
+                    ? Claw.pwmRangeReport(hardwareMap.tryGet(Servo.class, RobotConstants.Hardware.CLAW)) : null;
+            setup = SetupReport.build(selection, inventory, claw);
+            return setup;
         }
 
         @Override
