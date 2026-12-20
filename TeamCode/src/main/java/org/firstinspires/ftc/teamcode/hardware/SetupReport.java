@@ -22,10 +22,10 @@ import java.util.List;
  *     vision: off (Vision.ENABLED = false)
  *     info: Drive kV is 0 in kinetic.project.json; ...
  * </pre>
- * The problem lines are the drive's, the odometry's, and vision's. The mechanisms' rows (ticks, kV seeds, and speeds)
- * name each mechanism's motor selector, which has no constant yet, so they are left out until it does. A device's
- * status (for example the Pinpoint's) is not here: the device must be built first, so the OpModes add a "Device status"
- * section after the build.
+ * The problem lines are the drive's, the odometry's, vision's, and the gamepad bindings'. The mechanisms' rows (ticks,
+ * kV seeds, and speeds) name each mechanism's motor selector, which has no constant yet, so they are left out until it
+ * does. A device's status (for example the Pinpoint's) is not here: the device must be built first, so the OpModes add
+ * a "Device status" section after the build.
  */
 public final class SetupReport {
     /** The Kinetic log source of the report's one log entry. */
@@ -124,7 +124,7 @@ public final class SetupReport {
     /** The parts whose problems the report shows (the mechanisms' wait for their motor selectors). */
     private static boolean shown(HardwareValidation.Part part) {
         return part == HardwareValidation.Part.DRIVE || part == HardwareValidation.Part.ODOMETRY
-                || part == HardwareValidation.Part.VISION;
+                || part == HardwareValidation.Part.VISION || part == HardwareValidation.Part.CONTROLS;
     }
 
     private void addDrive(Derived d, HardwareSelection.Inputs in, List<String> out) {

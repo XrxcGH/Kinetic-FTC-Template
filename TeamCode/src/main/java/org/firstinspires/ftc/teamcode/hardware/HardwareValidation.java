@@ -21,10 +21,10 @@ import java.util.List;
  *
  * <p>Two INIT report rows are not here, because they read a device: the claw servo's pulse range
  * ({@code Claw.pwmRangeReport}, in {@link SetupReport}) and each device's status (after the build, in the OpModes).
- * The gamepad collision check for {@code Controls.OPERATOR_GAMEPAD = 1} is not here yet (OpModesTest checks that the
- * default buttons do not collide). Rows that need a constant or a reader from a later lane are not here yet: the
- * lift's reachable-speed warning, the kV seed range refusal, and the example-hardware warning for an enabled arm or
- * turret.
+ * The gamepad collision check is a warning on the controls: with {@code Controls.OPERATOR_GAMEPAD = 1} the operator's
+ * buttons are on the driver's gamepad, so each operator button the driver also uses is named. Rows that need a
+ * constant or a reader from a later lane are not here yet: the lift's reachable-speed warning, the kV seed range
+ * refusal, and the example-hardware warning for an enabled arm or turret.
  */
 public final class HardwareValidation {
     /**
@@ -51,7 +51,9 @@ public final class HardwareValidation {
 
     /** The part of the robot a problem belongs to. */
     public enum Part {
-        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET;
+        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET,
+        /** The gamepad bindings ({@code RobotConstants.Controls}). */
+        CONTROLS;
 
         static Part of(HardwareSelection.Mechanism m) {
             switch (m) {
@@ -137,6 +139,7 @@ public final class HardwareValidation {
         for (HardwareSelection.Mechanism m : HardwareSelection.Mechanism.values()) {
             if (in.enabled(m)) checkMechanism(m, s, inv, d, in, out);
         }
+        checkControls(in, out);
         if (in.projectDriveKv == 0) {
             out.add(new Problem(Level.INFO, Part.DRIVE, "Drive kV is 0 in kinetic.project.json; the follower uses "
                     + "speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning."));
@@ -337,6 +340,28 @@ public final class HardwareValidation {
         }
         if (!s.leds().known()) {
             out.add(new Problem(Level.ERROR, Part.LEDS, unknownId(s.leds()) + " The light stays off."));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ controls
+
+    /**
+     * With {@code Controls.OPERATOR_GAMEPAD = 1}, one gamepad carries both sets of buttons: each operator button that
+     * is also a driver button would run both actions at once. {@code NONE} is no button, so it never collides.
+     */
+    private static void checkControls(HardwareSelection.Inputs in, List<Problem> out) {
+        if (in.operatorGamepad != 1) return;
+        String[] driverNames = {"DRIVER_SLOW_MODE", "DRIVER_RESET_HEADING", "DRIVER_TOGGLE_FIELD_CENTRIC"};
+        RobotConstants.Button[] driver = {in.driverSlowMode, in.driverResetHeading, in.driverToggleFieldCentric};
+        String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW"};
+        RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow};
+        for (int i = 0; i < operator.length; i++) {
+            if (operator[i] == null || operator[i] == RobotConstants.Button.NONE) continue;
+            for (int j = 0; j < driver.length; j++) {
+                if (operator[i] != driver[j]) continue;
+                out.add(new Problem(Level.WARNING, Part.CONTROLS, "Controls.OPERATOR_GAMEPAD = 1: " + operatorNames[i]
+                        + " and " + driverNames[j] + " are both " + operator[i] + " on gamepad 1."));
+            }
         }
     }
 

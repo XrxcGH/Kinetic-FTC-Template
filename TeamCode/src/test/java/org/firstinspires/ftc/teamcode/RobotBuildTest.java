@@ -6,6 +6,7 @@ import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticProject;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
+import com.kinetic.core.Topic;
 import com.qualcomm.hardware.motors.GoBILDA5202Series;
 
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
@@ -205,6 +206,8 @@ public class RobotBuildTest {
         });
         RobotConstants.Mechanisms.Intake.ENABLED = true;
         parts.inventory = Inventory.empty();
+        KineticCore.get().topics().remove("Setup/Localizer.TYPE");
+        KineticCore.get().topics().remove("Setup/Drive.TICKS_PER_REV");
         try {
             new Robot(parts);
             fail("INIT should stop: nothing is configured");
@@ -219,6 +222,14 @@ public class RobotBuildTest {
         assertEquals("no other part was asked for", 0, parts.partsAsked);
         assertTrue("no part was built", parts.built.isEmpty());
         assertTrue("no hub or sensor was touched", parts.events.isEmpty());
+
+        // the resolution is published before INIT stops, so the app still learns it (TEMPLATE-SPEC FB-L6)
+        Topic type = KineticCore.get().topics().get("Setup/Localizer.TYPE");
+        assertNotNull("Setup/Localizer.TYPE is published", type);
+        assertEquals(RobotConstants.Localizer.TYPE, type.value());
+        Topic ticks = KineticCore.get().topics().get("Setup/Drive.TICKS_PER_REV");
+        assertNotNull("Setup/Drive.TICKS_PER_REV is published", ticks);
+        assertTrue(String.valueOf(ticks.value()), ticks.value() instanceof Double);
     }
 
     @Test

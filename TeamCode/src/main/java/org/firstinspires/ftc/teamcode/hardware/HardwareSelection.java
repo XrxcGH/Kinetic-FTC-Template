@@ -206,7 +206,8 @@ public final class HardwareSelection {
 
     /**
      * Every value the selection and its derivations read, copied once: the selector ids, the project's drivetrain
-     * facts, and the typed geometry and ticks fields. Public and mutable so tests can set any combination.
+     * facts, the typed geometry and ticks fields, and the gamepad bindings validation compares. Public and mutable so
+     * tests can set any combination.
      */
     public static final class Inputs {
         /** {@code Setup.DRIVE_MOTOR}'s shipped value, for inputs not read from it; reproduces Drive.TICKS_PER_REV. */
@@ -272,6 +273,16 @@ public final class HardwareSelection {
         public double turretTicksPerDeg;
         public double turretKv;
 
+        // Controls: the operator's gamepad (1 shares the driver's) and each binding, as shipped by default
+        public int operatorGamepad = 2;
+        public RobotConstants.Button driverSlowMode = RobotConstants.Button.RIGHT_TRIGGER;
+        public RobotConstants.Button driverResetHeading = RobotConstants.Button.BACK;
+        public RobotConstants.Button driverToggleFieldCentric = RobotConstants.Button.LEFT_STICK_BUTTON;
+        public RobotConstants.Button operatorIntake = RobotConstants.Button.RIGHT_BUMPER;
+        public RobotConstants.Button operatorEject = RobotConstants.Button.LEFT_BUMPER;
+        public RobotConstants.Button operatorScore = RobotConstants.Button.Y;
+        public RobotConstants.Button operatorStow = RobotConstants.Button.A;
+
         /**
          * Today's values: {@code RobotConstants} as it is now (saved tunables already applied, {@code Setup}
          * included), the project's drivetrain facts (the library's defaults when {@code project} is null), and the
@@ -315,6 +326,15 @@ public final class HardwareSelection {
             in.turretEnabled = RobotConstants.Mechanisms.Turret.ENABLED;
             in.turretTicksPerDeg = RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
             in.turretKv = RobotConstants.Mechanisms.Turret.KV;
+
+            in.operatorGamepad = RobotConstants.Controls.OPERATOR_GAMEPAD;
+            in.driverSlowMode = RobotConstants.Controls.DRIVER_SLOW_MODE;
+            in.driverResetHeading = RobotConstants.Controls.DRIVER_RESET_HEADING;
+            in.driverToggleFieldCentric = RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC;
+            in.operatorIntake = RobotConstants.Controls.OPERATOR_INTAKE;
+            in.operatorEject = RobotConstants.Controls.OPERATOR_EJECT;
+            in.operatorScore = RobotConstants.Controls.OPERATOR_SCORE;
+            in.operatorStow = RobotConstants.Controls.OPERATOR_STOW;
             return in;
         }
 
