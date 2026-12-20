@@ -1,0 +1,10 @@
+Kinetic FTC Template
+Copyright 2026 Eric Dean
+
+This template's own code is licensed under the Apache License, Version 2.0. The
+full text is in LICENSE-TEMPLATE.
+
+The FTC SDK files that come with this project (FtcRobotController and the Gradle
+build files from FIRST's FtcRobotController repository) keep FIRST's license in
+LICENSE. The bundled Kinetic library in TeamCode/src/main/java/com/kinetic is also
+Apache 2.0, with its own LICENSE and NOTICE in that folder.

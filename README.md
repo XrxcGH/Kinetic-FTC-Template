@@ -163,4 +163,4 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 ## Credits
 
 - The FIRST Tech Challenge SDK, from FIRST. Its license is in [LICENSE](LICENSE).
-- [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard): the robot library, the Auto Builder, and the tuners. The bundled Kinetic library in `TeamCode/src/main/java/com/kinetic` is under the Apache License 2.0; see its [LICENSE](TeamCode/src/main/java/com/kinetic/LICENSE) and [NOTICE](TeamCode/src/main/java/com/kinetic/NOTICE). This template's own code is under the MIT License in [LICENSE-TEMPLATE](LICENSE-TEMPLATE).
+- [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard): the robot library, the Auto Builder, and the tuners. The bundled Kinetic library in `TeamCode/src/main/java/com/kinetic` is under the Apache License 2.0; see its [LICENSE](TeamCode/src/main/java/com/kinetic/LICENSE) and [NOTICE](TeamCode/src/main/java/com/kinetic/NOTICE). This template's own code is also under the Apache License 2.0; see [LICENSE-TEMPLATE](LICENSE-TEMPLATE) and [NOTICE-TEMPLATE](NOTICE-TEMPLATE).
