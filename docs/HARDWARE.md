@@ -97,3 +97,4 @@ A chassis preset sets the drivetrain and the drive motor of a starter kit's robo
 | Preset | `robot.drivetrain` | `Setup.DRIVE_MOTOR` |
 |---|---|---|
 | `gobilda-starter` | `tank` | `gobilda-5203-312` |
+| `rev-starter` | `tank` | `rev-hd-hex-up-20` |
