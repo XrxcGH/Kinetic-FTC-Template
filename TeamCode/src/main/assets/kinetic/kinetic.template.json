@@ -432,7 +432,8 @@
         "rev-hd-hex-up-60",
         "sdk",
         "custom"
-      ]
+      ],
+      "check": "set"
     },
     {
       "id": "Setup.ODOMETRY_POD",
@@ -832,7 +833,8 @@
         "otos",
         "deadWheels3",
         "deadWheels2"
-      ]
+      ],
+      "check": "set"
     },
     {
       "id": "Localizer.PINPOINT_X_POD_OFFSET_IN",
@@ -4192,7 +4194,8 @@
       "enumValues": [
         "limelight",
         "webcam"
-      ]
+      ],
+      "check": "set"
     },
     {
       "id": "Vision.PIPELINE",
