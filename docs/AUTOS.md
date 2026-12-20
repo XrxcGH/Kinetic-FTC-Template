@@ -51,7 +51,6 @@ Paths are drawn for one alliance, and the project flips them for the other with 
 1. A pick: the Driver Station picker, or the alliance chooser in the Kinetic app.
 2. The match-wide alliance: the app's alliance chip while no OpMode runs, or `Kinetic.setAlliance` in code.
 3. `RobotConstants.Field.ALLIANCE` (shipped as `RED`).
-4. The project's `defaultAlliance` in `kinetic.project.json`.
 
 A pick also becomes the match-wide alliance, and so does the alliance an auto ran for when none was known, so TeleOp keeps it.
 
