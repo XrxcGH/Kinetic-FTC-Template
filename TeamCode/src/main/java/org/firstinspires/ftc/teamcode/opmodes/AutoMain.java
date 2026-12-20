@@ -41,10 +41,10 @@ import java.util.Locale;
  *
  * <p>The alliance the auto runs for, first match wins: a pick (the picker, or the app's alliance chooser); the
  * match-wide alliance ({@code Kinetic.alliance()}, which robot code sets with {@code Kinetic.setAlliance} and the app's
- * alliance chip sets while no OpMode runs); {@code RobotConstants.Field.ALLIANCE}; and the Auto Builder project's
- * default alliance. A pick also becomes the match-wide alliance, and the alliance an auto runs for becomes it when
- * none was known, so TeleOp keeps it ({@link RobotState#alliance} reads it). Without a pick, the auto is
- * {@code DEFAULT_AUTO} (empty: the first auto by name).
+ * alliance chip sets while no OpMode runs); and {@code RobotConstants.Field.ALLIANCE}. A pick also becomes the
+ * match-wide alliance, and the alliance an auto runs for becomes it when none was known, so TeleOp keeps it
+ * ({@link RobotState#alliance} reads it). Without a pick, the auto is {@code DEFAULT_AUTO} (empty: the first auto by
+ * name).
  *
  * <p>Your own INIT or stop work goes in {@link #onInitLoop()} or {@link #onStop()}, the two protected hooks
  * {@link KineticAutoOpMode} calls; keep the calls already there.
