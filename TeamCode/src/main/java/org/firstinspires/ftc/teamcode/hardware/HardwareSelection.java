@@ -259,6 +259,10 @@ public final class HardwareSelection {
         public double liftGearRatio = 1;
         public double liftTicksPerIn;
         public double liftKv;
+        /** The lift's planned cruise speed, in in/s ({@code Lift.MAX_VELOCITY}). */
+        public double liftMaxVelocity;
+        /** The lift's power cap, from 0 to 1 ({@code Lift.MAX_POWER}). */
+        public double liftMaxPower;
         public boolean armEnabled;
         public double armGearRatio = 1;
         public double armTicksPerDeg;
@@ -316,6 +320,8 @@ public final class HardwareSelection {
             in.liftEnabled = RobotConstants.Mechanisms.Lift.ENABLED;
             in.liftTicksPerIn = RobotConstants.Mechanisms.Lift.TICKS_PER_IN;
             in.liftKv = RobotConstants.Mechanisms.Lift.KV;
+            in.liftMaxVelocity = RobotConstants.Mechanisms.Lift.MAX_VELOCITY;
+            in.liftMaxPower = RobotConstants.Mechanisms.Lift.MAX_POWER;
             in.armEnabled = RobotConstants.Mechanisms.Arm.ENABLED;
             in.armTicksPerDeg = RobotConstants.Mechanisms.Arm.TICKS_PER_DEG;
             in.armKv = RobotConstants.Mechanisms.Arm.KV;
