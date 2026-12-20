@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.hardware.Backends;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
+import org.firstinspires.ftc.teamcode.hardware.SetupTopics;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
@@ -40,8 +41,9 @@ import java.util.List;
  * </pre>
  *
  * <p>What it builds, in order: the Kinetic tunables ({@code Kinetic.tunables(RobotConstants.class)}, once, so saved
- * values apply before anything reads them); the hardware selection and its check ({@link Parts#setup()}: a drive or
- * localizer problem stops INIT here, with the whole list, before any part is built); every hub in MANUAL bulk
+ * values apply before anything reads them); the hardware selection and its check ({@link Parts#setup()}, published as
+ * {@code Setup/<target id>} topics ({@link SetupTopics}): a drive or localizer problem stops INIT here, with the whole
+ * list, before any part is built); every hub in MANUAL bulk
  * caching; the localizer {@code RobotConstants.Localizer.TYPE} names; the drive the project's {@code robot.drivetrain}
  * names ({@link Drive}: mecanum, X-drive, or tank); the camera ({@code Vision.create}, after the
  * localizer it corrects); only the ENABLED mechanisms (a disabled one is never built, and an enabled one whose device
@@ -51,7 +53,8 @@ import java.util.List;
  * <p>{@link #update()}, once per loop, in this order: one {@code clearBulkCache()} per hub, before any read; the
  * localizer's update; vision's update; the drive's and (after {@link #start}) each mechanism's update, which also
  * publishes its topics, then the superstructure's automatic steps; {@link RobotState} (with the match-wide alliance,
- * {@code Kinetic.alliance()}); the localizer's, vision's, and the superstructure's publishes; the lights; and
+ * {@code Kinetic.alliance()}); the localizer's, vision's, and the superstructure's publishes, and the Setup topic of
+ * a ticks field tuned live; the lights; and
  * {@code Kinetic.loop()} exactly once, last (the loop time on the Kinetic app's Robot health card). No allocation per
  * loop in this class.
  *
@@ -120,6 +123,7 @@ public final class Robot {
     };
 
     private final SetupReport setup;
+    private final SetupTopics setupTopics;
     private final String deviceStatusLabel;
     private final Hub[] hubs;
     private final Localizer localizer;
@@ -165,6 +169,9 @@ public final class Robot {
         // the selection and its check, after the tunables and before any part (a drive or localizer problem stops here)
         setup = parts.setup();
         if (setup == null) throw new IllegalArgumentException("Robot needs its setup report");
+        // the resolution as Setup/<target id> topics, even when INIT stops below, so the app reads what auto picked
+        setupTopics = SetupTopics.of(setup);
+        setupTopics.publish();
         try {
             setup.requireDriveReady();
         } catch (IllegalStateException e) {
@@ -336,6 +343,7 @@ public final class Robot {
         localizer.publish();
         vision.publish();
         superstructure.publish();
+        setupTopics.update();
 
         showLights();
         kineticLoop.run();

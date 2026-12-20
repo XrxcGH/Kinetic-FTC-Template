@@ -359,6 +359,17 @@ public class OpModesTest {
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
         assertEquals(io.powers[DriveIO.FRONT_LEFT], io.powers[DriveIO.BACK_LEFT], EPS);
         assertEquals(io.powers[DriveIO.FRONT_RIGHT], io.powers[DriveIO.BACK_RIGHT], EPS);
+
+        // the Driver Station's Drive line says what the tank does, not the library mode
+        assertEquals("robot-centric (tank)", TeleOpMain.driveLine(drive, Kinetic.DriveMode.FIELD));
+        assertEquals("robot-centric (tank)", TeleOpMain.driveLine(drive, Kinetic.DriveMode.ROBOT));
+    }
+
+    @Test
+    public void theDriveLineNamesTheLibraryModeOnAHolonomicDrive() {
+        Drive drive = new MecanumDrive(new FakeDriveIO(), null, KineticProject.defaults(), null);
+        assertEquals("field-centric", TeleOpMain.driveLine(drive, Kinetic.DriveMode.FIELD));
+        assertEquals("robot-centric", TeleOpMain.driveLine(drive, Kinetic.DriveMode.ROBOT));
     }
 
     @Test

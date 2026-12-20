@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.RobotState;
 import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.TankDrive;
 import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 
 import java.util.Locale;
@@ -164,11 +165,21 @@ public class TeleOpMain extends OpMode {
         }
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
-        telemetry.addData("Drive", mode == Kinetic.DriveMode.FIELD ? "field-centric" : "robot-centric");
+        telemetry.addData("Drive", driveLine(robot.drive(), mode));
         telemetry.addData("Superstructure", s.superstructure);
         if (s.heldKnown) telemetry.addData("Held", s.heldCount);
-        telemetry.addData("Localizer", robot.localizer().status());
+        // during INIT the report's Device status section already shows the localizer's status
+        if (s.mode != RobotState.Mode.INIT) telemetry.addData("Localizer", robot.localizer().status());
         telemetry.addData("Vision", robot.vision().status());
+    }
+
+    /**
+     * The Driver Station's Drive line: the library's drive mode, except on a tank, which always drives robot-centric
+     * whatever the mode says.
+     */
+    static String driveLine(Drive drive, Kinetic.DriveMode mode) {
+        if (drive instanceof TankDrive) return "robot-centric (tank)";
+        return mode == Kinetic.DriveMode.FIELD ? "field-centric" : "robot-centric";
     }
 
     /**
