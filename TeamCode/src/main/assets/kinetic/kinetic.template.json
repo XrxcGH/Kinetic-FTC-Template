@@ -76,6 +76,12 @@
       "description": "The kit's StarterBot: a tank drive on the kit's Yellow Jacket drive motors. Measure the wheels and type their diameter.",
       "robot.drivetrain": "tank",
       "Setup.DRIVE_MOTOR": "gobilda-5203-312"
+    },
+    "rev-starter": {
+      "label": "REV FTC Starter Kit",
+      "description": "REV's Starter Bot: a tank drive on the kit's HD Hex motors with two-stage UltraPlanetary gearboxes. Measure the wheels and type their diameter.",
+      "robot.drivetrain": "tank",
+      "Setup.DRIVE_MOTOR": "rev-hd-hex-up-20"
     }
   },
   "targets": [
