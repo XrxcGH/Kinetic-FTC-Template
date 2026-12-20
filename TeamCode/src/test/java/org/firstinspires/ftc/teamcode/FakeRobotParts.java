@@ -4,12 +4,13 @@ import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticProject;
 import com.qualcomm.hardware.motors.GoBILDA5202Series;
 
+import org.firstinspires.ftc.teamcode.hardware.Backends;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
+import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
-import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
 import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
@@ -29,8 +30,9 @@ import java.util.Set;
 /**
  * Robot parts for unit tests: a setup report from a fake configuration ({@link #inventory}, every default name, so it
  * passes; a test may replace it) and the selection RobotConstants and the library's default project give, fake hubs,
- * a fake localizer, a fake camera behind the real {@link Vision}, a fake drive
- * IO behind the real {@link MecanumDrive} (with no telemetry), real mechanisms on fake IOs, and a fake light. Each fake
+ * a fake localizer, a fake camera behind the real {@link Vision}, a fake drive IO behind the real {@link Drive} that
+ * {@link Backends} picks for {@link #project}'s drivetrain (with no telemetry), real mechanisms on fake IOs, and a
+ * fake light. Each fake
  * records what it does, in order, in {@link #events} while {@link #recording} is true (the strings are constants, so
  * recording allocates nothing once the list has room). A mechanism named in {@link #missing} throws as
  * {@code hardwareMap.get} does for a missing device; {@link #built} lists every mechanism Robot asked for.
@@ -44,6 +46,8 @@ final class FakeRobotParts implements Robot.Parts {
     boolean cameraMissing;
     /** The active configuration {@link #setup()} checks: every default name, the drive motors as goBILDA types. */
     Inventory inventory = defaultInventory();
+    /** The Auto Builder project: the library's defaults (mecanum); a test may set a tank or X-drive project. */
+    KineticProject project = KineticProject.defaults();
     /** How many times Robot asked for the setup report. */
     int setups;
     /** How many times Robot asked for any other part (hubs, localizer, drive, vision, a mechanism, the light). */
@@ -95,8 +99,7 @@ final class FakeRobotParts implements Robot.Parts {
     @Override
     public SetupReport setup() {
         if (setups++ == 0) partsAskedBeforeSetup = partsAsked;
-        return SetupReport.build(HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(null), inventory),
-                inventory, null);
+        return SetupReport.build(selection(), inventory, null);
     }
 
     @Override
@@ -111,10 +114,17 @@ final class FakeRobotParts implements Robot.Parts {
         return localizer;
     }
 
+    /** The selection RobotConstants, {@link #project}, and {@link #inventory} give. */
+    HardwareSelection selection() {
+        return HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(project), inventory);
+    }
+
     @Override
-    public MecanumDrive drive(KineticDrivetrains.PoseSource poseSource) {
+    public Drive drive(KineticDrivetrains.PoseSource poseSource) {
         partsAsked++;
-        return new MecanumDrive(driveIO, poseSource, KineticProject.defaults(), null);
+        boolean backPair = inventory.hasMotor(RobotConstants.Hardware.BACK_LEFT)
+                && inventory.hasMotor(RobotConstants.Hardware.BACK_RIGHT);
+        return Backends.drive(Backends.requireDrive(selection()), driveIO, backPair, poseSource, project, null);
     }
 
     @Override

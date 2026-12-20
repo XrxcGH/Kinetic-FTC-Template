@@ -10,12 +10,12 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
+import org.firstinspires.ftc.teamcode.hardware.Backends;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
-import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIOHardware;
-import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
@@ -42,7 +42,8 @@ import java.util.List;
  * <p>What it builds, in order: the Kinetic tunables ({@code Kinetic.tunables(RobotConstants.class)}, once, so saved
  * values apply before anything reads them); the hardware selection and its check ({@link Parts#setup()}: a drive or
  * localizer problem stops INIT here, with the whole list, before any part is built); every hub in MANUAL bulk
- * caching; the localizer {@code RobotConstants.Localizer.TYPE} names; the mecanum drive; the camera ({@code Vision.create}, after the
+ * caching; the localizer {@code RobotConstants.Localizer.TYPE} names; the drive the project's {@code robot.drivetrain}
+ * names ({@link Drive}: mecanum, X-drive, or tank); the camera ({@code Vision.create}, after the
  * localizer it corrects); only the ENABLED mechanisms (a disabled one is never built, and an enabled one whose device
  * is missing logs one plain line and stays off, so INIT never crashes on it); the indicator light; and the
  * {@link Superstructure} over the mechanisms that were built.
@@ -90,7 +91,7 @@ public final class Robot {
         Localizer localizer();
 
         /** The drive, reading and setting its pose through {@code poseSource}. */
-        MecanumDrive drive(KineticDrivetrains.PoseSource poseSource);
+        Drive drive(KineticDrivetrains.PoseSource poseSource);
 
         /** The camera, fusing with {@code localizer} (a Vision that is off when there is none). */
         Vision vision(Localizer localizer);
@@ -123,7 +124,7 @@ public final class Robot {
     private final Hub[] hubs;
     private final Localizer localizer;
     private final KineticDrivetrains.PoseSource localizerView;
-    private final MecanumDrive drive;
+    private final Drive drive;
     private final Vision vision;
     private final Lift lift;
     private final Arm arm;
@@ -433,8 +434,8 @@ public final class Robot {
         return deviceStatusLabel;
     }
 
-    /** The mecanum drive (also the auto runner's drivetrain). */
-    public MecanumDrive drive() {
+    /** The drive: mecanum, X-drive, or tank (also the auto runner's drivetrain). */
+    public Drive drive() {
         return drive;
     }
 
@@ -572,9 +573,10 @@ public final class Robot {
             return Localizers.create(hardwareMap);
         }
 
+        /** The drive {@code Backends} picks by the project's {@code robot.drivetrain}, from the setup's selection. */
         @Override
-        public MecanumDrive drive(KineticDrivetrains.PoseSource poseSource) {
-            return new MecanumDrive(new DriveIOHardware(hardwareMap), poseSource);
+        public Drive drive(KineticDrivetrains.PoseSource poseSource) {
+            return Backends.drive(hardwareMap, setup().selection(), poseSource);
         }
 
         @Override

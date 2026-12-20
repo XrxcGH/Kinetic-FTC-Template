@@ -365,6 +365,51 @@ public class MecanumDriveTest {
     }
 
     @Test
+    public void anXDriveMeasuresWithItsOwnTurnRadiusAndWheelAngle() {
+        KineticProject x = KineticProject.parse(
+                "{\"version\":1,\"robot\":{\"drivetrain\":\"xdrive\",\"trackWidthIn\":14,\"wheelbaseIn\":14}}");
+        MecanumDrive d = new MecanumDrive(io, pose, x, null);
+        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / (RobotConstants.Drive.TICKS_PER_REV * RobotConstants.Drive.GEAR_RATIO);
+        double cos45 = Math.cos(Math.PI / 4);
+
+        // each wheel rolls cos 45 deg of the chassis motion along its axis
+        for (int i = 0; i < 4; i++) io.velocities[i] = 100;
+        d.update();
+        assertEquals(100 * inPerTick / cos45, d.chassisSpeeds()[0], 1e-9);
+        assertEquals(0, d.chassisSpeeds()[1], 1e-9);
+        io.velocities[DriveIO.FRONT_LEFT] = -100;
+        io.velocities[DriveIO.FRONT_RIGHT] = 100;
+        io.velocities[DriveIO.BACK_LEFT] = 100;
+        io.velocities[DriveIO.BACK_RIGHT] = -100;
+        d.update();
+        assertEquals(0, d.chassisSpeeds()[0], 1e-9);
+        assertEquals(100 * inPerTick / cos45, d.chassisSpeeds()[1], 1e-9);
+
+        // spin in place: the radius is half the wheel diagonal (KineticProject.effectiveRadiusIn)
+        io.velocities[DriveIO.FRONT_LEFT] = -100;
+        io.velocities[DriveIO.FRONT_RIGHT] = 100;
+        io.velocities[DriveIO.BACK_LEFT] = -100;
+        io.velocities[DriveIO.BACK_RIGHT] = 100;
+        d.update();
+        assertEquals(x.effectiveRadiusIn(), Math.sqrt(7 * 7 + 7 * 7), 1e-9);
+        assertEquals(100 * inPerTick / x.effectiveRadiusIn(), d.chassisSpeeds()[2], 1e-9);
+    }
+
+    @Test
+    public void anXDriveTakesTheMecanumTeleOpPowers() {
+        KineticProject x = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"xdrive\"}}");
+        FakeDriveIO xio = new FakeDriveIO();
+        MecanumDrive d = new MecanumDrive(xio, pose, x, null);
+        double[][] inputs = {{0.5, 0, 0}, {0, 0.5, 0}, {0, 0, 0.5}, {1, 0.5, 0.5}, {-0.3, 0.7, -0.2}};
+        for (double[] in : inputs) {
+            drive.drive(in[0], in[1], in[2], false);
+            d.drive(in[0], in[1], in[2], false);
+            assertArrayEquals(io.powers, xio.powers, EPS);
+        }
+    }
+
+    @Test
     public void gearRatioIsMotorTurnsPerWheelTurn() {
         RobotConstants.Drive.GEAR_RATIO = 1.0;
         for (int i = 0; i < 4; i++) io.velocities[i] = 200;

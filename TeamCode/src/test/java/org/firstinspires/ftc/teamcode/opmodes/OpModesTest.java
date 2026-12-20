@@ -13,8 +13,10 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
 import org.firstinspires.ftc.teamcode.Superstructure;
+import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
 import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
+import org.firstinspires.ftc.teamcode.subsystems.drive.TankDrive;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Claw;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionIO;
@@ -242,7 +244,7 @@ public class OpModesTest {
         }));
         GamepadEdges driver = edges(pad1);
         GamepadEdges operator = edges(TeleOpMain.operatorGamepad(pad1, pad2));
-        MecanumDrive drive = new MecanumDrive(new FakeDriveIO(), null, KineticProject.defaults(), null);
+        Drive drive = new MecanumDrive(new FakeDriveIO(), null, KineticProject.defaults(), null);
         tick(driver);
         tick(operator);
         pad1.down.add(RobotConstants.Controls.OPERATOR_SCORE);
@@ -258,7 +260,7 @@ public class OpModesTest {
         RobotConstants.Drive.FIELD_CENTRIC = false;
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
         FakeDriveIO io = new FakeDriveIO();
-        MecanumDrive drive = new MecanumDrive(io, null, KineticProject.defaults(), null);
+        Drive drive = new MecanumDrive(io, null, KineticProject.defaults(), null);
         FakeButtons buttons = new FakeButtons();
         GamepadEdges driver = edges(buttons);
         tick(driver);
@@ -292,7 +294,7 @@ public class OpModesTest {
         RobotConstants.Drive.FIELD_CENTRIC = false;
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
         FakeDriveIO io = new FakeDriveIO();
-        MecanumDrive drive = new MecanumDrive(io, null, KineticProject.defaults(), null);
+        Drive drive = new MecanumDrive(io, null, KineticProject.defaults(), null);
         FakeButtons buttons = new FakeButtons();
         GamepadEdges driver = edges(buttons);
         tick(driver);
@@ -326,6 +328,37 @@ public class OpModesTest {
         buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
         tick(driver);
         assertSame("the toggle switches back", Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+    }
+
+    /** A tank drive takes the same driver controls: the left stick's x and the field-centric heading do nothing. */
+    @Test
+    public void theTankDriverIgnoresStrafeAndFieldCentric() {
+        RobotConstants.Drive.FIELD_CENTRIC = true;
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        FakeDriveIO io = new FakeDriveIO();
+        Drive drive = new TankDrive(io, null, true, KineticProject.parse(
+                "{\"version\":1,\"robot\":{\"drivetrain\":\"tank\"}}"), null);
+        GamepadEdges driver = edges(new FakeButtons());
+        tick(driver);
+
+        // left stick pushed up, robot turned a quarter turn: a tank still drives straight ahead
+        assertSame(Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, Math.PI / 2, 0, -1, 0));
+        double full = io.powers[0];
+        assertTrue(full > 0);
+        for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
+
+        // left stick pushed right only: no strafe, so no power
+        tick(driver);
+        TeleOpMain.drive(driver, drive, 0, 1, 0, 0);
+        for (int i = 0; i < 4; i++) assertEquals(0, io.powers[i], EPS);
+
+        // right stick pushed right: turns clockwise, so the left side drives forward
+        tick(driver);
+        TeleOpMain.drive(driver, drive, 0, 0, 0, 1);
+        assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
+        assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
+        assertEquals(io.powers[DriveIO.FRONT_LEFT], io.powers[DriveIO.BACK_LEFT], EPS);
+        assertEquals(io.powers[DriveIO.FRONT_RIGHT], io.powers[DriveIO.BACK_RIGHT], EPS);
     }
 
     @Test

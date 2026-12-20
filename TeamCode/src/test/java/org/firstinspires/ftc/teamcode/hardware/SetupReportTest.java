@@ -141,9 +141,7 @@ public class SetupReportTest {
         List<String> lines = r.lines();
         assertTrue(lines.toString(), lines.contains("  warn: xdrive: TeleOp only until Kinetic's X-drive follower "
                 + "kinematics ship; autos plan as mecanum."));
-        boolean driveEncoders = false;
-        for (String l : lines) driveEncoders |= l.startsWith("  warn: xdrive with driveEncoders:");
-        assertTrue(lines.toString(), driveEncoders);
+        for (String l : lines) assertFalse(lines.toString(), l.startsWith("  warn: xdrive with driveEncoders:"));
         assertTrue(lines.toString(), lines.contains("  heading: hub IMU \"imu\""));
     }
 

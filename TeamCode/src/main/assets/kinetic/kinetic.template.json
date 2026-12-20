@@ -350,7 +350,8 @@
       "provenance": true,
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive"
         ]
       },
       "note": "Absent in the file means 1."
@@ -458,7 +459,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.fl",
@@ -491,7 +494,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.fr",
@@ -524,7 +529,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.bl",
@@ -557,7 +564,9 @@
       ],
       "when": {
         "drive": [
-          "mecanum"
+          "mecanum",
+          "xdrive",
+          "tank"
         ]
       },
       "result": "direction.br",

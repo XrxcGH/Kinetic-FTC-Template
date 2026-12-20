@@ -163,12 +163,10 @@ public final class HardwareValidation {
                         + "or set holonomic to false by hand."));
             }
             if (drivetrain == HardwareSelection.Drivetrain.XDRIVE) {
+                // MecanumDrive measures an X-drive with its own turn radius and wheel angle (lane fb-tank, KR 6), so
+                // the "xdrive with driveEncoders" warning is retired; the follower still plans as mecanum
                 out.add(new Problem(Level.WARNING, Part.DRIVE, "xdrive: TeleOp only until Kinetic's X-drive "
                         + "follower kinematics ship; autos plan as mecanum."));
-                if (s.odometry().value == HardwareSelection.Odometry.DRIVE_ENCODERS) {
-                    out.add(new Problem(Level.WARNING, Part.DRIVE, "xdrive with driveEncoders: the drive still uses "
-                            + "mecanum chassis speeds and turn radius, so odometry and Drive telemetry read short."));
-                }
             }
             checkDriveMotors(drivetrain, inv, out);
         }

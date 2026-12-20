@@ -20,7 +20,7 @@ import java.util.Locale;
  * paths for the other alliance, the alliance) with the choosers in the Kinetic app during INIT; Kinetic's
  * {@link KineticAutoOpMode} does the rest. This class only gives it the robot:
  * <ul>
- *   <li>{@link #createDrivetrain()}: {@link Robot}'s mecanum drive, whose pose resets go through
+ *   <li>{@link #createDrivetrain()}: {@link Robot}'s drive (mecanum, X-drive, or tank), whose pose resets go through
  *       {@link Robot#setPose}, so the auto's starting pose resets vision too.</li>
  *   <li>{@link #registerCommands()}: the {@link Superstructure}'s named commands "intake", "score", "stow", and
  *       "eject".</li>

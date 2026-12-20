@@ -12,10 +12,12 @@ import com.kinetic.auto.KineticRobotConfig;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 
 /**
- * The mecanum drive: TeleOp driving (robot-centric or field-centric, with slow mode) and the {@link KineticDrivetrain}
- * the Auto Builder's autos drive through. Both use Kinetic's {@link KineticMecanum} built from the project's robot block
- * (track width, wheelbase, max wheel speed, and strafe multiplier in kinetic.project.json), so TeleOp and autos share
- * one set of wheel math.
+ * The mecanum drive, also used for an X-drive: TeleOp driving (robot-centric or field-centric, with slow mode) and
+ * the {@link KineticDrivetrain} the Auto Builder's autos drive through. Both use Kinetic's {@link KineticMecanum}
+ * built from the project's robot block (track width, wheelbase, max wheel speed, and strafe multiplier in
+ * kinetic.project.json), so TeleOp and autos share one set of wheel math. An X-drive takes the same TeleOp powers
+ * (both wheel layouts take the same sign pattern); its measured chassis speeds use the X-drive turn radius and wheel
+ * angle ({@link #chassisSpeeds()}).
  *
  * <pre>
  *   MecanumDrive drive = new MecanumDrive(new DriveIOHardware(hardwareMap), localizer);   // a PoseSource
@@ -37,9 +39,9 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * <p>Publishes under "Drive/" through {@link Kinetic#drive(String)}: the four wheel powers and velocities, the measured
  * robot-relative chassis speeds, and the TeleOp command (the app's Mecanum widget and Driver page read them).
  */
-public class MecanumDrive implements KineticDrivetrain {
-    /** The Kinetic topic group the drive publishes under. */
-    public static final String TOPIC_NAME = "Drive";
+public class MecanumDrive implements Drive {
+    /** The project's drivetrain id for an X-drive ({@code robot.drivetrain}). */
+    static final String XDRIVE = "xdrive";
 
     private final DriveIO io;
     private final KineticDrivetrains.PoseSource poseSource;
@@ -48,6 +50,8 @@ public class MecanumDrive implements KineticDrivetrain {
     private final KineticDrive telemetry;
     private final double strafeMultiplier;
     private final double turnRadiusIn;
+    /** Wheel travel to chassis travel along each axis: 1 for mecanum, 1 / cos 45 deg for an X-drive. */
+    private final double axisScale;
 
     /** Auto powers land here (through the four {@link Wheel}s), then go to the hardware in one call. */
     private final double[] staged = new double[4];
@@ -84,8 +88,9 @@ public class MecanumDrive implements KineticDrivetrain {
         this.telemetry = telemetry;
         this.mecanum = KineticMecanum.fromProject(p);
         this.strafeMultiplier = robot.strafeMultiplierOrDefault();
-        double r = (robot.trackWidthIn + robot.wheelbaseIn) / 2;
+        double r = p.effectiveRadiusIn(); // mecanum: (trackWidth + wheelbase) / 2; X-drive: half the wheel diagonal
         this.turnRadiusIn = r > 0 ? r : 0;
+        this.axisScale = XDRIVE.equals(robot.drivetrain) ? 1 / Math.cos(Math.PI / 4) : 1;
         this.autoDrivetrain = KineticDrivetrains.mecanum(this.poseSource, mecanum, new Wheel(staged, DriveIO.FRONT_LEFT),
                 new Wheel(staged, DriveIO.FRONT_RIGHT), new Wheel(staged, DriveIO.BACK_LEFT),
                 new Wheel(staged, DriveIO.BACK_RIGHT));
@@ -100,6 +105,7 @@ public class MecanumDrive implements KineticDrivetrain {
      * {@code slow} is true, the slow mode scale apply. When a wheel would need more than full power, all four scale
      * down together, so the direction is kept.
      */
+    @Override
     public void drive(double forward, double left, double turn, boolean slow) {
         drive(forward, left, turn, slow, false, 0);
     }
@@ -109,6 +115,7 @@ public class MecanumDrive implements KineticDrivetrain {
      * {@code fieldHeadingRad} is the robot's heading relative to field "forward" (counter-clockwise positive), the value
      * {@code Kinetic.driveHeading} returns; one that is not a number drives robot-centric.
      */
+    @Override
     public void driveFieldCentric(double forward, double left, double turn, boolean slow, double fieldHeadingRad) {
         boolean field = !Double.isNaN(fieldHeadingRad) && !Double.isInfinite(fieldHeadingRad);
         drive(forward, left, turn, slow, field, fieldHeadingRad);
@@ -152,6 +159,7 @@ public class MecanumDrive implements KineticDrivetrain {
     }
 
     /** Stops all four wheels. */
+    @Override
     public void stop() {
         hasCommand = false;
         apply(0, 0, 0, 0);
@@ -192,6 +200,7 @@ public class MecanumDrive implements KineticDrivetrain {
      * by {@code RobotConstants.Drive.BATTERY_FILTER} of the difference; volts-mode feedforward divides by the filtered
      * voltage, so a short dip does not jerk the robot.
      */
+    @Override
     public void update() {
         io.readVelocities(velocities);
         if (mecanum.isVolts() && (!batteryRead
@@ -218,7 +227,9 @@ public class MecanumDrive implements KineticDrivetrain {
      * The measured robot-relative chassis speeds {forward in/s, left in/s, counter-clockwise rad/s} from the last
      * {@link #update()}'s wheel velocities and {@code RobotConstants.Drive}'s wheel diameter, ticks per revolution, and
      * gear ratio (motor output turns per wheel turn); null when those facts or the project's track width and wheelbase
-     * are not usable.
+     * are not usable. The turn rate divides by the project's turn radius ({@code KineticProject.effectiveRadiusIn()});
+     * for an X-drive, forward and left also divide by cos 45 deg, because each wheel rolls cos 45 deg of the chassis
+     * motion along its axis.
      */
     public double[] chassisSpeeds() {
         double ticksPerRev = RobotConstants.Drive.TICKS_PER_REV;
@@ -229,8 +240,8 @@ public class MecanumDrive implements KineticDrivetrain {
         double fr = velocities[DriveIO.FRONT_RIGHT] * inPerTick;
         double bl = velocities[DriveIO.BACK_LEFT] * inPerTick;
         double br = velocities[DriveIO.BACK_RIGHT] * inPerTick;
-        double forward = (fl + fr + bl + br) / 4;
-        double left = (-fl + fr + bl - br) / 4 / strafeMultiplier;
+        double forward = (fl + fr + bl + br) / 4 * axisScale;
+        double left = (-fl + fr + bl - br) / 4 / strafeMultiplier * axisScale;
         double omega = (-fl + fr - bl + br) / 4 / turnRadiusIn;
         return new double[]{forward, left, omega};
     }
@@ -271,16 +282,16 @@ public class MecanumDrive implements KineticDrivetrain {
         return Math.abs(value) <= Math.max(0, band) ? 0 : value;
     }
 
-    private static double clamp01(double v) {
+    static double clamp01(double v) {
         return Double.isNaN(v) ? 0 : Math.max(0, Math.min(1, v));
     }
 
-    private static double finite(double v) {
+    static double finite(double v) {
         return Double.isNaN(v) || Double.isInfinite(v) ? 0 : v;
     }
 
     /** Used when no pose source is given: the robot sits at the origin facing 0. */
-    private static final KineticDrivetrains.PoseSource NO_POSE = new KineticDrivetrains.PoseSource() {
+    static final KineticDrivetrains.PoseSource NO_POSE = new KineticDrivetrains.PoseSource() {
         @Override
         public double[] pose() {
             return new double[]{0, 0, 0};
@@ -293,8 +304,9 @@ public class MecanumDrive implements KineticDrivetrain {
     };
 
     /**
-     * One wheel as {@link KineticDrivetrains#mecanum} sees it: an object with {@code setPower(double)}. It only stores
-     * the power; {@link #driveFieldRelative} then sends all four to the {@link DriveIO} in one call.
+     * One wheel as {@link KineticDrivetrains#mecanum} (or {@link KineticDrivetrains#tank}) sees it: an object with
+     * {@code setPower(double)}. It only stores the power; the drive's {@code driveFieldRelative} then sends all four to
+     * the {@link DriveIO} in one call.
      */
     public static final class Wheel {
         private final double[] target;
