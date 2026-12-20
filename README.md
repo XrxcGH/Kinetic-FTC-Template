@@ -1,4 +1,4 @@
-# Kinetic FTC template
+# Kinetic FTC Template
 
 A starter robot project for FIRST Tech Challenge, written in Java for Android Studio. It drives a mecanum, X-drive, or tank robot in TeleOp, runs autonomous routines you draw in the [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard) Auto Builder, and has example mechanisms you switch on one at a time. It builds and passes its unit tests out of the box, with placeholders for your team.
 
@@ -164,3 +164,5 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 
 - The FIRST Tech Challenge SDK, from FIRST. Its license is in [LICENSE](LICENSE).
 - [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard): the robot library, the Auto Builder, and the tuners. The bundled Kinetic library in `TeamCode/src/main/java/com/kinetic` is under the Apache License 2.0; see its [LICENSE](TeamCode/src/main/java/com/kinetic/LICENSE) and [NOTICE](TeamCode/src/main/java/com/kinetic/NOTICE). This template's own code is also under the Apache License 2.0; see [LICENSE-TEMPLATE](LICENSE-TEMPLATE) and [NOTICE-TEMPLATE](NOTICE-TEMPLATE).
+
+<p align="center"><a href="https://groundworkrobotics.org"><img src="docs/assets/groundwork-mark.svg" width="28" height="28" alt="Groundwork Robotics"></a><br><sub>A GROUNDWORK ROBOTICS PROJECT</sub></p>
