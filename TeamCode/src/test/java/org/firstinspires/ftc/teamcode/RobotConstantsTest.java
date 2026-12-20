@@ -6,6 +6,7 @@ import com.kinetic.KineticTunable;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 
+import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -25,6 +26,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * RobotConstants: every tunable is public, static, and not final; every {@code @KineticTunable} passes the Kinetic
@@ -39,7 +41,7 @@ public class RobotConstantsTest {
     /** Name patterns of geometry, gearing, limits, directions, and hardware choices: never changed while running. */
     private static final String[] NOT_WHILE_RUNNING = {"TICKS_PER", "GEAR_RATIO", "DIAMETER", "DIRECTION", "OFFSET",
             "MIN_", "MAX_", "ENABLED", "HAS_", "USE_", "REVERSED", "FACING", "HOME_", "HORIZONTAL", "PAR_", "PERP_",
-            "CAMERA_", "TYPE", "BACKEND", "PRESSED_STATE"};
+            "CAMERA_", "TYPE", "BACKEND", "PRESSED_STATE", "MOTOR", "GAMEPAD"};
     /** Tunables that match a pattern above but may change while running (the frame-age filter and fusion switch). */
     private static final Set<String> WHILE_RUNNING_OK = new HashSet<String>(Arrays.asList("Vision.MAX_FRAME_AGE_MS",
             "Vision.FUSION_ENABLED"));
@@ -268,9 +270,28 @@ public class RobotConstantsTest {
                         .contains(RobotConstants.Localizer.TYPE));
         assertTrue("Vision.BACKEND is limelight or webcam: " + RobotConstants.Vision.BACKEND,
                 Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
+        assertTrue("Setup.DRIVE_MOTOR is a catalog id, sdk, or custom: " + RobotConstants.Setup.DRIVE_MOTOR,
+                Catalog.motorSelectorIds().contains(RobotConstants.Setup.DRIVE_MOTOR));
+        assertTrue("Controls.OPERATOR_GAMEPAD is 1 or 2: " + RobotConstants.Controls.OPERATOR_GAMEPAD,
+                RobotConstants.Controls.OPERATOR_GAMEPAD == 1 || RobotConstants.Controls.OPERATOR_GAMEPAD == 2);
         assertFalse("Field.PRESET is set", RobotConstants.Field.PRESET.trim().isEmpty());
         assertNotNull(RobotConstants.Field.ALLIANCE);
         assertNotNull(RobotConstants.Auto.DEFAULT_AUTO);
+    }
+
+    @Test
+    public void theSetupSelectorsShipTheTemplateDefaults() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        assertEquals("the template's example drive motor (reproduces Drive.TICKS_PER_REV 537.7)", "gobilda-5203-312",
+                RobotConstants.Setup.DRIVE_MOTOR);
+        assertEquals("the operator is on gamepad 2", 2, RobotConstants.Controls.OPERATOR_GAMEPAD);
+        Field gamepad = RobotConstants.Controls.class.getField("OPERATOR_GAMEPAD");
+        assertEquals("OPERATOR_GAMEPAD is a whole gamepad number", int.class, gamepad.getType());
+        KineticTunable a = gamepad.getAnnotation(KineticTunable.class);
+        assertEquals(1, a.min(), 0);
+        assertEquals(2, a.max(), 0);
+        assertEquals(1, a.step(), 0);
+        assertTrue("Setup is tunable", REGISTERED.containsKey("RobotConstants.Setup.DRIVE_MOTOR"));
     }
 
     @Test

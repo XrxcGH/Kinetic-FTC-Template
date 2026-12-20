@@ -6,6 +6,9 @@ import com.kinetic.auto.KineticCommands;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 
+import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
+import org.firstinspires.ftc.teamcode.hardware.Inventory;
+import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
@@ -24,10 +27,12 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
- * How Robot builds itself (C8): only ENABLED mechanisms are built, an enabled one whose device is missing logs one
- * plain line and stays off, and the robot still runs; plus RobotState and the lights it drives.
+ * How Robot builds itself (C8): the hardware check first (a drive or localizer problem stops INIT with the whole list,
+ * before any part), only ENABLED mechanisms are built, an enabled one whose device is missing logs one plain line and
+ * stays off, and the robot still runs; plus RobotState and the lights it drives.
  */
 public class RobotBuildTest {
     private final boolean[] saved = new boolean[8];
@@ -114,6 +119,57 @@ public class RobotBuildTest {
         r.start(RobotState.Mode.TELEOP);
         update(r);
         assertFalse("the superstructure's commands are no-ops", r.superstructure().intake());
+    }
+
+    @Test
+    public void theSetupReportComesFirstAndIsLoggedOnce() {
+        final List<String> setupLog = new ArrayList<String>();
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                if (SetupReport.LOG_SOURCE.equals(src)) setupLog.add(level + ": " + msg);
+            }
+        });
+        Robot r = new Robot(parts);
+        assertEquals("the setup is resolved once", 1, parts.setups);
+        assertEquals("the setup comes before any other part", 0, parts.partsAskedBeforeSetup);
+        assertTrue("the other parts are built after it", parts.partsAsked > 0);
+        // No behavior change: the shipped constants with the default configuration names have no error or warning.
+        assertEquals(r.setup().text(), 0, HardwareValidation.at(r.setup().problems(),
+                HardwareValidation.Level.ERROR).size());
+        assertEquals(r.setup().text(), 0, HardwareValidation.at(r.setup().problems(),
+                HardwareValidation.Level.WARNING).size());
+        assertEquals(SetupReport.HEADER, r.setup().line(0));
+        assertEquals("  " + parts.localizer.type(), r.deviceStatusLabel());
+        assertEquals(1, setupLog.size());
+        assertEquals("info: " + r.setup().text(), setupLog.get(0));
+    }
+
+    @Test
+    public void aDriveOrLocalizerProblemStopsInitWithTheWholeListBeforeAnyPart() {
+        final List<String> setupLog = new ArrayList<String>();
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                if (SetupReport.LOG_SOURCE.equals(src)) setupLog.add(level + ": " + msg);
+            }
+        });
+        RobotConstants.Mechanisms.Intake.ENABLED = true;
+        parts.inventory = Inventory.empty();
+        try {
+            new Robot(parts);
+            fail("INIT should stop: nothing is configured");
+        } catch (IllegalStateException e) {
+            String m = e.getMessage();
+            assertTrue(m, m.matches("(?s)\\d+ hardware problems stop INIT:\n.*"));
+            for (String name : new String[]{"frontLeft", "frontRight", "backLeft", "backRight"}) {
+                assertTrue(m, m.contains("no motor named \"" + name + "\""));
+            }
+            assertEquals("the same list is logged", Arrays.asList("error: " + m), setupLog);
+        }
+        assertEquals("no other part was asked for", 0, parts.partsAsked);
+        assertTrue("no part was built", parts.built.isEmpty());
+        assertTrue("no hub or sensor was touched", parts.events.isEmpty());
     }
 
     @Test

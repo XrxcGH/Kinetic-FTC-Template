@@ -19,8 +19,10 @@ import java.util.List;
  * or a mechanism turns only that part off, as a missing mechanism device does today. Warnings and information lines
  * go in the INIT report.
  *
- * <p>Rows that need a constant or a reader from a later lane are not here yet: the gamepad collision check
- * ({@code Controls.OPERATOR_GAMEPAD}), the claw's pulse range, the Pinpoint's device status (after the build), the
+ * <p>Two INIT report rows are not here, because they read a device: the claw servo's pulse range
+ * ({@code Claw.pwmRangeReport}, in {@link SetupReport}) and each device's status (after the build, in the OpModes).
+ * The gamepad collision check for {@code Controls.OPERATOR_GAMEPAD = 1} is not here yet (OpModesTest checks that the
+ * default buttons do not collide). Rows that need a constant or a reader from a later lane are not here yet: the
  * lift's reachable-speed warning, the kV seed range refusal, and the example-hardware warning for an enabled arm or
  * turret.
  */

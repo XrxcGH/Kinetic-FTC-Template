@@ -7,6 +7,7 @@ import com.kinetic.auto.KineticProject;
 import com.kinetic.auto.KineticTrajectory;
 import com.kinetic.auto.KineticTrajectoryGenerator;
 
+import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -197,6 +198,7 @@ public class AutoFilesTest {
             List<String> strings = new ArrayList<String>();
             strings(TemplateAssets.parse(text), strings);
             for (String s : strings) {
+                if (Catalog.motor(s) != null) continue; // a motor catalog id (gobilda-5203-312) holds a part number
                 Matcher m = NUMBER.matcher(s);
                 while (m.find()) {
                     if (!TemplateAssets.TEMPLATE_TEAM_NUMBER.equals(m.group())) {

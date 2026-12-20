@@ -23,18 +23,20 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
  * The OpModes: their Driver Station names, the TeleOp's driver and operator bindings from RobotConstants.Controls with
- * the library's drive mode and heading, the Auto's chooser defaults from RobotConstants.Auto and Field.ALLIANCE, and
- * the Vision check's pointer and tag list.
+ * the library's drive mode and heading, the operator's gamepad (Controls.OPERATOR_GAMEPAD), the Auto's chooser
+ * defaults from RobotConstants.Auto and Field.ALLIANCE, and the Vision check's pointer and tag list.
  */
 public class OpModesTest {
     private static final double EPS = 1e-9;
@@ -82,6 +84,7 @@ public class OpModesTest {
     private String defaultAuto;
     private RobotConstants.Alliance fieldAlliance;
     private boolean fieldCentric;
+    private int operatorGamepad;
 
     @Before
     public void setUp() {
@@ -89,6 +92,7 @@ public class OpModesTest {
         defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
         fieldAlliance = RobotConstants.Field.ALLIANCE;
         fieldCentric = RobotConstants.Drive.FIELD_CENTRIC;
+        operatorGamepad = RobotConstants.Controls.OPERATOR_GAMEPAD;
         Kinetic.setAlliance(null);
     }
 
@@ -98,6 +102,7 @@ public class OpModesTest {
         RobotConstants.Auto.DEFAULT_AUTO = defaultAuto;
         RobotConstants.Field.ALLIANCE = fieldAlliance;
         RobotConstants.Drive.FIELD_CENTRIC = fieldCentric;
+        RobotConstants.Controls.OPERATOR_GAMEPAD = operatorGamepad;
         Kinetic.setAlliance(null);
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
     }
@@ -208,6 +213,44 @@ public class OpModesTest {
         tick(operator);
         TeleOpMain.operate(operator, s);
         assertSame(Superstructure.State.STOW, s.state());
+    }
+
+    @Test
+    public void operatorGamepadOnePutsTheOperatorOnTheDriversGamepad() {
+        FakeButtons pad1 = new FakeButtons();
+        FakeButtons pad2 = new FakeButtons();
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        assertSame(pad2, TeleOpMain.operatorGamepad(pad1, pad2));
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 1;
+        assertSame(pad1, TeleOpMain.operatorGamepad(pad1, pad2));
+
+        // The default driver and operator buttons are apart, so one person can use both sets on gamepad 1.
+        Set<Button> driverButtons = new HashSet<Button>(Arrays.asList(RobotConstants.Controls.DRIVER_SLOW_MODE,
+                RobotConstants.Controls.DRIVER_RESET_HEADING, RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC));
+        for (Button b : new Button[]{RobotConstants.Controls.OPERATOR_INTAKE, RobotConstants.Controls.OPERATOR_EJECT,
+                RobotConstants.Controls.OPERATOR_SCORE, RobotConstants.Controls.OPERATOR_STOW}) {
+            assertFalse(b + " is both a driver and an operator button", driverButtons.contains(b));
+        }
+
+        // One person on gamepad 1: an operator press runs the superstructure and leaves the drive mode alone.
+        RobotConstants.Drive.FIELD_CENTRIC = false;
+        Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
+        Superstructure s = new Superstructure(null, null, null, null, null, new Claw(new Claw.ClawIO() {
+            @Override
+            public void setPosition(double position) {
+            }
+        }));
+        GamepadEdges driver = edges(pad1);
+        GamepadEdges operator = edges(TeleOpMain.operatorGamepad(pad1, pad2));
+        MecanumDrive drive = new MecanumDrive(new FakeDriveIO(), null, KineticProject.defaults(), null);
+        tick(driver);
+        tick(operator);
+        pad1.down.add(RobotConstants.Controls.OPERATOR_SCORE);
+        tick(driver);
+        tick(operator);
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        TeleOpMain.operate(operator, s);
+        assertSame(Superstructure.State.SCORE, s.state());
     }
 
     @Test

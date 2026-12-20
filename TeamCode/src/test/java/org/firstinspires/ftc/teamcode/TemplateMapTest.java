@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.KineticTunable;
 
+import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -48,6 +49,11 @@ public class TemplateMapTest {
     private static final String JAVA_ROOT = "TeamCode/src/main/java/";
     private static final String PROJECT_FILE = "kinetic.project.json";
     private static final double EPS = 1e-9;
+    /**
+     * Targets in the shipped map: 183 after T-FTC-21, plus Setup.DRIVE_MOTOR and Controls.OPERATOR_GAMEPAD (lane
+     * fb-setup). Each lane that adds a target raises it.
+     */
+    private static final int SHIPPED_TARGETS = 185;
 
     private static final Set<String> APPLIES = new HashSet<String>(Arrays.asList("immediate", "nextInit", "rebuild",
             "deploy"));
@@ -129,6 +135,41 @@ public class TemplateMapTest {
                 }
             }
         }
+    }
+
+    @Test
+    public void theShippedMapHasEveryTarget() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        assertEquals(SHIPPED_TARGETS, targets.size());
+    }
+
+    /** Setup.DRIVE_MOTOR's enumValues copy Kinetic's catalog ids, then sdk and custom (KR 24); it shows always. */
+    @Test
+    public void theDriveMotorTargetListsTheCatalogIds() {
+        Map<String, Object> t = target("Setup.DRIVE_MOTOR");
+        assertEquals("enum", t.get("valueKind"));
+        assertEquals(Catalog.motorSelectorIds(), strings(t.get("enumValues")));
+        assertEquals("Setup", t.get("group"));
+        assertNull("every drive needs a motor, so no when condition", t.get("when"));
+    }
+
+    /** Controls.OPERATOR_GAMEPAD is a gamepad number, 1 or 2. */
+    @Test
+    public void theOperatorGamepadTargetIsOneOrTwo() {
+        Map<String, Object> t = target("Controls.OPERATOR_GAMEPAD");
+        assertEquals("number", t.get("valueKind"));
+        Map<String, Object> valid = TemplateAssets.obj(t.get("valid"));
+        assertEquals(1, num(valid.get("min")), 0);
+        assertEquals(2, num(valid.get("max")), 0);
+        assertEquals("nextInit", t.get("applies"));
+    }
+
+    private static Map<String, Object> target(String id) {
+        for (Map<String, Object> t : targets) {
+            if (id.equals(t.get("id"))) return t;
+        }
+        fail("the map has no target " + id);
+        return null;
     }
 
     // ------------------------------------------------------------------------------------------------ Java targets

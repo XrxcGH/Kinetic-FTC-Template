@@ -2,7 +2,11 @@ package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticProject;
+import com.qualcomm.hardware.motors.GoBILDA5202Series;
 
+import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.Inventory;
+import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
 import org.firstinspires.ftc.teamcode.subsystems.drive.MecanumDrive;
@@ -23,7 +27,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Robot parts for unit tests: fake hubs, a fake localizer, a fake camera behind the real {@link Vision}, a fake drive
+ * Robot parts for unit tests: a setup report from a fake configuration ({@link #inventory}, every default name, so it
+ * passes; a test may replace it) and the selection RobotConstants and the library's default project give, fake hubs,
+ * a fake localizer, a fake camera behind the real {@link Vision}, a fake drive
  * IO behind the real {@link MecanumDrive} (with no telemetry), real mechanisms on fake IOs, and a fake light. Each fake
  * records what it does, in order, in {@link #events} while {@link #recording} is true (the strings are constants, so
  * recording allocates nothing once the list has room). A mechanism named in {@link #missing} throws as
@@ -36,6 +42,14 @@ final class FakeRobotParts implements Robot.Parts {
     final List<String> built = new ArrayList<String>();
     /** True: the camera is not in the configuration (Vision.create turns vision off). */
     boolean cameraMissing;
+    /** The active configuration {@link #setup()} checks: every default name, the drive motors as goBILDA types. */
+    Inventory inventory = defaultInventory();
+    /** How many times Robot asked for the setup report. */
+    int setups;
+    /** How many times Robot asked for any other part (hubs, localizer, drive, vision, a mechanism, the light). */
+    int partsAsked;
+    /** {@link #partsAsked} when Robot first asked for the setup report (-1 before it did). */
+    int partsAskedBeforeSetup = -1;
 
     final FakeHub[] hubs;
     final FakeLocalizer localizer = new FakeLocalizer();
@@ -62,25 +76,50 @@ final class FakeRobotParts implements Robot.Parts {
         return n;
     }
 
+    /** A configuration with every RobotConstants.Hardware drive and odometry name, as the template's README sets up. */
+    static Inventory defaultInventory() {
+        Inventory.MotorType gobilda = Inventory.MotorType.ofSdkClass(GoBILDA5202Series.class);
+        return Inventory.builder()
+                .motors(gobilda, RobotConstants.Hardware.FRONT_LEFT, RobotConstants.Hardware.FRONT_RIGHT,
+                        RobotConstants.Hardware.BACK_LEFT, RobotConstants.Hardware.BACK_RIGHT)
+                .motors(null, RobotConstants.Hardware.PAR_LEFT, RobotConstants.Hardware.PAR_RIGHT,
+                        RobotConstants.Hardware.PERP)
+                .imu(RobotConstants.Hardware.IMU)
+                .pinpoint(RobotConstants.Hardware.PINPOINT)
+                .otos(RobotConstants.Hardware.OTOS)
+                .build();
+    }
+
     // ------------------------------------------------------------------------------------------------ Parts
 
     @Override
+    public SetupReport setup() {
+        if (setups++ == 0) partsAskedBeforeSetup = partsAsked;
+        return SetupReport.build(HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(null), inventory),
+                inventory, null);
+    }
+
+    @Override
     public Robot.Hub[] hubs() {
+        partsAsked++;
         return hubs;
     }
 
     @Override
     public Localizer localizer() {
+        partsAsked++;
         return localizer;
     }
 
     @Override
     public MecanumDrive drive(KineticDrivetrains.PoseSource poseSource) {
+        partsAsked++;
         return new MecanumDrive(driveIO, poseSource, KineticProject.defaults(), null);
     }
 
     @Override
     public Vision vision(Localizer l) {
+        partsAsked++;
         if (!cameraMissing) return new Vision(camera, Vision.WEBCAM, l);
         return Vision.create(new Vision.Backends() {
             @Override
@@ -96,6 +135,7 @@ final class FakeRobotParts implements Robot.Parts {
     }
 
     private void build(String name) {
+        partsAsked++;
         built.add(name);
         if (missing.contains(name)) {
             throw new IllegalArgumentException("Unable to find a hardware device with name \"" + name.toLowerCase()
@@ -205,6 +245,7 @@ final class FakeRobotParts implements Robot.Parts {
 
     @Override
     public Leds leds() {
+        partsAsked++;
         return new Leds(light);
     }
 
