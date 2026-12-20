@@ -20,9 +20,10 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
  * backs the axis, so tests check the choice without hardware. Mechanisms keep their own {@code IOHardware} classes and
  * read {@link Resolved} values, so they have no entry here.
  *
- * <p>{@code Robot.HardwareParts} builds the drive here ({@link #drive(HardwareMap, HardwareSelection,
- * KineticDrivetrains.PoseSource)}), by the project's {@code robot.drivetrain}. The other axes move here in later
- * lanes; until then the robot builds them as it does today.
+ * <p>{@code Robot.HardwareParts} builds the drive here ({@link #drive(HardwareMap, HardwareSelection, Resolved,
+ * KineticDrivetrains.PoseSource)}), by the project's {@code robot.drivetrain}, and the localizer
+ * ({@link #localizer(HardwareMap, HardwareSelection, Resolved)}); each takes the setup's {@link Resolved} ticks. The
+ * other axes move here in later lanes; until then the robot builds them as it does today.
  */
 public final class Backends {
     /** The class that drives the wheels. */
@@ -121,27 +122,35 @@ public final class Backends {
     /**
      * Builds the drive for the selected drivetrain on the robot: {@link MecanumDrive} for mecanum and X-drive, or
      * {@link TankDrive} for tank (its back pair only when both back motors are configured), with the Auto Builder
-     * project's wheel math and topics under {@link Drive#TOPIC_NAME}. Call it at INIT, after the setup check, which
-     * stops INIT for a drivetrain with no drive.
+     * project's wheel math, {@code resolved}'s drive ticks, and topics under {@link Drive#TOPIC_NAME}. Call it at
+     * INIT, after the setup check, which stops INIT for a drivetrain with no drive.
      *
      * @throws IllegalArgumentException for a drivetrain with no drive (an unknown id, or swerve)
      */
-    public static Drive drive(HardwareMap hardwareMap, HardwareSelection s, KineticDrivetrains.PoseSource poseSource) {
+    public static Drive drive(HardwareMap hardwareMap, HardwareSelection s, Resolved resolved,
+            KineticDrivetrains.PoseSource poseSource) {
         DriveIo kind = requireDrive(s);
         DriveIOHardware io = kind == DriveIo.TANK_DRIVE ? DriveIOHardware.tank(hardwareMap)
                 : new DriveIOHardware(hardwareMap);
-        return drive(kind, io, io.hasBackPair(), poseSource, KineticAuto.project(), Kinetic.drive(Drive.TOPIC_NAME));
+        return drive(kind, io, io.hasBackPair(), poseSource, KineticAuto.project(), Kinetic.drive(Drive.TOPIC_NAME),
+                resolved);
     }
 
     /**
-     * Builds the drive class {@code kind} names on any {@link DriveIO} (a fake in tests). {@code backPair} matters
-     * only for a tank drive; {@code project} null uses the library's defaults, and {@code telemetry} null publishes
-     * nothing.
+     * Builds the drive class {@code kind} names on any {@link DriveIO} (a fake in tests), with the ticks
+     * {@code RobotConstants} resolves to ({@link Resolved#fromConstants()}). {@code backPair} matters only for a tank
+     * drive; {@code project} null uses the library's defaults, and {@code telemetry} null publishes nothing.
      */
     public static Drive drive(DriveIo kind, DriveIO io, boolean backPair, KineticDrivetrains.PoseSource poseSource,
             KineticProject project, KineticDrive telemetry) {
-        if (kind == DriveIo.TANK_DRIVE) return new TankDrive(io, poseSource, backPair, project, telemetry);
-        return new MecanumDrive(io, poseSource, project, telemetry);
+        return drive(kind, io, backPair, poseSource, project, telemetry, Resolved.fromConstants());
+    }
+
+    /** As above, with these resolved ticks (null: {@link Resolved#fromConstants()}). */
+    public static Drive drive(DriveIo kind, DriveIO io, boolean backPair, KineticDrivetrains.PoseSource poseSource,
+            KineticProject project, KineticDrive telemetry, Resolved resolved) {
+        if (kind == DriveIo.TANK_DRIVE) return new TankDrive(io, poseSource, backPair, project, telemetry, resolved);
+        return new MecanumDrive(io, poseSource, project, telemetry, resolved);
     }
 
     /** The drive class for this selection, or an exception naming the drivetrain that has none. */
@@ -156,12 +165,13 @@ public final class Backends {
 
     /**
      * Builds the selected localizer through {@code Localizers.create}, which keeps throwing on an id it does not
-     * build. Call it at INIT, with the robot still.
+     * build, with {@code resolved}'s pod ticks (the Pinpoint rule for a Pinpoint). Call it at INIT, with the robot
+     * still.
      *
      * @throws IllegalArgumentException for an unknown id, or for {@code driveEncoders} until its localizer ships
      */
-    public static Localizer localizer(HardwareMap hardwareMap, HardwareSelection s) {
+    public static Localizer localizer(HardwareMap hardwareMap, HardwareSelection s, Resolved resolved) {
         HardwareSelection.Odometry o = s.odometry().value;
-        return Localizers.create(hardwareMap, o != null ? o.id : s.odometry().raw);
+        return Localizers.create(hardwareMap, o != null ? o.id : s.odometry().raw, resolved);
     }
 }

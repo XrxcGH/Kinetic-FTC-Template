@@ -272,6 +272,9 @@ public class RobotConstantsTest {
                 Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
         assertTrue("Setup.DRIVE_MOTOR is a catalog id, sdk, or custom: " + RobotConstants.Setup.DRIVE_MOTOR,
                 Catalog.motorSelectorIds().contains(RobotConstants.Setup.DRIVE_MOTOR));
+        assertTrue("Setup.ODOMETRY_POD is a goBILDA pod or custom: " + RobotConstants.Setup.ODOMETRY_POD,
+                Catalog.Pod.of(RobotConstants.Setup.ODOMETRY_POD) != null
+                        || Catalog.CUSTOM.equals(RobotConstants.Setup.ODOMETRY_POD));
         assertTrue("Controls.OPERATOR_GAMEPAD is 1 or 2: " + RobotConstants.Controls.OPERATOR_GAMEPAD,
                 RobotConstants.Controls.OPERATOR_GAMEPAD == 1 || RobotConstants.Controls.OPERATOR_GAMEPAD == 2);
         assertFalse("Field.PRESET is set", RobotConstants.Field.PRESET.trim().isEmpty());
@@ -284,6 +287,8 @@ public class RobotConstantsTest {
         assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         assertEquals("the template's example drive motor (reproduces Drive.TICKS_PER_REV 537.7)", "gobilda-5203-312",
                 RobotConstants.Setup.DRIVE_MOTOR);
+        assertEquals("the template's example pod (reproduces the pod ticks 19.894 per mm and 505.3 per in)",
+                "gobilda-4bar", RobotConstants.Setup.ODOMETRY_POD);
         assertEquals("the operator is on gamepad 2", 2, RobotConstants.Controls.OPERATOR_GAMEPAD);
         Field gamepad = RobotConstants.Controls.class.getField("OPERATOR_GAMEPAD");
         assertEquals("OPERATOR_GAMEPAD is a whole gamepad number", int.class, gamepad.getType());
@@ -292,6 +297,7 @@ public class RobotConstantsTest {
         assertEquals(2, a.max(), 0);
         assertEquals(1, a.step(), 0);
         assertTrue("Setup is tunable", REGISTERED.containsKey("RobotConstants.Setup.DRIVE_MOTOR"));
+        assertTrue(REGISTERED.containsKey("RobotConstants.Setup.ODOMETRY_POD"));
     }
 
     @Test

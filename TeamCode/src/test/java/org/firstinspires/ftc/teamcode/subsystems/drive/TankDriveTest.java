@@ -7,6 +7,7 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -231,7 +232,7 @@ public class TankDriveTest {
     @Test
     public void chassisSpeedsComeFromEachSidesMotors() {
         double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (RobotConstants.Drive.TICKS_PER_REV * RobotConstants.Drive.GEAR_RATIO);
+                / (Resolved.fromConstants().driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
         for (int i = 0; i < 4; i++) io.velocities[i] = 100;
         drive.update();
         double[] c = drive.chassisSpeeds();

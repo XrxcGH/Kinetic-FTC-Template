@@ -18,7 +18,6 @@ import org.firstinspires.ftc.teamcode.hardware.SetupTopics;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
-import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Claw;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Flywheel;
@@ -576,15 +575,19 @@ public final class Robot {
             return out;
         }
 
+        /** The localizer the setup's selection names, with the setup's resolved pod ticks. */
         @Override
         public Localizer localizer() {
-            return Localizers.create(hardwareMap);
+            return Backends.localizer(hardwareMap, setup().selection(), setup().resolved());
         }
 
-        /** The drive {@code Backends} picks by the project's {@code robot.drivetrain}, from the setup's selection. */
+        /**
+         * The drive {@code Backends} picks by the project's {@code robot.drivetrain}, from the setup's selection, with
+         * the setup's resolved drive ticks.
+         */
         @Override
         public Drive drive(KineticDrivetrains.PoseSource poseSource) {
-            return Backends.drive(hardwareMap, setup().selection(), poseSource);
+            return Backends.drive(hardwareMap, setup().selection(), setup().resolved(), poseSource);
         }
 
         @Override

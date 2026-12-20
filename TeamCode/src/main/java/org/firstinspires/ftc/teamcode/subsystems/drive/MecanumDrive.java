@@ -10,6 +10,7 @@ import com.kinetic.auto.KineticProject;
 import com.kinetic.auto.KineticRobotConfig;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 
 /**
  * The mecanum drive, also used for an X-drive: TeleOp driving (robot-centric or field-centric, with slow mode) and
@@ -48,6 +49,8 @@ public class MecanumDrive implements Drive {
     private final KineticMecanum mecanum;
     private final KineticDrivetrain autoDrivetrain;
     private final KineticDrive telemetry;
+    /** The drive ticks per revolution: {@code Drive.TICKS_PER_REV}, or the drive motor's while it is 0. */
+    private final Resolved resolved;
     private final double strafeMultiplier;
     private final double turnRadiusIn;
     /** Wheel travel to chassis travel along each axis: 1 for mecanum, 1 / cos 45 deg for an X-drive. */
@@ -76,11 +79,21 @@ public class MecanumDrive implements Drive {
 
     /**
      * The drive with an explicit project (null uses the project defaults) and telemetry (null publishes nothing; tests
-     * use both).
+     * use both), and the ticks {@code RobotConstants} resolves to ({@link Resolved#fromConstants()}).
      */
     public MecanumDrive(DriveIO io, KineticDrivetrains.PoseSource poseSource, KineticProject project,
             KineticDrive telemetry) {
+        this(io, poseSource, project, telemetry, null);
+    }
+
+    /**
+     * As above, with these resolved ticks (the robot passes its setup's; null uses
+     * {@link Resolved#fromConstants()}).
+     */
+    public MecanumDrive(DriveIO io, KineticDrivetrains.PoseSource poseSource, KineticProject project,
+            KineticDrive telemetry, Resolved resolved) {
         if (io == null) throw new IllegalArgumentException("MecanumDrive needs a DriveIO");
+        this.resolved = resolved == null ? Resolved.fromConstants() : resolved;
         KineticProject p = project == null ? KineticProject.defaults() : project;
         KineticRobotConfig robot = p.robot;
         this.io = io;
@@ -225,14 +238,14 @@ public class MecanumDrive implements Drive {
 
     /**
      * The measured robot-relative chassis speeds {forward in/s, left in/s, counter-clockwise rad/s} from the last
-     * {@link #update()}'s wheel velocities and {@code RobotConstants.Drive}'s wheel diameter, ticks per revolution, and
-     * gear ratio (motor output turns per wheel turn); null when those facts or the project's track width and wheelbase
-     * are not usable. The turn rate divides by the project's turn radius ({@code KineticProject.effectiveRadiusIn()});
-     * for an X-drive, forward and left also divide by cos 45 deg, because each wheel rolls cos 45 deg of the chassis
-     * motion along its axis.
+     * {@link #update()}'s wheel velocities, {@code RobotConstants.Drive}'s wheel diameter and gear ratio (motor output
+     * turns per wheel turn), and the resolved ticks per revolution ({@code Drive.TICKS_PER_REV}, or the drive motor's
+     * while it is 0); null when those facts or the project's track width and wheelbase are not usable. The turn rate
+     * divides by the project's turn radius ({@code KineticProject.effectiveRadiusIn()}); for an X-drive, forward and
+     * left also divide by cos 45 deg, because each wheel rolls cos 45 deg of the chassis motion along its axis.
      */
     public double[] chassisSpeeds() {
-        double ticksPerRev = RobotConstants.Drive.TICKS_PER_REV;
+        double ticksPerRev = resolved.driveTicksPerRev();
         double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
                 / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
         if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick) || !(turnRadiusIn > 0)) return null;

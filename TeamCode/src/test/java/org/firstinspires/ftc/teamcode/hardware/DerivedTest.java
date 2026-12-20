@@ -177,16 +177,21 @@ public class DerivedTest {
 
     // ------------------------------------------------------------------------------------------------ shipped
 
-    /** The shipped example selections reproduce today's typed ticks, which are rounded. */
+    /**
+     * The shipped example selections reproduce the ticks the template typed before 0 meant derive, which are rounded:
+     * Drive.TICKS_PER_REV 537.7, PINPOINT_POD_TICKS_PER_MM 19.89436789, and DEAD_WHEEL_TICKS_PER_IN 505.3, each now
+     * shipped as 0 (lane fb-derive); the mechanism fields are still typed, so they are compared with the fields.
+     */
     @Test
     public void shippedDefaultsReproduceTodaysTypedTicks() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         HardwareSelection.Inputs in = HardwareFixtures.shipped();
         in.liftSpoolDiameterIn = 1.496; // the 38 mm example spool that the shipped 114.4 assumes
         Derived d = derive(in);
-        near("Drive.TICKS_PER_REV", RobotConstants.Drive.TICKS_PER_REV, d.driveTicksPerRev());
-        assertEquals((float) RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM, (float) d.pinpointPodTicksPerMm(), 0f);
-        near("DEAD_WHEEL_TICKS_PER_IN", RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN, d.deadWheelTicksPerIn());
+        near("Drive.TICKS_PER_REV (was typed 537.7)", 537.7, d.driveTicksPerRev());
+        assertEquals("PINPOINT_POD_TICKS_PER_MM (was typed 19.89436789)", 19.89436789f,
+                (float) d.pinpointPodTicksPerMm(), 0f);
+        near("DEAD_WHEEL_TICKS_PER_IN (was typed 505.3)", 505.3, d.deadWheelTicksPerIn());
         near("Lift.TICKS_PER_IN", RobotConstants.Mechanisms.Lift.TICKS_PER_IN, d.liftTicksPerIn());
         near("Arm.TICKS_PER_DEG", RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, d.armTicksPerDeg());
         near("Flywheel.TICKS_PER_REV", RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV, d.flywheelTicksPerRev());

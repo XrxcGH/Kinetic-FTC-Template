@@ -62,13 +62,15 @@ public class SetupTopicsTest {
         SetupReport r = report(plain(), pinpointRobot());
         SetupTopics topics = new SetupTopics(r, new OverrideRuleTest.Fields(), rec);
         List<String> names = new ArrayList<String>(Arrays.asList(
-                "Setup/Setup.DRIVE_MOTOR", "Setup/Localizer.TYPE", "Setup/Vision.BACKEND"));
+                "Setup/Setup.DRIVE_MOTOR", "Setup/Setup.ODOMETRY_POD", "Setup/Localizer.TYPE",
+                "Setup/Vision.BACKEND"));
         names.addAll(TICKS);
         assertEquals(names, topics.names());
 
         topics.publish();
         assertEquals(names, rec.sent);
         assertEquals("gobilda-5203-312", rec.last.get("Setup/Setup.DRIVE_MOTOR"));
+        assertEquals("gobilda-4bar", rec.last.get("Setup/Setup.ODOMETRY_POD"));
         assertEquals("pinpoint", rec.last.get("Setup/Localizer.TYPE"));
         assertEquals("webcam", rec.last.get("Setup/Vision.BACKEND"));
         Derived d = Derived.of(r.selection(), r.inventory());

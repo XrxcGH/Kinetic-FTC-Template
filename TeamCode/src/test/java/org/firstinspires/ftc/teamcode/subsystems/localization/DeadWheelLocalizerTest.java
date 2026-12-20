@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.subsystems.localization;
 import com.kinetic.auto.KineticDrivetrains;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Catalog;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -12,10 +14,11 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * The dead-wheel localizers end to end with fake encoders and a fake IMU, using RobotConstants' default geometry
- * (ticks per inch, pod positions): pose, velocity, setPose, the pose source view, and a vision correction.
+ * (the resolved ticks per inch, pod positions): pose, velocity, setPose, the pose source view, and a vision
+ * correction.
  */
 public class DeadWheelLocalizerTest {
-    private static final double TPI = RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN;
+    private static final double TPI = Resolved.fromConstants().deadWheelTicksPerIn();
     private static final double LEFT_Y = RobotConstants.Localizer.PAR_LEFT_Y_IN;
     private static final double RIGHT_Y = RobotConstants.Localizer.PAR_RIGHT_Y_IN;
     private static final double PERP_X = RobotConstants.Localizer.PERP_X_IN;
@@ -197,7 +200,7 @@ public class DeadWheelLocalizerTest {
         FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
         ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, null);
         try {
-            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = 0;
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = -1;
             loc.update(0);
             assertTrue(loc.status(), loc.status().contains("DEAD_WHEEL_TICKS_PER_IN"));
         } finally {
@@ -205,5 +208,42 @@ public class DeadWheelLocalizerTest {
         }
         loc.update(10);
         assertEquals("3 dead wheels", loc.status());
+    }
+
+    /**
+     * At 0 the ticks per inch come from Setup.ODOMETRY_POD (the SDK's pod resolution x 25.4); a custom pod with the
+     * field at 0 has none, which shows in status instead of a frozen pose.
+     */
+    @Test
+    public void aZeroFieldTakesThePodsTicksAndACustomPodHasNone() {
+        double was = RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN;
+        String pod = RobotConstants.Setup.ODOMETRY_POD;
+        try {
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = 0;
+            RobotConstants.Setup.ODOMETRY_POD = "gobilda-swingarm";
+            double tpi = Catalog.Pod.GOBILDA_SWINGARM.ticksPerMm * 25.4;
+            FakeEncoder l = new FakeEncoder(), r = new FakeEncoder(), p = new FakeEncoder();
+            TwoDeadWheelLocalizer two = new TwoDeadWheelLocalizer(l, p, new FakeImu(), null);
+            ThreeDeadWheelLocalizer three = new ThreeDeadWheelLocalizer(l, r, p, null);
+            two.update(0);
+            three.update(0);
+            l.ticks = 2 * tpi;
+            r.ticks = 2 * tpi;
+            two.update(10);
+            three.update(10);
+            assertPose(2, 0, 0, two.pose());
+            assertPose(2, 0, 0, three.pose());
+
+            RobotConstants.Setup.ODOMETRY_POD = "custom";
+            ThreeDeadWheelLocalizer custom = new ThreeDeadWheelLocalizer(l, r, p, null);
+            custom.update(20);
+            assertTrue(custom.status(), custom.status().contains("DEAD_WHEEL_TICKS_PER_IN is 0.0"));
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = 336.9; // typed: read on the next loop
+            custom.update(30);
+            assertEquals("3 dead wheels", custom.status());
+        } finally {
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = was;
+            RobotConstants.Setup.ODOMETRY_POD = pod;
+        }
     }
 }

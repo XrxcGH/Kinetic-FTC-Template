@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 
 /**
  * Builds the localizer {@code RobotConstants.Localizer.TYPE} names, and holds what every localizer shares: the
@@ -44,16 +45,27 @@ public final class Localizers {
     }
 
     /**
-     * The localizer for a type id, built from {@code RobotConstants}. Call it at INIT, with the robot still: the
-     * Pinpoint, OTOS, and hub IMU calibrate their gyros when built.
+     * The localizer for a type id, built from {@code RobotConstants}, with the pod ticks {@code RobotConstants}
+     * resolves to ({@link Resolved#fromConstants()}). Call it at INIT, with the robot still: the Pinpoint, OTOS, and
+     * hub IMU calibrate their gyros when built.
      *
      * @throws IllegalArgumentException for an id not in {@link #TYPES} (ids are case-sensitive)
      */
     public static Localizer create(HardwareMap hardwareMap, String type) {
-        if (PINPOINT.equals(type)) return new PinpointLocalizer(hardwareMap);
+        return create(hardwareMap, type, null);
+    }
+
+    /**
+     * As above, with these resolved pod ticks (the robot passes its setup's; null uses
+     * {@link Resolved#fromConstants()}).
+     *
+     * @throws IllegalArgumentException for an id not in {@link #TYPES} (ids are case-sensitive)
+     */
+    public static Localizer create(HardwareMap hardwareMap, String type, Resolved resolved) {
+        if (PINPOINT.equals(type)) return new PinpointLocalizer(hardwareMap, resolved);
         if (OTOS.equals(type)) return new OtosLocalizer(hardwareMap);
-        if (DEAD_WHEELS_3.equals(type)) return new ThreeDeadWheelLocalizer(hardwareMap);
-        if (DEAD_WHEELS_2.equals(type)) return new TwoDeadWheelLocalizer(hardwareMap);
+        if (DEAD_WHEELS_3.equals(type)) return new ThreeDeadWheelLocalizer(hardwareMap, resolved);
+        if (DEAD_WHEELS_2.equals(type)) return new TwoDeadWheelLocalizer(hardwareMap, resolved);
         throw new IllegalArgumentException("RobotConstants.Localizer.TYPE is \"" + type
                 + "\"; use pinpoint, otos, deadWheels3, or deadWheels2.");
     }

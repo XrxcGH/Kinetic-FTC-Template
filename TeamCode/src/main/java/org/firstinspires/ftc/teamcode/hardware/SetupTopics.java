@@ -16,8 +16,8 @@ import java.util.List;
  *   <li>a ticks field's resolved number ({@link Resolved}: the typed value when it is not 0, else the derived one; 0
  *       when nothing could be derived, which validation reports).</li>
  * </ul>
- * The selectors are the ones with a constant today: {@code Setup.DRIVE_MOTOR}, {@code Localizer.TYPE}, and
- * {@code Vision.BACKEND}. {@code Setup.ODOMETRY_POD}, {@code Setup.LEDS}, and each {@code Mechanisms.<Name>.MOTOR} join
+ * The selectors are the ones with a constant today: {@code Setup.DRIVE_MOTOR}, {@code Setup.ODOMETRY_POD},
+ * {@code Localizer.TYPE}, and {@code Vision.BACKEND}. {@code Setup.LEDS} and each {@code Mechanisms.<Name>.MOTOR} join
  * when their constants do (each is a {@link HardwareSelection.Choice} already, named by its constant).
  *
  * <p>{@link #publish()} sends every topic (once, after the setup report is built). The selection is resolved once per
@@ -74,6 +74,7 @@ public final class SetupTopics {
         List<String> topics = new ArrayList<String>();
         List<String> ids = new ArrayList<String>();
         addSelector(s.driveMotor(), s.driveMotor().known() ? s.driveMotor().value.id : null, topics, ids);
+        addSelector(s.pod(), s.pod().known() ? s.pod().value.id : null, topics, ids);
         addSelector(s.odometry(), s.odometry().known() ? s.odometry().value.id : null, topics, ids);
         addSelector(s.vision(), s.vision().known() ? s.vision().value.id : null, topics, ids);
         selectorTopics = topics.toArray(new String[0]);

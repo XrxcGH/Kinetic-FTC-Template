@@ -52,9 +52,9 @@ public class TemplateMapTest {
     private static final double EPS = 1e-9;
     /**
      * Targets in the shipped map: 183 after T-FTC-21, plus Setup.DRIVE_MOTOR and Controls.OPERATOR_GAMEPAD (lane
-     * fb-setup). Each lane that adds a target raises it.
+     * fb-setup), plus Setup.ODOMETRY_POD (lane fb-derive). Each lane that adds a target raises it.
      */
-    private static final int SHIPPED_TARGETS = 185;
+    private static final int SHIPPED_TARGETS = 186;
 
     private static final Set<String> APPLIES = new HashSet<String>(Arrays.asList("immediate", "nextInit", "rebuild",
             "deploy"));
@@ -173,6 +173,35 @@ public class TemplateMapTest {
         }
         Map<String, Object> strafe = target("robot.strafeMultiplier");
         assertEquals(Arrays.asList("mecanum", "xdrive"), strings(TemplateAssets.obj(strafe.get("when")).get("drive")));
+    }
+
+    /**
+     * Setup.ODOMETRY_POD lists the SDK's two goBILDA pods, then custom; it is a selector a team must choose (check
+     * "set", TEMPLATE-SPEC Amendment FB-L6) and shows for the localizers that use a pod.
+     */
+    @Test
+    public void theOdometryPodTargetListsTheSdkPods() {
+        Map<String, Object> t = target("Setup.ODOMETRY_POD");
+        assertEquals("enum", t.get("valueKind"));
+        List<String> ids = new ArrayList<String>();
+        for (Catalog.Pod p : Catalog.Pod.values()) ids.add(p.id);
+        ids.add(Catalog.CUSTOM);
+        assertEquals(ids, strings(t.get("enumValues")));
+        assertEquals("Setup", t.get("group"));
+        assertEquals("set", t.get("check"));
+        assertEquals("nextInit", t.get("applies"));
+        assertEquals(Arrays.asList("pinpoint", "deadWheels3", "deadWheels2"),
+                strings(TemplateAssets.obj(t.get("when")).get("localizer")));
+    }
+
+    /** The drive and odometry ticks fields take 0, which means "derive" (TEMPLATE-SPEC Amendment FB-L6). */
+    @Test
+    public void theDerivableDriveAndOdometryTicksAllowZero() {
+        for (String id : new String[]{"Drive.TICKS_PER_REV", "Localizer.PINPOINT_POD_TICKS_PER_MM",
+                "Localizer.DEAD_WHEEL_TICKS_PER_IN"}) {
+            Map<String, Object> valid = TemplateAssets.obj(target(id).get("valid"));
+            assertEquals(id + ": valid.min", 0, num(valid.get("min")), 0);
+        }
     }
 
     /** Controls.OPERATOR_GAMEPAD is a gamepad number, 1 or 2. */

@@ -17,7 +17,7 @@ import java.util.List;
  *
  * <p>Built from {@link Inputs}, a plain copy of the selector values and typed fields, so tests pass any combination.
  * {@link Inputs#fromConstants(KineticProject)} reads today's {@code RobotConstants} and project; a selector constant
- * that later lanes add (for example {@code Setup.ODOMETRY_POD}) starts at the template's shipped example id here, which
+ * that later lanes add (for example {@code Setup.LEDS}) starts at the template's shipped example id here, which
  * reproduces today's typed values. An unknown id parses to a null value, which {@link HardwareValidation} reports with
  * the list of valid ids; parsing never throws.
  *
@@ -212,7 +212,7 @@ public final class HardwareSelection {
     public static final class Inputs {
         /** {@code Setup.DRIVE_MOTOR}'s shipped value, for inputs not read from it; reproduces Drive.TICKS_PER_REV. */
         public static final String DEFAULT_DRIVE_MOTOR = "gobilda-5203-312";
-        /** Today's pod (lane fb-derive adds {@code Setup.ODOMETRY_POD}); reproduces the Pinpoint resolution field. */
+        /** {@code Setup.ODOMETRY_POD}'s shipped value, for inputs not read from it; reproduces today's pod ticks. */
         public static final String DEFAULT_POD = "gobilda-4bar";
         /** The light selector's default (lane fb-leds adds {@code Setup.LEDS}). */
         public static final String DEFAULT_LEDS = AUTO;
@@ -300,6 +300,7 @@ public final class HardwareSelection {
             in.projectDriveKv = p.controller.kV;
 
             in.driveMotor = RobotConstants.Setup.DRIVE_MOTOR;
+            in.pod = RobotConstants.Setup.ODOMETRY_POD;
             in.odometry = RobotConstants.Localizer.TYPE;
             in.visionEnabled = RobotConstants.Vision.ENABLED;
             in.visionBackend = RobotConstants.Vision.BACKEND;

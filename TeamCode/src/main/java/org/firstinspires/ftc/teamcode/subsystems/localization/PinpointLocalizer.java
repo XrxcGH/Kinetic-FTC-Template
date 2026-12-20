@@ -8,6 +8,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 
 /**
  * The goBILDA Pinpoint odometry computer (the SDK's {@code GoBildaPinpointDriver}): two pods and its own IMU; it
@@ -15,9 +16,11 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  *
  * <p>Setup from {@code RobotConstants.Localizer}, in goBILDA's own convention (the values Drive Tuning writes, signs
  * kept as goBILDA documents them): {@code PINPOINT_X_POD_OFFSET_IN} is how far left of the tracking center the forward
- * (x) pod is, {@code PINPOINT_Y_POD_OFFSET_IN} how far forward the strafe (y) pod is, {@code PINPOINT_POD_TICKS_PER_MM}
- * the pod resolution, and the two pod directions. The Pinpoint keeps none of them through a power cycle, so they are
- * sent every time the localizer is built.
+ * (x) pod is, {@code PINPOINT_Y_POD_OFFSET_IN} how far forward the strafe (y) pod is, and the two pod directions.
+ * The pod resolution follows the Pinpoint rule ({@link Resolved#applyPinpoint}): while
+ * {@code PINPOINT_POD_TICKS_PER_MM} is 0 and {@code Setup.ODOMETRY_POD} is a goBILDA pod, the driver's own setting for
+ * that pod; otherwise the field in mm, so a typed or measured value always reaches the Pinpoint. The Pinpoint keeps
+ * none of them through a power cycle, so they are sent every time the localizer is built.
  *
  * <p>Building it resets the pose and recalibrates the Pinpoint's IMU, which takes about a quarter second with the robot
  * still ({@link #status()} shows CALIBRATING meanwhile). One I2C read per {@link #update()}.
@@ -27,16 +30,36 @@ public class PinpointLocalizer extends Localizers.Base {
 
     /** The Pinpoint named {@code RobotConstants.Hardware.PINPOINT}, set up from {@code RobotConstants.Localizer}. */
     public PinpointLocalizer(HardwareMap hardwareMap) {
-        this(hardwareMap.get(GoBildaPinpointDriver.class, RobotConstants.Hardware.PINPOINT), new VisionCorrection());
+        this(hardwareMap, null);
+    }
+
+    /**
+     * The Pinpoint named {@code RobotConstants.Hardware.PINPOINT}, with these resolved pod ticks (null:
+     * {@link Resolved#fromConstants()}).
+     */
+    public PinpointLocalizer(HardwareMap hardwareMap, Resolved resolved) {
+        this(hardwareMap.get(GoBildaPinpointDriver.class, RobotConstants.Hardware.PINPOINT), new VisionCorrection(),
+                resolved);
     }
 
     /** A Pinpoint already taken from the hardware map, set up from {@code RobotConstants.Localizer}. */
     public PinpointLocalizer(GoBildaPinpointDriver pinpoint, VisionCorrection correction) {
+        this(pinpoint, correction, null);
+    }
+
+    /**
+     * A Pinpoint already taken from the hardware map, with these resolved pod ticks (null:
+     * {@link Resolved#fromConstants()}).
+     *
+     * @throws IllegalStateException when the field is 0 and {@code Setup.ODOMETRY_POD} gives no pod (the setup check
+     *                               reports it first)
+     */
+    public PinpointLocalizer(GoBildaPinpointDriver pinpoint, VisionCorrection correction, Resolved resolved) {
         super(correction);
         this.pinpoint = pinpoint;
         pinpoint.setOffsets(RobotConstants.Localizer.PINPOINT_X_POD_OFFSET_IN,
                 RobotConstants.Localizer.PINPOINT_Y_POD_OFFSET_IN, DistanceUnit.INCH);
-        pinpoint.setEncoderResolution(RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM, DistanceUnit.MM);
+        (resolved == null ? Resolved.fromConstants() : resolved).applyPinpoint(Resolved.sink(pinpoint));
         pinpoint.setEncoderDirections(direction(RobotConstants.Localizer.PINPOINT_X_DIRECTION),
                 direction(RobotConstants.Localizer.PINPOINT_Y_DIRECTION));
         pinpoint.resetPosAndIMU();

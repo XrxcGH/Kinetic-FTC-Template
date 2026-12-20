@@ -13,8 +13,9 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  *
  * <p>The seven derivable fields: {@code Drive.TICKS_PER_REV}, {@code Localizer.PINPOINT_POD_TICKS_PER_MM},
  * {@code Localizer.DEAD_WHEEL_TICKS_PER_IN}, {@code Lift.TICKS_PER_IN}, {@code Arm.TICKS_PER_DEG},
- * {@code Turret.TICKS_PER_DEG}, and {@code Flywheel.TICKS_PER_REV}. While each ships non-zero, as today, this class
- * returns today's typed value unchanged.
+ * {@code Turret.TICKS_PER_DEG}, and {@code Flywheel.TICKS_PER_REV}. The drive and odometry three ship as 0 and resolve
+ * from {@code Setup.DRIVE_MOTOR} and {@code Setup.ODOMETRY_POD}; the four mechanism fields still ship typed (lane
+ * fb-mech moves them to 0), so this class returns their typed values unchanged.
  */
 public final class Resolved {
     /** Where a resolved value came from, highest precedence first. */
@@ -152,6 +153,18 @@ public final class Resolved {
     /** Resolves against these derived values and the live {@code RobotConstants} fields. */
     public static Resolved fromConstants(Derived derived) {
         return new Resolved(derived, Typed.CONSTANTS);
+    }
+
+    /**
+     * Resolves the live {@code RobotConstants} fields against the selection {@code RobotConstants} gives, with no
+     * configuration read: for a part built outside {@code Robot.HardwareParts} (a test, or a team's own OpMode). The
+     * robot passes its setup's values instead ({@link SetupReport#resolved()}). A drive motor of {@code sdk} derives
+     * nothing here, because no motor type is read.
+     */
+    public static Resolved fromConstants() {
+        Inventory none = Inventory.empty();
+        return fromConstants(Derived.of(HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(null), none),
+                none));
     }
 
     /** The derived values this reads. */

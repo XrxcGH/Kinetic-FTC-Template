@@ -4,7 +4,9 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.TemplateAssets;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Level;
+import org.junit.Assume;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -152,25 +154,73 @@ public class OverrideRuleTest {
         assertEquals(537.7, r.driveTicksPerRev(), 0);
     }
 
-    /** No behavior change: while every field ships non-zero, the resolved values are today's typed values. */
+    /**
+     * The shipped robot resolves to today's numbers (design 8.2, shipped-default regressions): the drive and odometry
+     * ticks fields ship as 0 and derive from the example selections, gobilda-5203-312 and gobilda-4bar; the four
+     * mechanism fields still ship typed (lane fb-mech moves them) and resolve to themselves. The Pinpoint now takes the
+     * SDK's own 4-bar setting, the same float the field sent in mm before.
+     */
     @Test
-    public void todaysConstantsResolveToThemselves() {
+    public void theShippedRobotResolvesToTodaysNumbers() {
+        Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        assertEquals("Drive.TICKS_PER_REV ships as 0 (derive)", 0, RobotConstants.Drive.TICKS_PER_REV, 0);
+        assertEquals("PINPOINT_POD_TICKS_PER_MM ships as 0 (derive)", 0,
+                RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM, 0);
+        assertEquals("DEAD_WHEEL_TICKS_PER_IN ships as 0 (derive)", 0,
+                RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN, 0);
+        assertEquals("gobilda-4bar", RobotConstants.Setup.ODOMETRY_POD);
+
         Inventory inv = Inventory.empty();
-        Resolved r = Resolved.fromConstants(Derived.of(HardwareSelection.resolve(shipped(), inv), inv));
-        assertEquals(RobotConstants.Drive.TICKS_PER_REV, r.driveTicksPerRev(), 0);
-        assertEquals(RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM, r.pinpointPodTicksPerMm(), 0);
-        assertEquals(RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN, r.deadWheelTicksPerIn(), 0);
-        assertEquals(RobotConstants.Mechanisms.Lift.TICKS_PER_IN, r.liftTicksPerIn(), 0);
-        assertEquals(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, r.armTicksPerDeg(), 0);
-        assertEquals(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, r.turretTicksPerDeg(), 0);
-        assertEquals(RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV, r.flywheelTicksPerRev(), 0);
-        for (Resolved.Value v : r.values()) assertSame(v.field, Resolved.Source.TYPED, v.source);
-        // And the Pinpoint receives today's field in mm, exactly as PinpointLocalizer sends it now.
-        RecordingSink sink = new RecordingSink();
-        r.applyPinpoint(sink);
-        assertNull(sink.pods);
-        assertEquals(RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM, sink.ticksPerUnit, 0);
-        assertSame(DistanceUnit.MM, sink.unit);
+        for (Resolved r : new Resolved[]{
+                Resolved.fromConstants(Derived.of(HardwareSelection.resolve(shipped(), inv), inv)),
+                Resolved.fromConstants()}) {
+            assertEquals("Drive.TICKS_PER_REV: today's 537.7, from gobilda-5203-312", 537.7, r.driveTicksPerRev(), 0);
+            assertEquals("PINPOINT_POD_TICKS_PER_MM: today's 19.89436789, the SDK's 4-bar float", 19.89436789f,
+                    (float) r.pinpointPodTicksPerMm(), 0f);
+            assertTrue("DEAD_WHEEL_TICKS_PER_IN: 505.317 from gobilda-4bar, today's 505.3 rounded: "
+                    + r.deadWheelTicksPerIn(), HardwareFixtures.near(505.3, r.deadWheelTicksPerIn(), 1e-3));
+            assertTrue("DEAD_WHEEL_TICKS_PER_IN equals Drive Tuning's 4-bar preset 505.316944406: "
+                    + r.deadWheelTicksPerIn(), HardwareFixtures.near(505.316944406, r.deadWheelTicksPerIn(), 1e-6));
+            assertEquals("Lift.TICKS_PER_IN stays typed", 114.4, r.liftTicksPerIn(), 0);
+            assertEquals("Arm.TICKS_PER_DEG stays typed", 3.96, r.armTicksPerDeg(), 0);
+            assertEquals("Turret.TICKS_PER_DEG stays typed until fb-mech", 3.0, r.turretTicksPerDeg(), 0);
+            assertEquals("Flywheel.TICKS_PER_REV stays typed", 28.0, r.flywheelTicksPerRev(), 0);
+            Resolved.Value[] v = r.values();
+            for (int i = 0; i < v.length; i++) {
+                assertSame(v[i].field, i < 3 ? Resolved.Source.DERIVED : Resolved.Source.TYPED, v[i].source);
+            }
+
+            RecordingSink sink = new RecordingSink();
+            r.applyPinpoint(sink);
+            assertSame(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD, sink.pods);
+            assertEquals("one call, the SDK enum only", 1, sink.calls);
+        }
+    }
+
+    /** A typed field still wins over the selection, read live, and the Pinpoint receives it in mm. */
+    @Test
+    public void aTypedFieldWinsOverTheShippedSelection() {
+        double drive = RobotConstants.Drive.TICKS_PER_REV;
+        double pinpoint = RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM;
+        double deadWheel = RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN;
+        try {
+            Resolved r = Resolved.fromConstants();
+            RobotConstants.Drive.TICKS_PER_REV = 384.5;
+            RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM = 19.95;
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = 500;
+            assertEquals("read live", 384.5, r.driveTicksPerRev(), 0);
+            assertEquals(19.95, r.pinpointPodTicksPerMm(), 0);
+            assertEquals(500, r.deadWheelTicksPerIn(), 0);
+            RecordingSink sink = new RecordingSink();
+            r.applyPinpoint(sink);
+            assertNull(sink.pods);
+            assertEquals(19.95, sink.ticksPerUnit, 0);
+            assertSame(DistanceUnit.MM, sink.unit);
+        } finally {
+            RobotConstants.Drive.TICKS_PER_REV = drive;
+            RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM = pinpoint;
+            RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = deadWheel;
+        }
     }
 
     @Test
