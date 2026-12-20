@@ -1,8 +1,11 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
+import com.kinetic.Kinetic;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
@@ -23,6 +26,13 @@ import java.util.Locale;
  *       {@code OPERATOR_EJECT} ejects while held (stow on release).</li>
  * </ul>
  *
+ * <p>The drive mode and field "forward" come from the Kinetic library, so the driver's buttons and the app's Drive mode
+ * card agree: {@code Kinetic.driveMode} (starting from {@code RobotConstants.Drive.FIELD_CENTRIC} until the driver or
+ * the app picks a mode, which lasts until the Robot Controller app restarts), {@code Kinetic.toggleDriveMode},
+ * {@code Kinetic.resetHeading}, and {@code Kinetic.driveHeading}. Field "forward" is away from the alliance's wall
+ * ({@code Kinetic.alliance()}) when the pose came from the Auto ({@link PoseHandoff}, set at START); otherwise the
+ * robot's heading at START is forward, so point the robot away from the drivers before START, or press reset heading.
+ *
  * <p>Each loop: the button edges, then {@link Robot#update()} (every sensor read once), then the drive and the
  * superstructure commands, which the next update sends to the mechanisms. No mechanism moves during INIT.
  */
@@ -31,12 +41,18 @@ public class TeleOpMain extends OpMode {
     private Robot robot;
     private GamepadEdges driver;
     private GamepadEdges operator;
+    /** The pose the Auto handed over, {x, y, headingRad}, when {@link #handedOff}. */
+    private final double[] handoff = new double[3];
+    private boolean handedOff;
+    private Kinetic.DriveMode mode = Kinetic.DriveMode.ROBOT;
 
     @Override
     public void init() {
         robot = Robot.create(hardwareMap);
         driver = new GamepadEdges(gamepad1);
         operator = new GamepadEdges(gamepad2);
+        handedOff = PoseHandoff.take(KineticCommands.nowS(), handoff);
+        mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
     }
 
@@ -45,6 +61,7 @@ public class TeleOpMain extends OpMode {
         driver.update();
         operator.update();
         robot.update();
+        mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
     }
 
@@ -52,6 +69,7 @@ public class TeleOpMain extends OpMode {
     public void start() {
         driver.reset();
         operator.reset();
+        startPose(robot, handedOff, handoff);
         robot.start(RobotState.Mode.TELEOP);
     }
 
@@ -60,7 +78,8 @@ public class TeleOpMain extends OpMode {
         driver.update();
         operator.update();
         robot.update();
-        drive(driver, robot.drive(), gamepad1.left_stick_x, gamepad1.left_stick_y, gamepad1.right_stick_x);
+        mode = drive(driver, robot.drive(), robot.driveHeadingRad(), gamepad1.left_stick_x, gamepad1.left_stick_y,
+                gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
         addTelemetry();
     }
@@ -71,15 +90,37 @@ public class TeleOpMain extends OpMode {
     }
 
     /**
-     * The driver's controls: the reset-heading and field-centric buttons, then the sticks (forward and left positive,
-     * turning counterclockwise positive), with slow mode while its button is held. The stick values are the SDK's: y
-     * reads negative when pushed up and x reads positive when pushed right.
+     * The pose at START: the Auto's pose when it handed one over (field "forward" then follows the alliance), else a
+     * heading reset, so the robot's heading at START is forward (the localizer's heading starts at zero, which is not
+     * in the field frame).
      */
-    static void drive(GamepadEdges driver, MecanumDrive drive, double leftX, double leftY, double rightX) {
-        if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) drive.resetHeading();
-        if (driver.pressed(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC)) drive.toggleFieldCentric();
+    static void startPose(Robot robot, boolean handedOff, double[] pose) {
+        if (handedOff) robot.setPose(pose[0], pose[1], pose[2]);
+        else Kinetic.resetHeading();
+    }
+
+    /**
+     * The driver's controls: the reset-heading and drive-mode buttons, then the sticks (forward and left positive,
+     * turning counterclockwise positive), with slow mode while its button is held; returns the drive mode used. The
+     * stick values are the SDK's: y reads negative when pushed up and x reads positive when pushed right.
+     * {@code headingRad} is the robot's heading in Kinetic's field frame ({@link Robot#driveHeadingRad()}; radians,
+     * counterclockwise positive).
+     */
+    static Kinetic.DriveMode drive(GamepadEdges driver, MecanumDrive drive, double headingRad, double leftX,
+            double leftY, double rightX) {
+        if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) Kinetic.resetHeading();
+        Kinetic.DriveMode mode = Kinetic.driveMode(defaultMode());
+        if (driver.pressed(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC)) mode = Kinetic.toggleDriveMode();
+        double fieldHeading = Kinetic.driveHeading(headingRad);
         boolean slow = driver.held(RobotConstants.Controls.DRIVER_SLOW_MODE);
-        drive.drive(-leftY, -leftX, -rightX, slow);
+        if (mode == Kinetic.DriveMode.FIELD) drive.driveFieldCentric(-leftY, -leftX, -rightX, slow, fieldHeading);
+        else drive.drive(-leftY, -leftX, -rightX, slow);
+        return mode;
+    }
+
+    /** The drive mode until the driver or the app picks one: {@code RobotConstants.Drive.FIELD_CENTRIC}. */
+    static Kinetic.DriveMode defaultMode() {
+        return RobotConstants.Drive.FIELD_CENTRIC ? Kinetic.DriveMode.FIELD : Kinetic.DriveMode.ROBOT;
     }
 
     /** The operator's controls: one press per superstructure command; eject runs while held and stows on release. */
@@ -97,13 +138,17 @@ public class TeleOpMain extends OpMode {
     /** The Driver Station lines, sent every loop (telemetry clears after each loop, so a one-time line vanishes). */
     private void addTelemetry() {
         RobotState s = robot.state();
-        if (s.mode == RobotState.Mode.INIT) telemetry.addData("Status", "Ready. Press START to drive.");
+        if (s.mode == RobotState.Mode.INIT) {
+            telemetry.addData("Status", "Ready. Press START to drive.");
+            telemetry.addData("Forward", handedOff ? "away from the alliance's wall (pose from the Auto)"
+                    : "the robot's heading at START");
+        }
         if (!robot.offMechanisms().isEmpty()) {
             telemetry.addData("Mechanisms off", robot.offMechanisms() + " (see the Kinetic log)");
         }
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
-        telemetry.addData("Drive", robot.drive().isFieldCentric() ? "field-centric" : "robot-centric");
+        telemetry.addData("Drive", mode == Kinetic.DriveMode.FIELD ? "field-centric" : "robot-centric");
         telemetry.addData("Superstructure", s.superstructure);
         if (s.heldKnown) telemetry.addData("Held", s.heldCount);
         telemetry.addData("Localizer", robot.localizer().status());

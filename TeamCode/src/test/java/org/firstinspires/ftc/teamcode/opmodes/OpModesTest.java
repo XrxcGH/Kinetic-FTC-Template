@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
+import com.kinetic.Kinetic;
 import com.kinetic.auto.KineticClock;
 import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticProject;
@@ -26,14 +27,14 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The OpModes: their Driver Station names, the TeleOp's driver and operator bindings from RobotConstants.Controls, the
- * Auto's chooser defaults from RobotConstants.Auto, and the Vision check's pointer and tag list.
+ * The OpModes: their Driver Station names, the TeleOp's driver and operator bindings from RobotConstants.Controls with
+ * the library's drive mode and heading, the Auto's chooser defaults from RobotConstants.Auto and Field.ALLIANCE, and
+ * the Vision check's pointer and tag list.
  */
 public class OpModesTest {
     private static final double EPS = 1e-9;
@@ -79,23 +80,26 @@ public class OpModesTest {
         }
     };
     private String defaultAuto;
-    private RobotConstants.Alliance chooserAlliance;
+    private RobotConstants.Alliance fieldAlliance;
     private boolean fieldCentric;
 
     @Before
     public void setUp() {
         KineticCommands.setClock(clock);
         defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
-        chooserAlliance = RobotConstants.Auto.CHOOSER_ALLIANCE;
+        fieldAlliance = RobotConstants.Field.ALLIANCE;
         fieldCentric = RobotConstants.Drive.FIELD_CENTRIC;
+        Kinetic.setAlliance(null);
     }
 
     @After
     public void tearDown() {
         KineticCommands.setClock(null);
         RobotConstants.Auto.DEFAULT_AUTO = defaultAuto;
-        RobotConstants.Auto.CHOOSER_ALLIANCE = chooserAlliance;
+        RobotConstants.Field.ALLIANCE = fieldAlliance;
         RobotConstants.Drive.FIELD_CENTRIC = fieldCentric;
+        Kinetic.setAlliance(null);
+        Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
     }
 
     // ------------------------------------------------------------------------------------------------ names
@@ -209,6 +213,7 @@ public class OpModesTest {
     @Test
     public void theDriverSticksButtonsAndSlowMode() {
         RobotConstants.Drive.FIELD_CENTRIC = false;
+        Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
         FakeDriveIO io = new FakeDriveIO();
         MecanumDrive drive = new MecanumDrive(io, null, KineticProject.defaults(), null);
         FakeButtons buttons = new FakeButtons();
@@ -216,38 +221,76 @@ public class OpModesTest {
         tick(driver);
 
         // left stick pushed up (the SDK reads -1): every wheel forward
-        TeleOpMain.drive(driver, drive, 0, -1, 0);
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, -1, 0));
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
 
         buttons.down.add(RobotConstants.Controls.DRIVER_SLOW_MODE);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, 0, 0, -1, 0);
         assertEquals("slow mode scales the power", full * RobotConstants.Drive.SLOW_MODE_SCALE, io.powers[0], EPS);
         buttons.down.clear();
 
         // right stick pushed right (positive): turns clockwise, so the left wheels drive forward
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 1);
+        TeleOpMain.drive(driver, drive, 0, 0, 0, 1);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
 
-        assertFalse(drive.isFieldCentric());
+        // robot-centric ignores the heading
+        tick(driver);
+        TeleOpMain.drive(driver, drive, Math.PI / 2, 0, -1, 0);
+        for (int i = 0; i < 4; i++) assertEquals(full, io.powers[i], EPS);
+    }
+
+    @Test
+    public void theDriverTogglesTheLibraryDriveModeAndResetsItsHeading() {
+        RobotConstants.Drive.FIELD_CENTRIC = false;
+        Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
+        FakeDriveIO io = new FakeDriveIO();
+        MecanumDrive drive = new MecanumDrive(io, null, KineticProject.defaults(), null);
+        FakeButtons buttons = new FakeButtons();
+        GamepadEdges driver = edges(buttons);
+        tick(driver);
+
         buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0);
-        assertTrue("the toggle switches to field-centric", drive.isFieldCentric());
+        assertSame("the toggle switches to field-centric", Kinetic.DriveMode.FIELD,
+                TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame("the library keeps the mode", Kinetic.DriveMode.FIELD, Kinetic.driveMode());
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0);
-        assertTrue("held is one press", drive.isFieldCentric());
+        assertSame("held is one press", Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
         buttons.down.clear();
 
-        drive.setHeadingOffset(1.0);
+        // reset heading at 1 rad: that heading is forward, so the stick drives the robot straight ahead
         buttons.down.add(RobotConstants.Controls.DRIVER_RESET_HEADING);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0);
-        assertEquals("reset heading takes the current heading (0 with no localizer)", 0, drive.headingOffset(), EPS);
+        TeleOpMain.drive(driver, drive, 1.0, 0, -1, 0);
+        double full = io.powers[0];
+        assertTrue(full > 0);
+        for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
+        buttons.down.clear();
+
+        // turned a quarter turn counterclockwise from forward: stick forward drives the robot to its right
+        tick(driver);
+        TeleOpMain.drive(driver, drive, 1.0 + Math.PI / 2, 0, -1, 0);
+        assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
+        assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
+        assertTrue(io.powers[DriveIO.BACK_LEFT] < 0);
+        assertTrue(io.powers[DriveIO.BACK_RIGHT] > 0);
+
+        buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
+        tick(driver);
+        assertSame("the toggle switches back", Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+    }
+
+    @Test
+    public void theDefaultDriveModeIsFieldCentricConstant() {
+        RobotConstants.Drive.FIELD_CENTRIC = true;
+        assertSame(Kinetic.DriveMode.FIELD, TeleOpMain.defaultMode());
+        RobotConstants.Drive.FIELD_CENTRIC = false;
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.defaultMode());
     }
 
     // ------------------------------------------------------------------------------------------------ Auto
@@ -260,11 +303,19 @@ public class OpModesTest {
     @Test
     public void theAutoChoosersStartOnRobotConstantsAuto() {
         RobotConstants.Auto.DEFAULT_AUTO = "Square test";
-        RobotConstants.Auto.CHOOSER_ALLIANCE = RobotConstants.Alliance.BLUE;
+        RobotConstants.Field.ALLIANCE = RobotConstants.Alliance.BLUE;
         String[] autos = {"Drive forward and park", "Square test"};
         AutoMain.seedChoosers("Test/Seed/Routine", "Test/Seed/Alliance", autos, "rotate180");
         assertEquals("Square test", topicValue("Test/Seed/Routine"));
         assertEquals("Blue", topicValue("Test/Seed/Alliance"));
+    }
+
+    @Test
+    public void theAllianceChooserStartsOnTheMatchWideAllianceWhenOneIsKnown() {
+        RobotConstants.Field.ALLIANCE = RobotConstants.Alliance.BLUE;
+        Kinetic.setAlliance("red");
+        AutoMain.seedChoosers("Test/Seed4/Routine", "Test/Seed4/Alliance", new String[]{"Square test"}, "mirrorX");
+        assertEquals("Red", topicValue("Test/Seed4/Alliance"));
     }
 
     @Test
@@ -274,6 +325,7 @@ public class OpModesTest {
         assertEquals("an auto that is not on the robot", null, topicValue("Test/Seed2/Routine"));
         assertEquals("a project that does not flip has no alliance chooser", null, topicValue("Test/Seed2/Alliance"));
         RobotConstants.Auto.DEFAULT_AUTO = "";
+        RobotConstants.Field.ALLIANCE = RobotConstants.Alliance.RED;
         AutoMain.seedChoosers("Test/Seed3/Routine", "Test/Seed3/Alliance", null, "mirrorX");
         assertEquals(null, topicValue("Test/Seed3/Routine"));
         assertEquals("Red", topicValue("Test/Seed3/Alliance"));

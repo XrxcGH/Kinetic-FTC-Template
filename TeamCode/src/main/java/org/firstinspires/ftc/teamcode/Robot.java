@@ -43,9 +43,10 @@ import java.util.List;
  *
  * <p>{@link #update()}, once per loop, in this order: one {@code clearBulkCache()} per hub, before any read; the
  * localizer's update; vision's update; the drive's and (after {@link #start}) each mechanism's update, which also
- * publishes its topics, then the superstructure's automatic steps; {@link RobotState}; the localizer's, vision's, and
- * the superstructure's publishes; the lights; and {@code Kinetic.loop()} exactly once, last (the loop time on the
- * Kinetic app's Robot health card). No allocation per loop in this class.
+ * publishes its topics, then the superstructure's automatic steps; {@link RobotState} (with the match-wide alliance,
+ * {@code Kinetic.alliance()}); the localizer's, vision's, and the superstructure's publishes; the lights; and
+ * {@code Kinetic.loop()} exactly once, last (the loop time on the Kinetic app's Robot health card). No allocation per
+ * loop in this class.
  *
  * <p>Poses: {@link #setPose} moves the localizer and resets vision's pose estimator together, and the drive the autos
  * use goes through it, so the estimator never counts a pose reset as drift. The localizer's poses are in the Auto
@@ -120,6 +121,8 @@ public final class Robot {
     private final Runnable kineticLoop;
     private final String offMechanisms;
     private final boolean faultAtInit;
+    /** The Auto Builder project's frame, which the localizer's poses are in ("pedro" or "ftc"). */
+    private final String poseFrame;
     private boolean started;
     private boolean fixPending;
 
@@ -140,7 +143,7 @@ public final class Robot {
         if (parts == null) throw new IllegalArgumentException("Robot needs its Parts");
         this.kineticLoop = kineticLoop == null ? KINETIC_LOOP : kineticLoop;
         Kinetic.tunables(RobotConstants.class);
-        state.alliance = RobotConstants.Field.ALLIANCE; // after the tunables, so a saved value applies
+        state.readAlliance(Kinetic.alliance()); // after the tunables, so a saved Field.ALLIANCE applies
 
         Hub[] h = parts.hubs();
         hubs = h == null ? new Hub[0] : h;
@@ -151,8 +154,8 @@ public final class Robot {
         if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
         vision = parts.vision(localizer);
         if (vision == null) throw new IllegalArgumentException("Robot needs a Vision (one that is off is fine)");
-        String frame = localizerFrame();
-        if (!KineticFrames.sameFrame(frame, kineticFrame())) vision.frame(frame);
+        poseFrame = localizerFrame();
+        if (!KineticFrames.sameFrame(poseFrame, kineticFrame())) vision.frame(poseFrame);
 
         StringBuilder off = new StringBuilder();
         lift = RobotConstants.Mechanisms.Lift.ENABLED ? buildLift(parts, off) : null;
@@ -310,6 +313,21 @@ public final class Robot {
         fillPose();
     }
 
+    /**
+     * The localizer's heading (radians, counterclockwise) turned into the frame {@code Kinetic.driveHeading} takes
+     * alliance "forward" from ({@code Kinetic.setFieldFrame}'s; Pedro when the robot code named none), so field-centric
+     * "forward" after the Auto's pose hand-off is right whichever frame the Auto Builder project uses. No allocation.
+     */
+    public double driveHeadingRad() {
+        return headingInFrame(state.headingRad, poseFrame, kineticFrame());
+    }
+
+    /** A heading in radians moved from one field frame to another: the FTC frame's is the Pedro frame's plus 90 deg. */
+    static double headingInFrame(double headingRad, String from, String to) {
+        if (KineticFrames.sameFrame(from, to)) return headingRad;
+        return KineticFrames.isFtc(from) ? headingRad - Math.PI / 2 : headingRad + Math.PI / 2;
+    }
+
     /** At the end of the OpMode: stops the mechanisms, the drive, and the camera, and turns the light off. */
     public void stop() {
         started = false;
@@ -322,6 +340,7 @@ public final class Robot {
 
     private void fillState() {
         fillPose();
+        state.readAlliance(Kinetic.alliance());
         // a correction vision handed over last loop was applied by this loop's localizer update
         state.poseSource = fixPending ? RobotState.PoseSource.TAG_FIX : RobotState.PoseSource.ODOMETRY;
         fixPending = vision.correctionHandedOver();

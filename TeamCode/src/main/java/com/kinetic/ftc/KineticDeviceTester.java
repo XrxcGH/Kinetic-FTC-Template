@@ -5,18 +5,28 @@ import com.kinetic.core.HubReader;
 import com.kinetic.core.HwSetHandler;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.PowerGuard;
+import com.kinetic.core.TesterSnapshot;
+import com.kinetic.core.TesterWatch;
+import com.kinetic.tuning.TuneLimits;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
+import com.qualcomm.robotcore.hardware.DistanceSensor;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
+import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.TouchSensor;
 
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -72,8 +82,31 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * {@code pairNudge}, {@code pwmLow}, {@code pwmHigh}, and {@code pwmEnable} 1 are refused with the trip message;
  * {@code servoMin}, {@code servoMax}, and {@code pwmEnable} 0 never are.
  *
+ * <p>Robot Check (DIAGNOSTICS-SPEC §4.11): {@code watch} (value 1 to start or keep watching, 0 to stop) reads one
+ * sensor of the active configuration: an IMU (yaw and yaw rate), a distance sensor, a touch sensor, a digital channel,
+ * or a normalized color sensor. The app resends it every 500 ms; {@link TesterWatch} keeps at most 4 sensors, reads
+ * each at most 10 times a second, and ends a watch 2 s after its last resend and when this OpMode stops. Sensors are
+ * read on this OpMode's thread only (the handler finds the device without initializing it), through cached reflection
+ * like {@link FtcHubs}, and published as {@code Tester/Sensor/<name>/<field>}; a method this SDK lacks is never
+ * published and is logged once as "Not reported by this SDK". A watch reads only: it drives no motor or servo and runs
+ * no {@link PowerGuard} action.
+ *
+ * <p>Settings snapshot (MECHANISM-TOOLS-SPEC T25, item 11 S47): {@code snapshot} (the value is ignored) reads one motor,
+ * servo, or continuous servo on this OpMode's thread and publishes {@code Tester/Snapshot/<name>} once, a JSON string
+ * built by {@link TesterSnapshot}: the run mode, direction, zero-power behavior, PIDF per run mode and the position
+ * tolerance (DcMotorEx), and the PWM range (a servo with PwmControl). A setting this SDK does not report is left out.
+ * A snapshot reads only: it drives nothing, runs while the OpMode is in INIT or running, and is never refused for a
+ * latched trip or a running check.
+ *
+ * <p>Output cap (SOLO-TESTING-SPEC §5 Phase C, QB-G26): every command that powers a motor or continuous servo stays
+ * within the team's output cap ({@code Kinetic.tuning.maxPower}, or the Kinetic default 0.6 when the team's code sets
+ * none; {@link TuneLimits#teamMax()}), the same maximum the tuning tests use. {@code power}, the sign check, and the pair
+ * nudge are clamped to it; {@code velocity} to the cap times the motor's rated top speed from its motor type in the
+ * configuration (refused when the type gives none). A clamped command's reply says so, and the Driver Station shows the
+ * cap.
+ *
  * <p>Competition mode: no device command at all (R704). The core refuses every hwSet; this OpMode drops anything
- * queued and stops what was running.
+ * queued, stops what was running, and ends every watch.
  */
 @TeleOp(name = "Kinetic Device Tester", group = "Kinetic")
 public class KineticDeviceTester extends LinearOpMode {
@@ -98,10 +131,10 @@ public class KineticDeviceTester extends LinearOpMode {
     static final String PAIR_TOPIC = "Tester/Pair/Result";
     /** Every hwSet prop this OpMode takes, for the unknown-prop error (KineticCore lists the same in its own). */
     static final String PROPS = "power, position, velocity, stop, currentLimit, clearFault, signCheck, pairNudge,"
-            + " servoMin, servoMax, pwmLow, pwmHigh, or pwmEnable";
+            + " servoMin, servoMax, pwmLow, pwmHigh, pwmEnable, watch, or snapshot";
     /** The props that name a device. */
     static final Set<String> DEVICE_PROPS = new HashSet<String>(Arrays.asList("power", "position", "velocity",
-            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable"));
+            "signCheck", "pairNudge", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable", "watch"));
 
     private static final class Cmd {
         final String name, prop;
@@ -188,6 +221,32 @@ public class KineticDeviceTester extends LinearOpMode {
         }
     }
 
+    /**
+     * The fastest velocity (ticks/s) the output cap allows a motor: the cap times the motor's rated top speed from its
+     * motor type in the configuration, or NaN when the type gives none. Never throws.
+     */
+    private double velocityCap(String name) {
+        try {
+            DcMotorEx m = motorEx(name);
+            if (m == null || m.getMotorType() == null) return Double.NaN;
+            double top = m.getMotorType().getAchieveableMaxTicksPerSecond();
+            return top > 0 && !Double.isInfinite(top) ? top * TuneLimits.teamMax() : Double.NaN;
+        } catch (Throwable t) {
+            return Double.NaN;
+        }
+    }
+
+    /** {@code v} within plus or minus {@code cap}. */
+    private static double within(double v, double cap) {
+        return v > cap ? cap : v < -cap ? -cap : v;
+    }
+
+    /** The refusal of a velocity the output cap cannot limit. */
+    private static String noVelocityCap(String name) {
+        return "'" + name + "' has no motor type with a top speed, so the output cap cannot limit its velocity: set"
+                + " its motor type in the robot configuration";
+    }
+
     private final HwSetHandler handler = new HwSetHandler() {
         @Override
         public String handle(String name, String prop, double value) {
@@ -207,10 +266,12 @@ public class KineticDeviceTester extends LinearOpMode {
                 queue.add(new Cmd(null, "currentLimit", value));
                 return value == 0 ? "Current checks off for this session" : "Current limit " + amps(value) + " A";
             }
+            if (TesterSnapshot.PROP.equals(prop)) return snapshotCommand(name); // reads only
             if (!DEVICE_PROPS.contains(prop)) {
                 throw new IllegalArgumentException("Unknown property '" + prop + "' (use " + PROPS + ")");
             }
             if (Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("Value must be finite");
+            if ("watch".equals(prop)) return watchCommand(name, value);
             if ("signCheck".equals(prop)) return signCheckCommand(name, value);
             if ("pairNudge".equals(prop)) return pairNudgeCommand(name, value);
             if ("servoMin".equals(prop) || "servoMax".equals(prop)) return clampCommand(name, prop, value);
@@ -232,6 +293,10 @@ public class KineticDeviceTester extends LinearOpMode {
             } else if (!(d instanceof DcMotorEx)) {
                 throw new IllegalArgumentException("'" + name + "' does not support velocity control");
             }
+            double vcap = "velocity".equals(prop) && value != 0 ? velocityCap(name) : Double.NaN;
+            if ("velocity".equals(prop) && value != 0 && !(vcap > 0)) {
+                throw new IllegalArgumentException(noVelocityCap(name));
+            }
             if (value != 0 && !"position".equals(prop)) refuseWhileTripped();
             queue.add(new Cmd(name, prop, value));
             if ("position".equals(prop)) {
@@ -241,6 +306,11 @@ public class KineticDeviceTester extends LinearOpMode {
                     return name + " position = " + format(p) + " (clamped to the marked range " + format(c[0])
                             + " to " + format(c[1]) + ")";
                 }
+            }
+            double sent = "power".equals(prop) ? TuneLimits.clampPower(value, 1.0)
+                    : "velocity".equals(prop) && value != 0 ? within(value, vcap) : value;
+            if (sent != ("power".equals(prop) ? Math.max(-1, Math.min(1, value)) : value)) {
+                return name + " " + prop + " = " + format(sent) + ", limited by the output cap";
             }
             return name + " " + prop + " = " + format(value);
         }
@@ -284,7 +354,7 @@ public class KineticDeviceTester extends LinearOpMode {
         refuseWhileTripped();
         refuseWhileBusy("sign check");
         queue.add(new Cmd(name, "signCheck", value));
-        return "Sign check on " + name + " at power " + format(value);
+        return "Sign check on " + name + " at power " + format(TuneLimits.clampPower(value, 1.0));
     }
 
     /** The two names of a pair nudge (joined by a line break); refused unless they are two different motors. */
@@ -313,7 +383,7 @@ public class KineticDeviceTester extends LinearOpMode {
         refuseWhileTripped();
         refuseWhileBusy("pair nudge");
         queue.add(new Cmd(name, "pairNudge", value));
-        return "Pair nudge on " + ab[0] + " and " + ab[1] + " at power " + format(value);
+        return "Pair nudge on " + ab[0] + " and " + ab[1] + " at power " + format(TuneLimits.clampPower(value, 1.0));
     }
 
     private Servo positionalServo(String name, String what) {
@@ -400,6 +470,218 @@ public class KineticDeviceTester extends LinearOpMode {
         return value == 1 ? name + " PWM on" : name + " PWM off (the servo goes limp)";
     }
 
+    // ------------------------------------------------------------------------------------------------ settings snapshot
+
+    /** snapshot on the handler thread: the device must be a motor, servo, or continuous servo; the OpMode thread reads it. */
+    private String snapshotCommand(String name) {
+        if (find(name) == null) {
+            throw new IllegalArgumentException("No motor, servo, or continuous servo named '" + name
+                    + "' in the active configuration");
+        }
+        queue.add(new Cmd(name, TesterSnapshot.PROP, 0));
+        return TesterSnapshot.accepted(name);
+    }
+
+    /**
+     * Reads one device's settings on this thread and publishes {@code Tester/Snapshot/<name>} once. Each read is on its
+     * own: a getter this SDK or device lacks leaves that setting out. Moves nothing.
+     */
+    private void publishSnapshot(String name) {
+        HardwareDevice d = find(name);
+        if (d == null) return;
+        TesterSnapshot s = new TesterSnapshot(name, FtcPlatform.typeOf(d), Math.round(KineticCore.now()));
+        if (d instanceof DcMotor) {
+            DcMotor m = (DcMotor) d;
+            try {
+                s.mode(m.getMode().name());
+            } catch (Throwable ignored) {
+            }
+            try {
+                s.zeroPower(m.getZeroPowerBehavior().name());
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            if (d instanceof DcMotorSimple) s.direction(((DcMotorSimple) d).getDirection().name());
+            else if (d instanceof Servo) s.direction(((Servo) d).getDirection().name());
+        } catch (Throwable ignored) {
+        }
+        if (d instanceof DcMotorEx) {
+            DcMotorEx m = (DcMotorEx) d;
+            for (String mode : TesterSnapshot.PIDF_MODES) {
+                try {
+                    PIDFCoefficients c = m.getPIDFCoefficients(DcMotor.RunMode.valueOf(mode));
+                    if (c != null) s.pidf(mode, c.p, c.i, c.d, c.f);
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                s.positionTolerance(m.getTargetPositionTolerance());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (d instanceof PwmControl) {
+            try {
+                PwmControl.PwmRange r = ((PwmControl) d).getPwmRange();
+                if (r != null) s.pwm(r.usPulseLower, r.usPulseUpper);
+            } catch (Throwable ignored) {
+            }
+        }
+        Kinetic.put(TesterSnapshot.topic(name), s.json());
+        lastMessage = TesterSnapshot.published(name);
+    }
+
+    // ------------------------------------------------------------------------------------------------ Robot Check watch
+
+    /** The Robot Check's sensor watch: the limit, the 10 Hz gate, and the expiry (one implementation with the sim). */
+    private final TesterWatch watch = new TesterWatch()
+            .reader(TesterWatch.KIND_IMU, new TesterWatch.Reader() {
+                @Override
+                public int read(Object device, double[] out) throws Exception {
+                    return readImu(device, out);
+                }
+            })
+            .reader(TesterWatch.KIND_DISTANCE, new TesterWatch.Reader() {
+                @Override
+                public int read(Object device, double[] out) throws Exception {
+                    return readNumber(FtcHubs.call(device, "getDistance", "MM"), out, TesterWatch.DISTANCE);
+                }
+            })
+            .reader(TesterWatch.KIND_SWITCH, new TesterWatch.Reader() {
+                @Override
+                public int read(Object device, double[] out) throws Exception {
+                    Object v = FtcHubs.call(device, device instanceof TouchSensor ? "isPressed" : "getState", null);
+                    if (!(v instanceof Boolean)) return 1 << TesterWatch.STATE;
+                    out[TesterWatch.STATE] = (Boolean) v ? 1 : 0;
+                    return 0;
+                }
+            })
+            .reader(TesterWatch.KIND_COLOR, new TesterWatch.Reader() {
+                @Override
+                public int read(Object device, double[] out) throws Exception {
+                    Object c = FtcHubs.call(device, "getNormalizedColors", null);
+                    return readField(c, "red", out, TesterWatch.RED) | readField(c, "green", out, TesterWatch.GREEN)
+                            | readField(c, "blue", out, TesterWatch.BLUE) | readField(c, "alpha", out, TesterWatch.ALPHA);
+                }
+            })
+            .resolver(new TesterWatch.Resolver() {
+                @Override
+                public Object resolve(String name, Object found) {
+                    // on this OpMode's thread: the hardware map initializes an I2C device here, never on the server thread
+                    return hardwareMap.tryGet(found.getClass(), name);
+                }
+            });
+
+    /** Where the readings go: Tester/Sensor/<name>/<field>; a note is one Kinetic log line and the telemetry's Last. */
+    private final TesterWatch.Sink sensorSink = new TesterWatch.Sink() {
+        @Override
+        public void number(String topic, double value, String units) {
+            if (units.isEmpty()) Kinetic.put(topic, value);
+            else Kinetic.put(topic, value, units);
+        }
+
+        @Override
+        public void state(String topic, boolean value) {
+            Kinetic.put(topic, value);
+        }
+
+        @Override
+        public void note(String name, String text) {
+            lastMessage = name + ": " + text;
+            Kinetic.log("info", "tester", "Robot Check: " + name + ": " + text);
+        }
+    };
+
+    /**
+     * watch on the handler thread: value 0 ends it; value 1 keeps it (a resend) or finds the sensor in the active
+     * configuration without initializing it (the OpMode thread does that before the first read) and starts it.
+     */
+    private String watchCommand(String name, double value) {
+        if (value != 0 && value != 1) throw new IllegalArgumentException(TesterWatch.badValue(value));
+        if (value == 0) return watch.unwatch(name);
+        long now = watchClockMs();
+        if (watch.refresh(name, now)) return "Watching " + name;
+        HardwareDevice found = null;
+        int kinds = 0;
+        boolean named = false;
+        for (HardwareDevice d : FtcPlatform.devicesOf(hardwareMap)) {
+            Set<String> names;
+            try {
+                names = hardwareMap.getNamesOf(d);
+            } catch (Throwable t) {
+                continue;
+            }
+            if (names == null || !names.contains(name)) continue;
+            named = true;
+            int k = sensorKinds(d);
+            if (k != 0) {
+                found = d;
+                kinds = k;
+                break;
+            }
+        }
+        if (found == null) {
+            throw new IllegalArgumentException(named ? TesterWatch.notASensor(name) : TesterWatch.noSensor(name));
+        }
+        return watch.watch(name, kinds, found, now);
+    }
+
+    /**
+     * The watch's clock, in ms: monotonic, so a Driver Station time sync that moves the wall clock neither stalls the
+     * 10 Hz reads nor keeps a watch alive past its 2 s expiry.
+     */
+    private static long watchClockMs() {
+        return System.nanoTime() / 1000000L;
+    }
+
+    /** The Robot Check kinds of a device ({@code TesterWatch.KIND_*} bits; 0 for none). */
+    static int sensorKinds(Object d) {
+        int k = 0;
+        if (d instanceof IMU) k |= TesterWatch.KIND_IMU;
+        if (d instanceof DistanceSensor) k |= TesterWatch.KIND_DISTANCE;
+        if (d instanceof TouchSensor || d instanceof DigitalChannel) k |= TesterWatch.KIND_SWITCH;
+        if (d instanceof NormalizedColorSensor) k |= TesterWatch.KIND_COLOR;
+        return k;
+    }
+
+    /** IMU yaw (degrees) and yaw rate (degrees per second) through cached reflection; returns the missing fields. */
+    static int readImu(Object imu, double[] out) throws Exception {
+        int missing = 0;
+        Object angles = FtcHubs.call(imu, "getRobotYawPitchRollAngles", null);
+        missing |= readNumber(angles == null ? null : FtcHubs.call(angles, "getYaw", "DEGREES"), out, TesterWatch.YAW);
+        Object rates = FtcHubs.call(imu, "getRobotAngularVelocity", "DEGREES");
+        missing |= readField(rates, "zRotationRate", out, TesterWatch.ANGULAR_VELOCITY);
+        return missing;
+    }
+
+    /** A number into out[field]; anything else (the method is missing) is that field's missing bit. */
+    static int readNumber(Object v, double[] out, int field) {
+        if (!(v instanceof Number)) return 1 << field;
+        out[field] = ((Number) v).doubleValue();
+        return 0;
+    }
+
+    private static final Object NO_FIELD = new Object();
+    private static final Map<String, Object> FIELD_CACHE = new ConcurrentHashMap<String, Object>();
+
+    /** A public number field ({@code zRotationRate}, {@code red}, ...) into out[field], looked up once per class. */
+    static int readField(Object target, String name, double[] out, int field) throws Exception {
+        if (target == null) return 1 << field;
+        Class<?> c = target.getClass();
+        String key = c.getName() + '#' + name;
+        Object f = FIELD_CACHE.get(key);
+        if (f == null) {
+            try {
+                f = c.getField(name);
+            } catch (Throwable t) {
+                f = NO_FIELD;
+            }
+            FIELD_CACHE.put(key, f);
+        }
+        if (f == NO_FIELD) return 1 << field;
+        return readNumber(((Field) f).get(target), out, field);
+    }
+
     private static String format(double v) {
         return String.format(Locale.US, "%.3f", v);
     }
@@ -424,6 +706,7 @@ public class KineticDeviceTester extends LinearOpMode {
                 } else {
                     Cmd c;
                     while ((c = queue.poll()) != null) apply(c);
+                    watch.step(watchClockMs(), sensorSink); // reads only, on this thread
                 }
                 stepRun();
                 enforceDeadman();
@@ -440,6 +723,7 @@ public class KineticDeviceTester extends LinearOpMode {
             }
         } finally {
             if (core.hwSetHandler() == handler) core.setHwSetHandler(null);
+            watch.clear(); // every watch ends with the OpMode
             run = null; // interrupted: its result topic stays empty
             stopAll();
             restore();
@@ -477,12 +761,21 @@ public class KineticDeviceTester extends LinearOpMode {
                 applyPwm(c);
                 return;
             }
+            if (TesterSnapshot.PROP.equals(c.prop)) {
+                publishSnapshot(c.name); // reads only: a running check and the holds go on
+                return;
+            }
             if (run != null && ("power".equals(c.prop) || "velocity".equals(c.prop))
                     && (run.has(c.name) || c.value != 0)) {
                 cancelRun(); // the user took one of its motors over, or started another device: a check runs alone
             }
             HardwareDevice d = find(c.name);
             if (d == null) return;
+            double vcap = "velocity".equals(c.prop) && c.value != 0 ? velocityCap(c.name) : Double.NaN;
+            if ("velocity".equals(c.prop) && c.value != 0 && !(vcap > 0)) {
+                lastMessage = "Refused " + c.name + ": " + noVelocityCap(c.name);
+                return;
+            }
             boolean nonzero = c.value != 0 && ("power".equals(c.prop) || "velocity".equals(c.prop));
             if (nonzero) {
                 // a trip may have latched after the handler accepted this command
@@ -501,7 +794,7 @@ public class KineticDeviceTester extends LinearOpMode {
             }
             a.lastMs = now;
             if ("power".equals(c.prop)) {
-                double p = Math.max(-1, Math.min(1, c.value));
+                double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap (QB-G26)
                 if (d instanceof DcMotor && velocityMode.remove(c.name)) {
                     ((DcMotor) d).setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
                 }
@@ -515,10 +808,11 @@ public class KineticDeviceTester extends LinearOpMode {
                 a.deadman = false;
             } else if ("velocity".equals(c.prop)) {
                 DcMotorEx m = (DcMotorEx) d;
+                double v = c.value == 0 ? 0 : within(c.value, vcap); // the output cap times the rated top speed
                 if (velocityMode.add(c.name)) m.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-                m.setVelocity(c.value);
-                a.what = "velocity " + String.format(Locale.US, "%.0f", c.value) + " ticks/s";
-                a.deadman = c.value != 0;
+                m.setVelocity(v);
+                a.what = "velocity " + String.format(Locale.US, "%.0f", v) + " ticks/s";
+                a.deadman = v != 0;
             }
             lastMessage = c.name + ": " + a.what;
         } catch (Throwable t) {
@@ -561,7 +855,7 @@ public class KineticDeviceTester extends LinearOpMode {
             start[i] = motors[i].getCurrentPosition();
         }
         long now = System.currentTimeMillis();
-        double p = c.value;
+        double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap (QB-G26)
         for (int i = 0; i < names.length; i++) {
             motors[i].setPower(p);
             Active a = active.get(names[i]);
@@ -785,6 +1079,7 @@ public class KineticDeviceTester extends LinearOpMode {
     /** Competition mode (R704): drops anything queued and stops whatever was running; no other device command. */
     private void competitionStop() {
         queue.clear();
+        watch.clear();
         clearPending = false; // a clearFault was dropped: the latch stays, refused again until the next Clear
         run = null; // interrupted: its result topic stays empty
         if (active.isEmpty()) return;
@@ -1008,11 +1303,14 @@ public class KineticDeviceTester extends LinearOpMode {
         telemetry.addLine("Use the Device Tester on the Hardware page in Kinetic to drive one motor or servo at a"
                 + " time.");
         telemetry.addLine("Motors and continuous servos stop when no command arrives for 1 second.");
+        telemetry.addLine(TuneLimits.outputCapLine());
         PowerGuard.Trip t = guard.tripped();
         if (t != null) telemetry.addData("Fault", t.message);
         if (batteryNote != null) telemetry.addData("Battery", batteryNote);
         telemetry.addData("Current limit", settings.currentCheck ? amps(settings.motorAmps) + " A" : "off");
         telemetry.addData("Last", lastMessage);
+        String watched = watch.watchedList();
+        if (!watched.isEmpty()) telemetry.addData("Watching", watched);
         if (active.isEmpty()) {
             telemetry.addLine("No device is active.");
         } else {

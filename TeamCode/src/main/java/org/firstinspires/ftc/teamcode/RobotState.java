@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode;
 /**
  * What the robot knows about itself this loop, in one place for the OpModes, the lights, and telemetry: the pose and
  * where it came from, the alliance, the held game pieces when known, and the mode. Robot fills it once per loop at the
- * end of {@link Robot#update()}; read it, and set only {@link #alliance} (the OpModes do).
+ * end of {@link Robot#update()}; read it, and do not set it.
  *
  * <p>Plain public fields, filled in place: no allocation per loop.
  */
@@ -41,7 +41,10 @@ public final class RobotState {
      * was refused ({@code KineticPoseEstimator.reasonName} names it); -1 before the first pose or with vision off.
      */
     public int visionDecision = -1;
-    /** The alliance: {@code RobotConstants.Field.ALLIANCE} until an auto or the chooser picks one. */
+    /**
+     * The alliance: the match-wide alliance ({@code Kinetic.alliance()}: a pick in INIT, the app's alliance chip, or
+     * the alliance an auto ran for, which TeleOp keeps), or {@code RobotConstants.Field.ALLIANCE} while none is known.
+     */
     public RobotConstants.Alliance alliance = RobotConstants.Field.ALLIANCE;
     /** True when the robot can tell how many game pieces it holds (an enabled intake with a sensor). */
     public boolean heldKnown;
@@ -62,9 +65,18 @@ public final class RobotState {
         return heldKnown && heldCount > 0;
     }
 
-    /** Sets the alliance from "red" or "blue" (any case), as the Kinetic auto runner names it; else no change. */
+    /** Sets the alliance from "red" or "blue" (any case), as the Kinetic library names it; else no change. */
     public void alliance(String redOrBlue) {
         if ("red".equalsIgnoreCase(redOrBlue)) alliance = RobotConstants.Alliance.RED;
         else if ("blue".equalsIgnoreCase(redOrBlue)) alliance = RobotConstants.Alliance.BLUE;
+    }
+
+    /**
+     * Reads the alliance from the match-wide alliance, {@code Kinetic.alliance()} ("red", "blue", or null while none is
+     * known); {@code RobotConstants.Field.ALLIANCE} when it is null. Robot calls it once per loop.
+     */
+    void readAlliance(String matchWide) {
+        if (matchWide == null) alliance = RobotConstants.Field.ALLIANCE;
+        else alliance(matchWide);
     }
 }

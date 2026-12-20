@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.kinetic.Kinetic;
 import com.kinetic.auto.KineticClock;
 import com.kinetic.auto.KineticCommands;
 import com.kinetic.core.KineticCore;
@@ -52,6 +53,7 @@ public class RobotBuildTest {
             }
         });
         parts = new FakeRobotParts(1);
+        Kinetic.setAlliance(null);
         lines.clear();
         KineticCore.get().setLogSink(new LogSink() {
             @Override
@@ -63,6 +65,7 @@ public class RobotBuildTest {
 
     @After
     public void tearDown() {
+        Kinetic.setAlliance(null);
         KineticCore.get().setLogSink(null);
         KineticCommands.setClock(null);
         RobotConstants.Mechanisms.Lift.ENABLED = saved[0];
@@ -186,6 +189,19 @@ public class RobotBuildTest {
     }
 
     @Test
+    public void theDriveHeadingIsInKineticsFieldFrame() {
+        // the template names no Kinetic frame (Pedro), so a Pedro project's heading passes through
+        Robot r = new Robot(parts);
+        parts.localizer.pose[2] = 0.25;
+        update(r);
+        assertEquals(0.25, r.driveHeadingRad(), 1e-9);
+        // an FTC-frame project: red's "forward" is +90 deg there and 0 in Pedro, so a quarter turn comes off
+        assertEquals(0.25 - Math.PI / 2, Robot.headingInFrame(0.25, "ftc", "pedro"), 1e-9);
+        assertEquals(0.25 + Math.PI / 2, Robot.headingInFrame(0.25, "pedro", "ftc"), 1e-9);
+        assertEquals(0.25, Robot.headingInFrame(0.25, "ftc", "ftc"), 1e-9);
+    }
+
+    @Test
     public void robotStateFollowsTheRobot() {
         RobotConstants.Mechanisms.Intake.ENABLED = true;
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
@@ -197,6 +213,9 @@ public class RobotBuildTest {
         assertSame(RobotConstants.Alliance.BLUE, s.alliance);
         s.alliance("purple");
         assertSame("an unknown name is ignored", RobotConstants.Alliance.BLUE, s.alliance);
+        update(r);
+        assertSame("no match-wide alliance: Field.ALLIANCE", RobotConstants.Field.ALLIANCE, s.alliance);
+        Kinetic.setAlliance("blue");
         parts.localizer.pose[0] = 12;
         parts.localizer.pose[1] = -3;
         parts.localizer.pose[2] = 0.25;
@@ -204,6 +223,7 @@ public class RobotBuildTest {
         assertEquals(12, s.x, 1e-9);
         assertEquals(-3, s.y, 1e-9);
         assertEquals(0.25, s.headingRad, 1e-9);
+        assertSame("the match-wide alliance", RobotConstants.Alliance.BLUE, s.alliance);
         assertSame(RobotState.PoseSource.ODOMETRY, s.poseSource);
         assertTrue(s.heldKnown);
         assertEquals(0, s.heldCount);

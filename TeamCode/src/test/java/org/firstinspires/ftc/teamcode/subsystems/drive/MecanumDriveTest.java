@@ -11,14 +11,13 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
  * MecanumDrive on a fake DriveIO: zero input gives zero power, slow mode, desaturation keeps the wheel ratios,
- * field-centric rotation and heading reset, and the auto drivetrain.
+ * field-centric rotation by the heading the caller passes (Kinetic.driveHeading's in TeleOp), and the auto drivetrain.
  */
 public class MecanumDriveTest {
     private static final double EPS = 1e-9;
@@ -26,7 +25,6 @@ public class MecanumDriveTest {
     private double driveSpeed;
     private double turnSpeed;
     private double slowScale;
-    private boolean fieldCentricDefault;
     private double deadband;
     private double gearRatio;
     private double batteryFilter;
@@ -60,7 +58,6 @@ public class MecanumDriveTest {
         driveSpeed = RobotConstants.Drive.TELEOP_DRIVE_SPEED;
         turnSpeed = RobotConstants.Drive.TELEOP_TURN_SPEED;
         slowScale = RobotConstants.Drive.SLOW_MODE_SCALE;
-        fieldCentricDefault = RobotConstants.Drive.FIELD_CENTRIC;
         deadband = RobotConstants.Controls.STICK_DEADBAND;
         gearRatio = RobotConstants.Drive.GEAR_RATIO;
         batteryFilter = RobotConstants.Drive.BATTERY_FILTER;
@@ -68,7 +65,6 @@ public class MecanumDriveTest {
         RobotConstants.Drive.TELEOP_DRIVE_SPEED = 1.0;
         RobotConstants.Drive.TELEOP_TURN_SPEED = 1.0;
         RobotConstants.Drive.SLOW_MODE_SCALE = 0.4;
-        RobotConstants.Drive.FIELD_CENTRIC = false;
         RobotConstants.Controls.STICK_DEADBAND = 0.05;
         io = new FakeDriveIO();
         pose = new FakePose();
@@ -80,7 +76,6 @@ public class MecanumDriveTest {
         RobotConstants.Drive.TELEOP_DRIVE_SPEED = driveSpeed;
         RobotConstants.Drive.TELEOP_TURN_SPEED = turnSpeed;
         RobotConstants.Drive.SLOW_MODE_SCALE = slowScale;
-        RobotConstants.Drive.FIELD_CENTRIC = fieldCentricDefault;
         RobotConstants.Controls.STICK_DEADBAND = deadband;
         RobotConstants.Drive.GEAR_RATIO = gearRatio;
         RobotConstants.Drive.BATTERY_FILTER = batteryFilter;
@@ -106,9 +101,7 @@ public class MecanumDriveTest {
         drive.drive(0, 0, 0, true);
         assertPowers(0, 0, 0, 0);
 
-        drive.setFieldCentric(true);
-        pose.heading = 1.2;
-        drive.drive(0, 0, 0, false);
+        drive.driveFieldCentric(0, 0, 0, false, 1.2);
         assertPowers(0, 0, 0, 0);
     }
 
@@ -183,29 +176,25 @@ public class MecanumDriveTest {
 
     @Test
     public void fieldCentricRotatesTheSticksByTheHeading() {
-        drive.setFieldCentric(true);
-        pose.heading = Math.PI / 2; // facing field left (counter-clockwise 90 degrees)
-        drive.drive(0.5, 0, 0, false); // stick forward = field forward = the robot's right
+        // facing field left (counter-clockwise 90 degrees): stick forward = field forward = the robot's right
+        drive.driveFieldCentric(0.5, 0, 0, false, Math.PI / 2);
         assertPowers(0.5, -0.5, -0.5, 0.5);
 
-        pose.heading = Math.PI; // facing the driver
-        drive.drive(0.5, 0, 0, false);
+        drive.driveFieldCentric(0.5, 0, 0, false, Math.PI); // facing the driver
         assertPowers(-0.5, -0.5, -0.5, -0.5);
 
-        pose.heading = -Math.PI / 2; // facing field right
-        drive.drive(0, 0.5, 0, false); // stick left = field left = behind the robot
+        // facing field right: stick left = field left = behind the robot
+        drive.driveFieldCentric(0, 0.5, 0, false, -Math.PI / 2);
         assertPowers(-0.5, -0.5, -0.5, -0.5);
 
         // turning is the same in both modes
-        drive.drive(0, 0, 0.5, false);
+        drive.driveFieldCentric(0, 0, 0.5, false, -Math.PI / 2);
         assertPowers(-0.5, 0.5, -0.5, 0.5);
     }
 
     @Test
     public void fieldCentricAtAnAngleKeepsTheStickMagnitude() {
-        drive.setFieldCentric(true);
-        pose.heading = Math.toRadians(30);
-        drive.drive(0.6, 0, 0, false);
+        drive.driveFieldCentric(0.6, 0, 0, false, Math.toRadians(30));
         double c = Math.cos(Math.toRadians(30));
         double s = Math.sin(Math.toRadians(30));
         double f = 0.6 * c;
@@ -216,52 +205,23 @@ public class MecanumDriveTest {
     @Test
     public void robotCentricIgnoresTheHeading() {
         pose.heading = Math.PI / 2;
-        assertFalse(drive.isFieldCentric());
         drive.drive(0.5, 0, 0, false);
         assertPowers(0.5, 0.5, 0.5, 0.5);
     }
 
     @Test
-    public void resetHeadingMakesTheCurrentHeadingForward() {
-        drive.setFieldCentric(true);
-        pose.heading = Math.PI / 2;
-        drive.resetHeading();
-        assertEquals(Math.PI / 2, drive.headingOffset(), EPS);
-        drive.drive(0.5, 0, 0, false);
+    public void aHeadingThatIsNotANumberDrivesRobotCentric() {
+        drive.driveFieldCentric(0.5, 0, 0, false, Double.NaN);
         assertPowers(0.5, 0.5, 0.5, 0.5);
-
-        drive.setHeadingOffset(Double.NaN);
-        assertEquals(0, drive.headingOffset(), EPS);
+        drive.driveFieldCentric(0.5, 0, 0, false, Double.POSITIVE_INFINITY);
+        assertPowers(0.5, 0.5, 0.5, 0.5);
     }
 
     @Test
-    public void toggleSwitchesModesAndStartsFromTheConstant() {
-        RobotConstants.Drive.FIELD_CENTRIC = true;
-        MecanumDrive d = new MecanumDrive(io, pose, KineticProject.defaults(), null);
-        assertTrue(d.isFieldCentric());
-        d.toggleFieldCentric();
-        assertFalse(d.isFieldCentric());
-        d.toggleFieldCentric();
-        assertTrue(d.isFieldCentric());
-    }
-
-    @Test
-    public void aLiveChangeToTheConstantSwitchesTheMode() {
-        assertFalse(drive.isFieldCentric());
-        RobotConstants.Drive.FIELD_CENTRIC = true; // tuned live in Kinetic
-        pose.heading = Math.PI;
-        drive.drive(0.5, 0, 0, false);
-        assertPowers(-0.5, -0.5, -0.5, -0.5);
-
-        drive.toggleFieldCentric(); // the driver's toggle holds while the constant stays the same
-        drive.drive(0.5, 0, 0, false);
+    public void fieldCentricUsesTheHeadingPassedInNotThePoseSource() {
+        pose.heading = Math.PI; // the localizer's heading is not field "forward"; the caller's heading is
+        drive.driveFieldCentric(0.5, 0, 0, false, 0);
         assertPowers(0.5, 0.5, 0.5, 0.5);
-        assertFalse(drive.isFieldCentric());
-
-        RobotConstants.Drive.FIELD_CENTRIC = false;
-        assertFalse(drive.isFieldCentric());
-        RobotConstants.Drive.FIELD_CENTRIC = true;
-        assertTrue(drive.isFieldCentric());
     }
 
     @Test
@@ -328,9 +288,8 @@ public class MecanumDriveTest {
     }
 
     @Test
-    public void noPoseSourceDrivesRobotCentric() {
+    public void noPoseSourceStillDrives() {
         MecanumDrive d = new MecanumDrive(io, null, KineticProject.defaults(), null);
-        d.setFieldCentric(true);
         d.drive(0.5, 0, 0, false);
         assertPowers(0.5, 0.5, 0.5, 0.5);
         assertArrayEquals(new double[]{0, 0, 0}, d.pose(), EPS);
