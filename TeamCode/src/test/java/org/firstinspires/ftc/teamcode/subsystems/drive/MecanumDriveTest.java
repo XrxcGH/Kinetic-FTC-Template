@@ -5,6 +5,7 @@ import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticProject;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -339,7 +340,7 @@ public class MecanumDriveTest {
     @Test
     public void chassisSpeedsComeFromTheWheelVelocities() {
         double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (RobotConstants.Drive.TICKS_PER_REV * RobotConstants.Drive.GEAR_RATIO);
+                / (Resolved.fromConstants().driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
         io.velocities[0] = 100;
         io.velocities[1] = 100;
         io.velocities[2] = 100;
@@ -370,7 +371,7 @@ public class MecanumDriveTest {
                 "{\"version\":1,\"robot\":{\"drivetrain\":\"xdrive\",\"trackWidthIn\":14,\"wheelbaseIn\":14}}");
         MecanumDrive d = new MecanumDrive(io, pose, x, null);
         double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (RobotConstants.Drive.TICKS_PER_REV * RobotConstants.Drive.GEAR_RATIO);
+                / (Resolved.fromConstants().driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
         double cos45 = Math.cos(Math.PI / 4);
 
         // each wheel rolls cos 45 deg of the chassis motion along its axis

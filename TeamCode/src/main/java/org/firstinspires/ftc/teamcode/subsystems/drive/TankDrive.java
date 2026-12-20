@@ -8,6 +8,7 @@ import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticProject;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 
 /**
  * The tank (differential) drive, for the project's {@code robot.drivetrain = "tank"}: TeleOp arcade driving (forward
@@ -36,6 +37,8 @@ public class TankDrive implements Drive {
     private final boolean backPair;
     private final KineticDrivetrain autoDrivetrain;
     private final KineticDrive telemetry;
+    /** The drive ticks per revolution: {@code Drive.TICKS_PER_REV}, or the drive motor's while it is 0. */
+    private final Resolved resolved;
     /** Half the track width (in), the turn radius of a tank drive. */
     private final double halfTrackIn;
 
@@ -59,11 +62,21 @@ public class TankDrive implements Drive {
 
     /**
      * The drive with an explicit project (null uses the project defaults) and telemetry (null publishes nothing; tests
-     * use both).
+     * use both), and the ticks {@code RobotConstants} resolves to ({@link Resolved#fromConstants()}).
      */
     public TankDrive(DriveIO io, KineticDrivetrains.PoseSource poseSource, boolean backPair, KineticProject project,
             KineticDrive telemetry) {
+        this(io, poseSource, backPair, project, telemetry, null);
+    }
+
+    /**
+     * As above, with these resolved ticks (the robot passes its setup's; null uses
+     * {@link Resolved#fromConstants()}).
+     */
+    public TankDrive(DriveIO io, KineticDrivetrains.PoseSource poseSource, boolean backPair, KineticProject project,
+            KineticDrive telemetry, Resolved resolved) {
         if (io == null) throw new IllegalArgumentException("TankDrive needs a DriveIO");
+        this.resolved = resolved == null ? Resolved.fromConstants() : resolved;
         KineticProject p = project == null ? KineticProject.defaults() : project;
         this.io = io;
         this.backPair = backPair;
@@ -167,11 +180,12 @@ public class TankDrive implements Drive {
     /**
      * The measured robot-relative chassis speeds {forward in/s, left in/s (always 0), counter-clockwise rad/s} from
      * the last {@link #update()}'s wheel velocities (each side the mean of its configured motors) and
-     * {@code RobotConstants.Drive}'s wheel diameter, ticks per revolution, and gear ratio; null when those facts or the
-     * project's track width are not usable.
+     * {@code RobotConstants.Drive}'s wheel diameter and gear ratio, and the resolved ticks per revolution
+     * ({@code Drive.TICKS_PER_REV}, or the drive motor's while it is 0); null when those facts or the project's track
+     * width are not usable.
      */
     public double[] chassisSpeeds() {
-        double ticksPerRev = RobotConstants.Drive.TICKS_PER_REV;
+        double ticksPerRev = resolved.driveTicksPerRev();
         double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
                 / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
         if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick) || !(halfTrackIn > 0)) return null;

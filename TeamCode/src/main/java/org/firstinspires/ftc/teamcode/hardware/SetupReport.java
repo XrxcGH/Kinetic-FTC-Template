@@ -17,7 +17,7 @@ import java.util.List;
  *     drivetrain: mecanum (project)
  *     drive motor: gobilda-5203-312 (typed; datasheet) 537.7 ticks/rev, 312 rpm
  *     wheel: 4.094 in (typed) 41.81 ticks/in, 66.88 in/s max (project: 66.88 in/s, estimated)
- *     odometry: pinpoint (typed) 19.89 ticks/mm (Localizer.PINPOINT_POD_TICKS_PER_MM, typed)
+ *     odometry: pinpoint (typed) pod gobilda-4bar 19.89 ticks/mm (SDK pod, field is 0)
  *     heading: pinpoint (the localizer's own)
  *     vision: off (Vision.ENABLED = false)
  *     info: Drive kV is 0 in kinetic.project.json; ...
@@ -38,6 +38,7 @@ public final class SetupReport {
     private final Inventory inventory;
     private final List<HardwareValidation.Problem> problems;
     private final String[] lines;
+    private final Resolved resolved;
 
     private SetupReport(HardwareSelection selection, Inventory inventory, String clawLine) {
         this.selection = selection;
@@ -46,6 +47,7 @@ public final class SetupReport {
         List<String> out = new ArrayList<String>();
         out.add(HEADER);
         Derived d = Derived.of(selection, inventory);
+        resolved = Resolved.fromConstants(d);
         HardwareSelection.Inputs in = selection.inputs();
         addDrive(d, in, out);
         addOdometry(d, in, out);
@@ -75,6 +77,14 @@ public final class SetupReport {
     /** The configuration it was checked against. */
     public Inventory inventory() {
         return inventory;
+    }
+
+    /**
+     * The ticks the robot's parts use: the live {@code RobotConstants} fields, and this selection's derived values for
+     * a field of 0. {@code Robot.HardwareParts} passes it to the drive and the localizer.
+     */
+    public Resolved resolved() {
+        return resolved;
     }
 
     /** Every problem {@link HardwareValidation#check} found, in its order (unmodifiable). */
