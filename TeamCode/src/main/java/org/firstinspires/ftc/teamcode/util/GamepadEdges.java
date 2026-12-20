@@ -14,7 +14,7 @@ import org.firstinspires.ftc.teamcode.RobotConstants.Button;
  * if INIT reads buttons). Every query in that loop then sees the same snapshot:
  * <pre>
  *   driver.update();
- *   if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) drive.resetHeading();
+ *   if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) Kinetic.resetHeading();
  *   boolean slow = driver.held(RobotConstants.Controls.DRIVER_SLOW_MODE);
  * </pre>
  *

@@ -20,7 +20,7 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * <pre>
  *   MecanumDrive drive = new MecanumDrive(new DriveIOHardware(hardwareMap), localizer);   // a PoseSource
  *   KineticAuto.configure(drive);                         // autos: the auto runner calls driveFieldRelative
- *   // every TeleOp loop:
+ *   // every TeleOp loop (robot-centric; driveFieldCentric takes Kinetic.driveHeading's heading too):
  *   drive.drive(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x, slowHeld);
  *   drive.update();                                       // once per loop: velocities, battery, and Kinetic topics
  * </pre>
@@ -29,8 +29,10 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * convention). A gamepad stick's y reads negative when pushed up and its x reads positive when pushed right, hence the
  * minus signs above.
  *
- * <p>The heading for field-centric driving comes from the {@link KineticDrivetrains.PoseSource} (the localizer), in
- * radians, counter-clockwise positive. With no pose source the drive is robot-centric only.
+ * <p>Which mode TeleOp drives in, and which heading counts as field "forward", come from the Kinetic library
+ * ({@code Kinetic.driveMode}, {@code Kinetic.toggleDriveMode}, {@code Kinetic.resetHeading}, and
+ * {@code Kinetic.driveHeading}), so the app's Drive mode card and the driver's buttons agree; TeleOpMain asks for them
+ * and calls {@link #drive} or {@link #driveFieldCentric}.
  *
  * <p>Publishes under "Drive/" through {@link Kinetic#drive(String)}: the four wheel powers and velocities, the measured
  * robot-relative chassis speeds, and the TeleOp command (the app's Mecanum widget and Driver page read them).
@@ -52,12 +54,8 @@ public class MecanumDrive implements KineticDrivetrain {
     private final double[] powers = new double[4];
     private final double[] velocities = new double[4];
 
-    /** The last value seen in {@code RobotConstants.Drive.FIELD_CENTRIC}, so a live change in Kinetic is followed. */
-    private boolean fieldCentricConstant = RobotConstants.Drive.FIELD_CENTRIC;
-    private boolean fieldCentric = fieldCentricConstant;
     private boolean batteryRead;
     private int loopsSinceBattery;
-    private double headingOffsetRad;
     private double filteredVolts = Double.NaN;
     private double commandForward;
     private double commandLeft;
@@ -96,13 +94,27 @@ public class MecanumDrive implements KineticDrivetrain {
     // ------------------------------------------------------------------------------------------------ TeleOp
 
     /**
-     * Drives from stick values, each from -1 to 1: {@code forward} (positive forward), {@code left} (positive left), and
-     * {@code turn} (positive counter-clockwise). Readings inside {@code RobotConstants.Controls.STICK_DEADBAND} count
-     * as zero; the drive and turn speed caps and, while {@code slow} is true, the slow mode scale apply; in
-     * field-centric mode forward and left are relative to the field (the heading set by {@link #resetHeading()}).
-     * When a wheel would need more than full power, all four scale down together, so the direction is kept.
+     * Drives robot-centric from stick values, each from -1 to 1: {@code forward} (positive forward), {@code left}
+     * (positive left), and {@code turn} (positive counter-clockwise). Readings inside
+     * {@code RobotConstants.Controls.STICK_DEADBAND} count as zero; the drive and turn speed caps and, while
+     * {@code slow} is true, the slow mode scale apply. When a wheel would need more than full power, all four scale
+     * down together, so the direction is kept.
      */
     public void drive(double forward, double left, double turn, boolean slow) {
+        drive(forward, left, turn, slow, false, 0);
+    }
+
+    /**
+     * Drives field-centric: as {@link #drive}, but {@code forward} and {@code left} are relative to the field.
+     * {@code fieldHeadingRad} is the robot's heading relative to field "forward" (counter-clockwise positive), the value
+     * {@code Kinetic.driveHeading} returns; one that is not a number drives robot-centric.
+     */
+    public void driveFieldCentric(double forward, double left, double turn, boolean slow, double fieldHeadingRad) {
+        boolean field = !Double.isNaN(fieldHeadingRad) && !Double.isInfinite(fieldHeadingRad);
+        drive(forward, left, turn, slow, field, fieldHeadingRad);
+    }
+
+    private void drive(double forward, double left, double turn, boolean slow, boolean field, double h) {
         double band = RobotConstants.Controls.STICK_DEADBAND;
         double scale = slow ? clamp01(RobotConstants.Drive.SLOW_MODE_SCALE) : 1.0;
         double driveScale = clamp01(RobotConstants.Drive.TELEOP_DRIVE_SPEED) * scale;
@@ -110,8 +122,7 @@ public class MecanumDrive implements KineticDrivetrain {
         double f = deadband(forward, band) * driveScale;
         double l = deadband(left, band) * driveScale;
         double t = deadband(turn, band) * turnScale;
-        if (isFieldCentric()) {
-            double h = heading() - headingOffsetRad;
+        if (field) {
             double c = Math.cos(h);
             double s = Math.sin(h);
             double robotForward = f * c + l * s;
@@ -144,51 +155,6 @@ public class MecanumDrive implements KineticDrivetrain {
     public void stop() {
         hasCommand = false;
         apply(0, 0, 0, 0);
-    }
-
-    /** Makes the robot's current heading "forward" for field-centric driving (the driver's reset button). */
-    public void resetHeading() {
-        headingOffsetRad = heading();
-    }
-
-    /** Sets which heading counts as "forward" for field-centric driving, in radians (counter-clockwise positive). */
-    public void setHeadingOffset(double headingRad) {
-        headingOffsetRad = Double.isNaN(headingRad) || Double.isInfinite(headingRad) ? 0 : headingRad;
-    }
-
-    /** The heading that counts as "forward" for field-centric driving, in radians. */
-    public double headingOffset() {
-        return headingOffsetRad;
-    }
-
-    /**
-     * True: the sticks drive relative to the field; false: relative to the robot. Starts from
-     * {@code RobotConstants.Drive.FIELD_CENTRIC}, and a live change to that constant switches the mode again.
-     */
-    public boolean isFieldCentric() {
-        followFieldCentricConstant();
-        return fieldCentric;
-    }
-
-    /** Drives field-centric (true) or robot-centric (false) until the next toggle or change to the constant. */
-    public void setFieldCentric(boolean on) {
-        followFieldCentricConstant();
-        fieldCentric = on;
-    }
-
-    /** Switches between field-centric and robot-centric driving (the driver's toggle button). */
-    public void toggleFieldCentric() {
-        followFieldCentricConstant();
-        fieldCentric = !fieldCentric;
-    }
-
-    /** Adopts {@code RobotConstants.Drive.FIELD_CENTRIC} when it changed since it was last seen (tuned live). */
-    private void followFieldCentricConstant() {
-        boolean constant = RobotConstants.Drive.FIELD_CENTRIC;
-        if (constant != fieldCentricConstant) {
-            fieldCentricConstant = constant;
-            fieldCentric = constant;
-        }
     }
 
     // ------------------------------------------------------------------------------------------------ autos
@@ -280,12 +246,6 @@ public class MecanumDrive implements KineticDrivetrain {
     }
 
     // ------------------------------------------------------------------------------------------------ helpers
-
-    /** The pose source's heading in radians; 0 when it has none. */
-    private double heading() {
-        double[] p = poseSource.pose();
-        return p != null && p.length > 2 && !Double.isNaN(p[2]) && !Double.isInfinite(p[2]) ? p[2] : 0;
-    }
 
     private void apply(double fl, double fr, double bl, double br) {
         powers[0] = finite(fl);

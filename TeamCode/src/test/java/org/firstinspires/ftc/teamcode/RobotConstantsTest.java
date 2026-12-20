@@ -270,7 +270,6 @@ public class RobotConstantsTest {
                 Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
         assertFalse("Field.PRESET is set", RobotConstants.Field.PRESET.trim().isEmpty());
         assertNotNull(RobotConstants.Field.ALLIANCE);
-        assertNotNull(RobotConstants.Auto.CHOOSER_ALLIANCE);
         assertNotNull(RobotConstants.Auto.DEFAULT_AUTO);
     }
 

@@ -1,6 +1,7 @@
 package com.kinetic.tuning;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticTestGuard;
 import com.kinetic.auto.KineticHolonomicController;
 import com.kinetic.auto.KineticMecanum;
 import com.kinetic.auto.KineticProject;
@@ -8,6 +9,7 @@ import com.kinetic.auto.KineticTrajectory;
 import com.kinetic.core.GamepadSnapshot;
 import com.kinetic.core.Json;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,18 @@ import java.util.Map;
  */
 final class DriveFollowTests {
     private DriveFollowTests() {
+    }
+
+    /**
+     * VALIDATE's path name ("Line", "Hold", and so on): {@code params.run} when it is a string, as the app sends it. In
+     * a solo run {@code params.run} is the run descriptor ({@code TestRunParams}: attend, countdownS, loopS), so the path
+     * name comes from {@code params.path} there. Provisional: protocol.ts gives both the same key, and the contract
+     * owner settles the name (lane solo-c2a open question).
+     */
+    static String pathName(Map<String, Object> params) {
+        Object r = params == null ? null : params.get("run");
+        if (r instanceof String) return (String) r;
+        return DriveTests.str(params, "path", null);
     }
 
     /** {@code params.project} (kinetic.project.json) or the defaults; throws with the project parser's message. */
@@ -196,12 +210,39 @@ final class DriveFollowTests {
      * with {@code inPerTick}, kV and kA are per tick as RR keeps them). {@code livePrefix} reads kV, kA, and kStatic
      * every loop through {@code Kinetic.number(livePrefix + "kV", ...)} so sliders apply live. Gamepad1 Y pauses and
      * hands gamepad1 driving to the student to re-center (cap, geofence, and STOP stay active); B resumes with a new
-     * outbound pass. Columns {@code pass, rv, ra, mv}: reference and measured forward velocity. Result: RMS velocity
-     * error per pass.
+     * outbound pass. In a solo run (SOLO-TESTING-SPEC §5 Phase C) a person's Y (either gamepad) pauses and a person's
+     * A resumes, since B stops the run there. Columns {@code pass, rv, ra, mv}: reference and measured forward velocity.
+     * Result: RMS velocity error per pass.
+     *
+     * <p><b>Turn variant</b> ({@code params.variant} "turn"; default "linear", the check above, unchanged; DRIVE-TUNING-SPEC
+     * §3.5 FF_CHECK, Phase 3): a profiled in-place turn of +180° then −180°, looping like the linear passes, from the
+     * project's {@code maxAngVelDeg} and {@code maxAngAccDeg} ({@code params.constraints} overrides them). The peak turn
+     * rate is held to {@link #TURN_SPEED_SHARE} of what the feedforward reaches under the power cap, and the speed-up to
+     * at least {@link #TURN_MIN_RAMP_S}, so the overlay and the app's fit stay below saturation and clear of the lag. The
+     * same kS, kV, and kA drive the wheel surface: speed ω × lever and acceleration α × lever, lever = (trackWidth +
+     * wheelbase) / 2 on mecanum (as {@link KineticMecanum} turns) and trackWidth / 2 on tank, from {@code params.project}. Live sliders, Y to reposition, the rest between passes, the
+     * time cap, the pass count, BRAKE, and the solo-run buttons are the linear check's. The fence is the robot's turning
+     * circle (half its diagonal plus {@link #TURN_DRIFT_IN}): the test stops when the robot's center moves more than
+     * {@link #TURN_DRIFT_IN} from the start, or turns {@link #TURN_OVERRUN_RAD} past the reference. Columns add
+     * {@code rw, rwa, mw}: reference turn rate (rad/s), reference angular acceleration (rad/s²), and measured turn rate
+     * (rad/s); rv and ra are 0 and mv is the forward drift. Result: RMS angular velocity error per pass, the lever, and
+     * the turn's peak rate. No allocation in the loop.
      */
     static final class FfCheck extends DriveTests.Proc {
         static final int RUN = 0, REST = 1, REPOSITION = 2;
         static final String[] COLS = {"pass", "rv", "ra", "mv"};
+        static final String[] COLS_TURN = {"pass", "rv", "ra", "mv", "rw", "rwa", "mw"};
+        /** Turn variant: the center may move this far (in) from the start; the turning circle is half the diagonal plus this. */
+        static final double TURN_DRIFT_IN = 6;
+        /** Turn variant: turning this far (rad) past the reference stops the test. */
+        static final double TURN_OVERRUN_RAD = Math.PI / 2;
+        /** Turn variant: the peak wheel speed is at most this share of what the feedforward reaches under the power cap. */
+        static final double TURN_SPEED_SHARE = 0.75;
+        /**
+         * Turn variant: the speed-up and slow-down take at least this long (s), so the robot's lag (kA / kV, about 0.1 s)
+         * is a small part of them and the app's angular kA fit on the reference acceleration is not pulled low.
+         */
+        static final double TURN_MIN_RAMP_S = 0.75;
         double kV, kA, kS, inPerTick, restS;
         boolean volts;
         String livePrefix;
@@ -213,6 +254,11 @@ final class DriveFollowTests {
         final Stat err = new Stat();
         final List<Object> results = new ArrayList<Object>();
         boolean lastY;
+        // turn variant
+        boolean turn;
+        double leverIn, wmax, alphaMax, fenceRadiusIn, passTurn0;
+        String liveKv, liveKa, liveKs;
+        final Stat errW = new Stat();
 
         FfCheck(DriveTests owner) {
             super(owner, "FF_CHECK");
@@ -223,10 +269,15 @@ final class DriveFollowTests {
         @Override double defaultDistanceIn() { return 64; }
         @Override boolean defaultBrake() { return true; }
         @Override boolean needsPose() { return true; }
-        @Override String[] extraColumns() { return COLS; }
+        @Override String[] extraColumns() { return turn ? COLS_TURN : COLS; }
 
         @Override
         void parse() {
+            String variant = DriveTests.str(params, "variant", "linear");
+            if (!"linear".equals(variant) && !"turn".equals(variant)) {
+                throw new IllegalArgumentException("variant must be linear or turn.");
+            }
+            turn = "turn".equals(variant);
             KineticProject project = project(params);
             Map<String, Object> ff = DriveTests.obj(params, "feedforward");
             kV = DriveTests.num(ff, "kV", project.controller.kV);
@@ -247,13 +298,60 @@ final class DriveFollowTests {
             double vmax = DriveTests.num(c, "maxVelIn", project.defaultConstraints.maxVelIn);
             double acc = DriveTests.num(c, "maxAccIn", project.defaultConstraints.maxAccIn);
             double dec = Math.abs(DriveTests.num(c, "maxDecIn", project.defaultConstraints.decelIn()));
+            if (turn) {
+                parseTurn(project, c);
+                return;
+            }
             prof = new Trapezoid(distanceIn, vmax, acc, dec);
             mecanum = new KineticMecanum(project.robot.maxWheelSpeedIn, project.robot.trackWidthIn,
                     project.robot.wheelbaseIn);
         }
 
+        /** The turn variant's limits, lever, fence, and live keys (the profile is rebuilt in begin with the battery). */
+        void parseTurn(KineticProject project, Map<String, Object> c) {
+            wmax = Math.toRadians(DriveTests.num(c, "maxAngVelDeg", project.defaultConstraints.maxAngVelDeg));
+            alphaMax = Math.toRadians(DriveTests.num(c, "maxAngAccDeg", project.defaultConstraints.maxAngAccDeg));
+            if (!(wmax > 0) || !(alphaMax > 0)) {
+                throw new IllegalArgumentException("constraints.maxAngVelDeg and maxAngAccDeg must be above 0.");
+            }
+            double tw = project.robot.trackWidthIn, wb = project.robot.wheelbaseIn;
+            leverIn = tank ? tw / 2 : (tw + wb) / 2;
+            if (!(tw > 0) || (!tank && !(wb > 0)) || !DriveTests.finite(leverIn)) {
+                throw new IllegalArgumentException(tank ? "The turn check needs the track width in the project."
+                        : "The turn check needs the track width and the wheelbase in the project.");
+            }
+            fenceRadiusIn = Math.hypot(project.robot.halfLengthIn(), project.robot.halfWidthIn()) + TURN_DRIFT_IN;
+            if (livePrefix != null) {
+                liveKv = livePrefix + "kV";
+                liveKa = livePrefix + "kA";
+                liveKs = livePrefix + "kStatic";
+            }
+            prof = new Trapezoid(Math.PI, wmax, alphaMax, alphaMax);
+        }
+
+        /**
+         * The turn rate the feedforward can hold under the power cap (rad/s) times {@link #TURN_SPEED_SHARE}, or
+         * infinity when it is unknown (volts without a battery reading).
+         */
+        double turnRateLimit() {
+            double kvIn = inPerTick > 0 ? kV / inPerTick : kV;
+            double top = volts ? powerCap * vbatt : powerCap;
+            if (!DriveTests.finite(top) || !(kvIn > 0)) return Double.POSITIVE_INFINITY;
+            double reach = (top - Math.abs(kS)) / kvIn;
+            return reach > 0 ? TURN_SPEED_SHARE * reach / leverIn : Double.POSITIVE_INFINITY;
+        }
+
         @Override
         void begin() {
+            if (turn) {
+                double w = Math.min(wmax, turnRateLimit());
+                double a = Math.min(alphaMax, w / TURN_MIN_RAMP_S);
+                prof = new Trapezoid(Math.PI, w, a, a);
+                enter(RUN);
+                passStart = t;
+                passTurn0 = turned;
+                return;
+            }
             fenceFrom(FENCE_X);
             enter(RUN);
             passStart = t;
@@ -261,8 +359,76 @@ final class DriveFollowTests {
 
         @Override
         String phaseName() {
-            if (phase == REPOSITION) return "repositioning: press B to resume";
+            if (phase == REPOSITION) return solo ? "repositioning: press A to resume" : "repositioning: press B to resume";
+            if (turn) return "pass " + (pass + 1) + (sign > 0 ? ", turning left" : ", turning right");
             return "pass " + (pass + 1) + (sign > 0 ? ", out" : ", back");
+        }
+
+        /**
+         * Turn variant: power for every wheel's surface at speed s (in/s) and acceleration a (in/s²), the sign of a
+         * counter-clockwise turn's right side. The same sum as {@link #ffPower} and {@link KineticMecanum}'s
+         * feedforward (kStatic only above 1e-6 in/s, a mecanum power-units result scaled to at most 1), without
+         * allocating.
+         */
+        double turnPower(double s, double a) {
+            double lv = kV, la = kA, ls = kS;
+            if (liveKv != null) {
+                lv = Kinetic.number(liveKv, kV);
+                la = Kinetic.number(liveKa, kA);
+                ls = Kinetic.number(liveKs, kS);
+            }
+            double ss = inPerTick > 0 ? s / inPerTick : s;
+            double aa = inPerTick > 0 ? a / inPerTick : a;
+            double out = (Math.abs(s) > 1e-6 ? ls * Math.signum(s) : 0) + lv * ss + la * aa;
+            if (volts) return DriveTests.finite(vbatt) && vbatt > 1 ? out / vbatt : Double.NaN;
+            if (inPerTick <= 0 && !tank && Math.abs(out) > 1) return Math.signum(out);
+            return out;
+        }
+
+        /** The turn's fence: the center within {@link #TURN_DRIFT_IN} of the start. Null when inside. */
+        String turnFence() {
+            if (!hasPose) return null;
+            double d = Math.hypot(pose[0] - fenceOrigin[0], pose[1] - fenceOrigin[1]);
+            if (d <= TURN_DRIFT_IN) return null;
+            return "The robot moved " + DriveTests.round(d) + " in from where it started (limit "
+                    + DriveTests.round(TURN_DRIFT_IN) + " in), out of its turning circle; the test stopped. Check the "
+                    + "pod offsets and the motor directions.";
+        }
+
+        /** One turn-variant loop in RUN (the linear check's pad, reposition, and rest handling ran first). */
+        int turnTick() {
+            String out = turnFence();
+            if (out != null) return fail(out);
+            double tp = t - passStart;
+            prof.sample(tp, sva);
+            double rw = sign * sva[1], rwa = sign * sva[2];
+            double mw = extra[6];
+            extra[1] = 0;
+            extra[2] = 0;
+            extra[4] = rw;
+            extra[5] = rwa;
+            double over = Math.abs((turned - passTurn0) - sign * sva[0]);
+            if (hasPose && over > TURN_OVERRUN_RAD) {
+                return fail("The robot turned " + DriveTests.round(Math.toDegrees(over)) + "° past the reference turn; "
+                        + "the test stopped. Check the motor directions and kV.");
+            }
+            if (tp >= prof.dur) {
+                results.add(Json.obj("pass", pass, "sign", sign, "rmsAngularVelocityError", errW.rms(),
+                        "peakAngularVelocityError", errW.peak, "samples", errW.count));
+                errW.reset();
+                pass++;
+                if (passes > 0 && pass >= passes) return DONE;
+                sign = -sign;
+                enter(REST);
+                return RUNNING;
+            }
+            double p = turnPower(rw * leverIn, rwa * leverIn);
+            if (!DriveTests.finite(p)) {
+                return fail(volts ? "No battery voltage: volts mode needs one." : "The feedforward power was not finite.");
+            }
+            errW.add(mw - rw);
+            drive(0, 0, p);
+            return RUNNING;
         }
 
         /** Power for one wheel at reference v (in/s) and a (in/s²). */
@@ -288,18 +454,24 @@ final class DriveFollowTests {
             double mv = speed(0);
             extra[0] = pass;
             extra[3] = mv;
-            boolean y = readPad() && padButton(GamepadSnapshot.BIT_Y);
+            if (turn) extra[6] = speed(2);
+            boolean y = solo ? pressedNow(KineticTestGuard.Y) : readPad() && padButton(GamepadSnapshot.BIT_Y);
             if (phase == REPOSITION) {
-                if (readPad()) {
-                    if (padButton(GamepadSnapshot.BIT_B)) {
-                        sign = 1;
-                        enter(RUN);
-                        passStart = t;
-                        err.reset();
-                        return RUNNING;
-                    }
-                    padDrive();
+                boolean pad = readPad();
+                if (solo ? pressedNow(KineticTestGuard.A) : pad && padButton(GamepadSnapshot.BIT_B)) {
+                    sign = 1;
+                    enter(RUN);
+                    passStart = t;
+                    passTurn0 = turned;
+                    err.reset();
+                    errW.reset();
+                    return RUNNING;
                 }
+                if (turn) {
+                    String out = turnFence(); // the turning circle stays active while the student re-centers
+                    if (out != null) return fail(out);
+                }
+                if (pad) padDrive();
                 return RUNNING;
             }
             if (y && !lastY) {
@@ -312,9 +484,11 @@ final class DriveFollowTests {
                 if (inPhase() >= restS) {
                     enter(RUN);
                     passStart = t;
+                    passTurn0 = turned;
                 }
                 return RUNNING;
             }
+            if (turn) return turnTick();
             double tp = t - passStart;
             prof.sample(tp, sva);
             double rv = sign * sva[1], ra = sign * sva[2];
@@ -347,11 +521,22 @@ final class DriveFollowTests {
 
         @Override
         void addResult(Map<String, Object> r) {
+            if (turn) r.put("variant", "turn");
             r.put("passes", results);
             r.put("kV", kV);
             r.put("kA", kA);
             r.put("kStatic", kS);
             r.put("units", volts ? "volts" : "power");
+            if (turn) {
+                if (prof != null) {
+                    r.put("profileS", prof.dur);
+                    r.put("peakAngularVelocity", prof.peak);
+                }
+                r.put("angleRad", Math.PI);
+                r.put("leverIn", leverIn);
+                r.put("fenceRadiusIn", fenceRadiusIn);
+                return;
+            }
             r.put("profileS", prof.dur);
             r.put("peakVelocity", prof.peak);
         }
@@ -552,7 +737,7 @@ final class DriveFollowTests {
         @Override
         void parse() {
             parseFollower();
-            run = DriveTests.str(params, "run", null);
+            run = pathName(params);
             settleS = DriveTests.num(params, "settleS", 1);
             boolean given = params.containsKey("distanceIn") || DriveTests.obj(params, "limits").containsKey("distanceIn");
             profile = new Profile();
@@ -714,6 +899,30 @@ final class DriveFollowTests {
             return d != null && d.isActive();
         }
 
+        @Override
+        public double guardPower() {
+            DriveTests.Proc d = delegate;
+            return d == null ? 0 : d.guardPower();
+        }
+
+        @Override
+        public double guardSpeed() {
+            DriveTests.Proc d = delegate;
+            return d == null ? Double.NaN : d.guardSpeed();
+        }
+
+        @Override
+        public double guardTurnRate() {
+            DriveTests.Proc d = delegate;
+            return d == null ? Double.NaN : d.guardTurnRate();
+        }
+
+        @Override
+        public boolean guardStallAfterMotion() {
+            DriveTests.Proc d = delegate;
+            return d != null && d.guardStallAfterMotion();
+        }
+
         /** The procedure that runs (null before the start). For tests. */
         DriveTests.Proc delegate() {
             return delegate;
@@ -732,6 +941,11 @@ final class DriveFollowTests {
      * planned end (start frame: forward in, left in, heading deg) and the cross-track offset from its path (in, left
      * positive). Every Road Runner and Pedro member used is listed on {@link FollowerBridge.TeamPaths}; none is yet tested
      * on a robot (H3).
+     *
+     * <p>In a solo run (SOLO-TESTING-SPEC §5 Phase C) the power limit (the output cap, or 0.5 for Confirm Hold) is held
+     * on the follower through its {@code setMaxPower(double)} and {@code getMaxPowerScaling()} (restored at the end); a
+     * follower without them ends the run on its first loop with a sentence that says why. Outside a solo run a power
+     * cap below 1 is refused, as before.
      */
     abstract static class TeamRun extends DriveTests.Proc {
         static final int MOVE = 0, PAUSE = 1;
@@ -747,6 +961,11 @@ final class DriveFollowTests {
         final Stat crossStat = new Stat(), headingStat = new Stat();
         double overshoot, moveS, settleS, endEx, endEy, endEh;
         boolean inBand;
+        // the solo power limit held on the follower
+        private Method capSet;
+        private Object capFollower;
+        private double capOld = Double.NaN;
+        private boolean capHeld, capWasHeld;
 
         TeamRun(DriveTests owner, String kind, String library) {
             super(owner, kind);
@@ -759,7 +978,7 @@ final class DriveFollowTests {
         @Override String[] extraColumns() { return COLS; }
 
         void parseTeam() {
-            if (powerCap < 1) {
+            if (!solo && powerCap < 1) {
                 throw new IllegalArgumentException("The team's follower drives the motors itself, so Kinetic cannot hold "
                         + "a power cap below 1 on it: set limits.powerCap to 1.");
             }
@@ -783,7 +1002,55 @@ final class DriveFollowTests {
             }
             String[] err = new String[1];
             paths = FollowerBridge.TeamPaths.bind(library, f, legs, DriveTests.obj(params, "pedro"), err);
-            if (paths == null) pending = err[0];
+            if (paths == null) {
+                pending = err[0];
+                return;
+            }
+            holdCap(f);
+        }
+
+        /**
+         * Solo runs: holds {@link #powerCap} on the follower through {@code setMaxPower(min(current, cap))}, or sets
+         * {@link #pending} to the sentence that says why it cannot (at the start, once; reflection only).
+         */
+        void holdCap(Object f) {
+            if (!solo || !(powerCap < 1)) return;
+            Class<?> fc = f.getClass();
+            Method get = null;
+            try {
+                capSet = fc.getMethod("setMaxPower", double.class);
+                get = fc.getMethod("getMaxPowerScaling");
+            } catch (Throwable e) {
+                capSet = null;
+            }
+            String cap = TuneLimits.capText(powerCap);
+            String lacks = fc.getSimpleName() + " has no public setMaxPower(double) and getMaxPowerScaling(), so Kinetic "
+                    + "cannot hold ";
+            boolean outputCap = powerCap >= TuneLimits.teamMax() - 1e-9;
+            String cannot = outputCap
+                    ? lacks + "the output cap (" + cap + ") on it. To run it through your follower, raise the cap with "
+                            + "Kinetic.tuning.maxPower(1.0) in your robot code."
+                    : lacks + "a power limit of " + cap + " on it: run it without the limit.";
+            if (capSet == null || get == null) {
+                pending = cannot;
+                return;
+            }
+            try {
+                Object old = get.invoke(f);
+                double o = old instanceof Number ? ((Number) old).doubleValue() : Double.NaN;
+                if (!DriveTests.finite(o)) {
+                    pending = fc.getSimpleName() + ".getMaxPowerScaling gave no number, so Kinetic cannot hold a power "
+                            + "limit of " + cap + " on it.";
+                    return;
+                }
+                capSet.invoke(f, Math.min(o, powerCap));
+                capOld = o;
+                capFollower = f;
+                capHeld = true;
+                capWasHeld = true;
+            } catch (Throwable e) {
+                pending = fc.getSimpleName() + ".setMaxPower failed: " + e;
+            }
         }
 
         /** Hands leg k to the follower and resets the leg's numbers; false with {@link #pending} set on a failure. */
@@ -887,6 +1154,14 @@ final class DriveFollowTests {
         @Override
         void onEnd() {
             if (paths != null) paths.stop();
+            if (capHeld) {
+                capHeld = false;
+                try {
+                    capSet.invoke(capFollower, capOld);
+                } catch (Throwable ignored) {
+                    // onEnd never throws; the follower is rebuilt before its next use
+                }
+            }
         }
 
         @Override
@@ -898,6 +1173,7 @@ final class DriveFollowTests {
         void addTeamResult(Map<String, Object> r) {
             r.put("follower", library);
             r.put("followerClass", paths == null ? null : paths.followerName);
+            if (capWasHeld) r.put("maxPowerCapped", powerCap < capOld);
         }
     }
 
@@ -928,10 +1204,16 @@ final class DriveFollowTests {
 
         @Override double defaultTimeoutS() { return 60; }
 
+        /** Confirm Hold: the person pushes the robot while the follower holds it (the hands-on fence and limit). */
+        @Override
+        boolean handsOn() {
+            return "Hold".equals(pathName(params));
+        }
+
         @Override
         void parse() {
             parseTeam();
-            run = DriveTests.str(params, "run", null);
+            run = pathName(params);
             boolean given = params.containsKey("distanceIn") || DriveTests.obj(params, "limits").containsKey("distanceIn");
             size = given ? distanceIn : FollowerBridge.defaultSize(run);
             pauseS = DriveTests.num(params, "pauseS", 0.5);

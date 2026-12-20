@@ -2,10 +2,12 @@ package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.Kinetic;
 import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticDrivetrain;
 import com.kinetic.ftc.KineticAutoOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
+import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
@@ -23,18 +25,28 @@ import java.util.Locale;
  *   <li>{@link #registerCommands()}: the {@link Superstructure}'s named commands "intake", "score", "stow", and
  *       "eject".</li>
  *   <li>{@link #configure(KineticAuto.Options)}: the auto and alliance to run when nobody picks one
- *       ({@code RobotConstants.Auto.DEFAULT_AUTO} and {@code CHOOSER_ALLIANCE}), which are also where the app's
- *       choosers start, and the library's alliance chooser.</li>
+ *       ({@code RobotConstants.Auto.DEFAULT_AUTO} and {@code RobotConstants.Field.ALLIANCE}), which are also where
+ *       the app's choosers start, and the library's alliance chooser.</li>
  *   <li>{@link #onInitLoop()}: {@link Robot#update()} every INIT loop (sensors, lights, and the dashboard; no
  *       mechanism moves before START).</li>
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
- *   <li>{@link #onStop()}: {@link Robot#stop()} after the auto stops (mechanisms, camera, and light).</li>
+ *   <li>{@link #onStop()}: saves the pose for TeleOp ({@link PoseHandoff}), then {@link Robot#stop()} after the auto
+ *       stops (mechanisms, camera, and light).</li>
  * </ul>
  *
- * <p>In competition mode the app's choosers are off. During INIT, gamepad 1 picks instead: D-pad down and up step
- * through the autos, X picks blue, and B picks red; the Driver Station shows the choice. Without a pick, the auto runs
- * {@code DEFAULT_AUTO} for {@code CHOOSER_ALLIANCE}. To add your own INIT or stop work, add it to
- * {@link #onInitLoop()} or {@link #onStop()}.
+ * <p>The Driver Station picker: in competition mode the app's choosers are off, so during INIT gamepad 1 picks
+ * instead. D-pad down and up step through the autos, X picks blue, and B picks red; the Driver Station shows the
+ * choice. The library runs the picker, so this class has no code for it.
+ *
+ * <p>The alliance the auto runs for, first match wins: a pick (the picker, or the app's alliance chooser); the
+ * match-wide alliance ({@code Kinetic.alliance()}, which robot code sets with {@code Kinetic.setAlliance} and the app's
+ * alliance chip sets while no OpMode runs); {@code RobotConstants.Field.ALLIANCE}; and the Auto Builder project's
+ * default alliance. A pick also becomes the match-wide alliance, and the alliance an auto runs for becomes it when
+ * none was known, so TeleOp keeps it ({@link RobotState#alliance} reads it). Without a pick, the auto is
+ * {@code DEFAULT_AUTO} (empty: the first auto by name).
+ *
+ * <p>Your own INIT or stop work goes in {@link #onInitLoop()} or {@link #onStop()}, the two protected hooks
+ * {@link KineticAutoOpMode} calls; keep the calls already there.
  */
 @Autonomous(name = "Auto")
 public class AutoMain extends KineticAutoOpMode {
@@ -67,7 +79,7 @@ public class AutoMain extends KineticAutoOpMode {
         options.alliance = null;
         options.allianceChooser = true;
         options.defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
-        options.defaultAlliance = RobotConstants.Auto.CHOOSER_ALLIANCE == RobotConstants.Alliance.BLUE ? "blue" : "red";
+        options.defaultAlliance = RobotConstants.Field.ALLIANCE == RobotConstants.Alliance.BLUE ? "blue" : "red";
         seedChoosers(options.chooserTopic, ALLIANCE_CHOOSER, KineticAuto.autos(), KineticAuto.project().allianceFlip);
     }
 
@@ -81,7 +93,6 @@ public class AutoMain extends KineticAutoOpMode {
         Robot r = robot();
         if (!started) {
             started = true;
-            r.state().alliance(KineticAuto.alliance());
             r.start(RobotState.Mode.AUTO);
         }
         r.update();
@@ -93,15 +104,23 @@ public class AutoMain extends KineticAutoOpMode {
 
     @Override
     protected void onStop() {
-        if (robot != null) robot.stop();
+        if (robot == null) return;
+        if (started) {
+            RobotState s = robot.state();
+            PoseHandoff.save(s.x, s.y, s.headingRad, KineticCommands.nowS());
+        } else {
+            PoseHandoff.clear(); // stopped in INIT: no pose for TeleOp
+        }
+        robot.stop();
     }
 
     /**
-     * Starts the app's choosers on RobotConstants.Auto's choices by defining them first, with the same options
-     * KineticAuto uses: the auto chooser on {@code DEFAULT_AUTO} when it names one of {@code autos}, and the alliance
-     * chooser on {@code CHOOSER_ALLIANCE} when the project flips paths ({@code allianceFlip} is not "none"). A choice
-     * already made in the app is kept. This only seeds the app: in competition mode it does nothing, and the library
-     * runs the defaults set in {@link #configure(KineticAuto.Options)}.
+     * Starts the app's choosers on the defaults by defining them first, with the same options KineticAuto uses: the
+     * auto chooser on {@code RobotConstants.Auto.DEFAULT_AUTO} when it names one of {@code autos}, and the alliance
+     * chooser, when the project flips paths ({@code allianceFlip} is not "none"), on the match-wide alliance
+     * ({@code Kinetic.alliance()}) or, while none is known, {@code RobotConstants.Field.ALLIANCE}. A choice already
+     * made in the app is kept. This only seeds the app: in competition mode it does nothing, and the library runs the
+     * defaults set in {@link #configure(KineticAuto.Options)}.
      */
     static void seedChoosers(String autoChooser, String allianceChooser, String[] autos, String allianceFlip) {
         String auto = RobotConstants.Auto.DEFAULT_AUTO;
@@ -109,8 +128,10 @@ public class AutoMain extends KineticAutoOpMode {
             Kinetic.chooser(autoChooser, autos, auto);
         }
         if (allianceChooser != null && allianceFlip != null && !"none".equals(allianceFlip)) {
-            Kinetic.chooser(allianceChooser, ALLIANCES,
-                    RobotConstants.Auto.CHOOSER_ALLIANCE == RobotConstants.Alliance.BLUE ? ALLIANCES[1] : ALLIANCES[0]);
+            String match = Kinetic.alliance();
+            boolean blue = match != null ? "blue".equals(match)
+                    : RobotConstants.Field.ALLIANCE == RobotConstants.Alliance.BLUE;
+            Kinetic.chooser(allianceChooser, ALLIANCES, blue ? ALLIANCES[1] : ALLIANCES[0]);
         }
     }
 
