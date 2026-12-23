@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Kinetic library**: updated from 1.9.9 to 1.9.14. In competition mode, the robot lets go of a held laptop stick at once, and it refuses live connections from websites.
+
 ## 1.0.0
 
 The first release of the Kinetic FTC Template: a starter robot project for FIRST Tech Challenge, in Java for Android Studio, built on FTC SDK 12.0.0 with the Kinetic 1.9.9 robot library.
