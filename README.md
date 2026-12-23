@@ -25,7 +25,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 | Part | What it gives you |
 |---|---|
 | Drivetrains | Mecanum, X-drive (TeleOp only for now: its autos plan as mecanum), and tank. |
-| Localizers | goBILDA Pinpoint, SparkFun OTOS, three dead wheels, or two dead wheels and the hub IMU. |
+| Localizers | goBILDA Pinpoint, SparkFun OTOS, three dead wheels, two dead wheels and the hub IMU, or, with no sensor, the drive motors' encoders and the hub IMU. |
 | Vision | A webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer. |
 | Mechanisms | A lift, an arm, a flywheel, a turret, a roller intake, and a servo claw. Each is off until you switch it on. |
 | Superstructure | One state machine (`IDLE`, `INTAKE`, `SCORE`, `STOW`, `EJECT`) behind the driver's buttons and the autos' named commands. |
@@ -144,7 +144,7 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 - [ ] `RobotConstants.Team.NUMBER`, `NAME`, and `ROBOT_NAME` hold your team number, team name, and robot name. Kinetic's New project dialog sets them. By hand, replace the placeholders `"00000"`, `"XXXX"`, and `"Robot"`.
 - [ ] The Driver Station configuration has the names in [docs/HARDWARE.md](docs/HARDWARE.md).
 - [ ] `Setup.DRIVE_MOTOR` and `Setup.ODOMETRY_POD` match your robot.
-- [ ] `Localizer.TYPE` names the localizer you have.
+- [ ] `Localizer.TYPE` names the localizer you have (`driveEncoders` if the robot has no odometry sensor).
 - [ ] The drivetrain is set in the Auto Builder's Project settings, if it is not mecanum.
 - [ ] `Drive.WHEEL_DIAMETER_IN` is measured.
 - [ ] INIT shows a Setup report with no errors.

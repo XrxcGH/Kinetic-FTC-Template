@@ -26,7 +26,8 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
   If not: the report lists each problem and the constant to change. Fix them, then INIT again.
 - [ ] **2.5** The report matches the robot: drivetrain ____, drive motor ____, odometry ____
 - [ ] **2.6** Any warning in the report is understood or fixed. Warnings: ____
-- [ ] **2.7** The localizer's status under Device status reads READY, with the robot held still: ____
+- [ ] **2.7** The localizer's status under Device status has no error, with the robot held still (a Pinpoint reads READY): ____
+  With drive encoders: roll the robot forward by hand until the status no longer names a wheel.
 
 ## 3. Drive
 

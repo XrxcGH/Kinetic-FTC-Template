@@ -46,7 +46,7 @@ To check the project on a laptop, with no robot, run the unit tests: `./gradlew 
 
 ## 4. Name the hardware in the Driver Station configuration
 
-On the Driver Station (or the Robot Controller phone), make a configuration and give each device the name in [HARDWARE.md](HARDWARE.md). For a first drive you need only the four drive motors (`frontLeft`, `frontRight`, `backLeft`, and `backRight`) and the localizer's device (`pinpoint` for a Pinpoint). Everything else is optional.
+On the Driver Station (or the Robot Controller phone), make a configuration and give each device the name in [HARDWARE.md](HARDWARE.md). For a first drive you need only the four drive motors (`frontLeft`, `frontRight`, `backLeft`, and `backRight`) and the localizer's device (`pinpoint` for a Pinpoint). A starter kit's robot needs only `frontLeft`, `frontRight`, and the hub's own `imu`. Everything else is optional.
 
 If you would rather keep your own names, change the strings in `RobotConstants.Hardware` instead. Either way, the configuration and the constants must agree exactly.
 
@@ -58,7 +58,7 @@ Open `RobotConstants.java`. Each line below is one choice, and everything that f
 |---|---|---|
 | `Setup.DRIVE_MOTOR` | The id of your drive gearmotor, from [Drive motor ids](HARDWARE.md#drive-motor-ids), or `sdk`, or `custom` | `gobilda-5203-312` |
 | `Setup.ODOMETRY_POD` | `gobilda-4bar` or `gobilda-swingarm`, or `custom` | `gobilda-4bar` |
-| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, or `deadWheels2` | `pinpoint` |
+| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, `deadWheels2`, or, for a robot with no odometry sensor, [`driveEncoders`](HARDWARE.md#drive-encoders) | `pinpoint` |
 | `Drive.WHEEL_DIAMETER_IN` | Your drive wheel's diameter, measured | `4.094` |
 | `Drive.GEAR_RATIO` | Motor turns per wheel turn, for gearing outside the motor | `1.0` |
 
@@ -111,17 +111,17 @@ Device status:
 | `drive motor` | The `Setup.DRIVE_MOTOR` value, where it came from (`typed`), the source of its numbers (`datasheet` for a catalog id, `sdk` for the configured motor type), and the ticks per turn and free speed it gives. With `custom`, it shows the `Drive.TICKS_PER_REV` you typed. |
 | `wheel` | The wheel diameter you typed, the ticks per inch of wheel travel it gives with the gear ratio, and the top wheel speed. The part in parentheses is what `kinetic.project.json` holds for the top speed and how it got there (`estimated`, `datasheet`, `typed`, or `measured`). |
 | `odometry` | The localizer, and for a Pinpoint or dead wheels the pod resolution in use. `(SDK pod, field is 0)` means the number was derived. `(Localizer.PINPOINT_POD_TICKS_PER_MM, typed)` means your typed number is in use. |
-| `heading` | Where the heading comes from: the localizer's own, or the hub IMU named `imu` for `deadWheels2`. |
+| `heading` | Where the heading comes from: the localizer's own, or the hub IMU named `imu` for `deadWheels2` and `driveEncoders`. |
 | `vision` | `off`, or the backend in use. |
 | `info`, `warn`, `error` | Lines about this setup, each naming the constant to change. A warning does not stop anything. An error on the drive or the localizer stops INIT. |
-| `Device status` | Each device's own status after the build. A Pinpoint shows `CALIBRATING` while it settles (keep the robot still), then `READY`. |
+| `Device status` | Each device's own status after the build. A Pinpoint shows `CALIBRATING` while it settles (keep the robot still), then `READY`. Drive encoders ask you to roll the robot until each wheel has counted. |
 
 When an error on the drive or the localizer stops INIT, the Driver Station shows every problem at once instead of the SDK's first missing device:
 
 ```
 2 hardware problems stop INIT:
 Drive (mecanum): no motor named "backLeft". Configured motors: frontLeft, frontRight, backRight. Rename them in the Driver Station configuration, or change RobotConstants.Hardware.BACK_LEFT.
-Odometry (pinpoint): no goBILDA Pinpoint named "pinpoint". Configured odometry devices: none. Configure it, or set Localizer.TYPE to the odometry the robot has.
+Odometry (pinpoint): no goBILDA Pinpoint named "pinpoint". Configured odometry devices: none. Configure it, or set Localizer.TYPE to the odometry the robot has ("driveEncoders" when it has no odometry sensor).
 ```
 
 An error on the camera, the light, or a mechanism turns only that part off. TeleOp shows a `Mechanisms off` line that names what is off, and the Kinetic log has the reason.
@@ -161,5 +161,6 @@ Choose **TeleOp**, INIT, then START. The driver's controls are in [CONTROLS.md](
 | INIT stops with a list of problems | The list names each constant or device. Fix them and INIT again. |
 | A wheel spins backward | The Drive Tuning directions test, or flip the matching `Drive.*_DIRECTION` constant. |
 | The robot drives crooked in an auto | Run Drive Tuning, or check `Localizer.PINPOINT_X_DIRECTION` and `PINPOINT_Y_DIRECTION`. |
+| An auto stops early, or `Localizer` shows an error | With `driveEncoders`, see [Drive encoders](HARDWARE.md#drive-encoders): an encoder cable, or the hub facings. |
 | A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
 | Match day | [COMPETITION.md](COMPETITION.md). |
