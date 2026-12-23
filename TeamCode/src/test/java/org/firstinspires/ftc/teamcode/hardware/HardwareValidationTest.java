@@ -63,7 +63,8 @@ public class HardwareValidationTest {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         List<String> expected = new java.util.ArrayList<String>(missingDriveMotors());
         expected.add("Odometry (pinpoint): no goBILDA Pinpoint named \"pinpoint\". Configured odometry devices: none. "
-                + "Configure it, or set Localizer.TYPE to the odometry the robot has.");
+                + "Configure it, or set Localizer.TYPE to the odometry the robot has (\"driveEncoders\" when it has no "
+                + "odometry sensor).");
         assertEquals(expected, messages(check(shipped(), Inventory.empty()), Level.ERROR));
     }
 
@@ -285,6 +286,39 @@ public class HardwareValidationTest {
         assertEquals(Collections.singletonList("Found an IMU named \"imu2\". Rename it to \"imu\" in the "
                         + "configuration, or change RobotConstants.Hardware.IMU."),
                 messages(check(in, b.imu("imu2").build()), Level.ERROR));
+    }
+
+    @Test
+    public void driveEncodersNeedTheWheelsSize() {
+        HardwareSelection.Inputs in = plain();
+        in.odometry = "driveEncoders";
+        Inventory inv = driveMotors(GOBILDA).imu("imu").build();
+        assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.ERROR));
+        assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.INFO));
+        in.wheelDiameterIn = 0;
+        in.driveGearRatio = -1;
+        assertEquals(Arrays.asList("Odometry (driveEncoders): Drive.WHEEL_DIAMETER_IN is 0. Measure a drive wheel and "
+                        + "type its diameter in inches.",
+                "Odometry (driveEncoders): Drive.GEAR_RATIO is -1. Type the motor turns per wheel turn (1 for a wheel "
+                        + "on the motor)."), messages(check(in, inv), Level.ERROR));
+    }
+
+    /** Drive encoders are the least exact choice, so they are never taken over a configured sensor without a line. */
+    @Test
+    public void driveEncodersNameABetterSensorThatIsConfigured() {
+        HardwareSelection.Inputs in = plain();
+        in.odometry = HardwareSelection.AUTO;
+        assertEquals(Collections.singletonList("Localizer.TYPE = auto found only part of a dead-wheel set (parLeft, "
+                        + "parRight), so it uses the drive encoders, which drift more. Configure parLeft, parRight, and "
+                        + "perp, or parLeft, perp, and the hub IMU."),
+                messages(check(in, driveMotors(GOBILDA).motor("parLeft", null).motor("parRight", null).imu("imu")
+                        .build()), Level.WARNING));
+        assertEquals("nothing to name", Collections.<String>emptyList(),
+                messages(check(in, driveMotors(GOBILDA).imu("imu").build()), Level.WARNING));
+        in.odometry = "driveEncoders";
+        assertEquals(Collections.singletonList("Localizer.TYPE is driveEncoders, but the configuration has pinpoint, "
+                        + "which drifts less. Set Localizer.TYPE to use it."),
+                messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build()), Level.INFO));
     }
 
     @Test

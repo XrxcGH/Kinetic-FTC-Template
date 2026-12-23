@@ -119,6 +119,7 @@ public class AutoMain extends KineticAutoOpMode {
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Superstructure", s.superstructure);
+        telemetry.addData("Localizer", r.localizer().status());
     }
 
     @Override

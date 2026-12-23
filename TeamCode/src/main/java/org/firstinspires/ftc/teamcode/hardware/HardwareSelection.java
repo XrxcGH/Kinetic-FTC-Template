@@ -66,8 +66,8 @@ public final class HardwareSelection {
         OTOS(Localizers.OTOS, false),
         DEAD_WHEELS_3(Localizers.DEAD_WHEELS_3, false),
         DEAD_WHEELS_2(Localizers.DEAD_WHEELS_2, true),
-        /** The drive motors' own encoders and the hub IMU. Its localizer arrives with a later lane. */
-        DRIVE_ENCODERS("driveEncoders", true);
+        /** The drive motors' own encoders and the hub IMU. */
+        DRIVE_ENCODERS(Localizers.DRIVE_ENCODERS, true);
 
         public final String id;
         /** Whether the heading comes from the hub IMU (otherwise the localizer has its own). */

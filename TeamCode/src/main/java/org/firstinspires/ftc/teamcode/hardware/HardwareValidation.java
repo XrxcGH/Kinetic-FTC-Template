@@ -167,8 +167,8 @@ public final class HardwareValidation {
                         + "or set holonomic to false by hand."));
             }
             if (drivetrain == HardwareSelection.Drivetrain.XDRIVE) {
-                // MecanumDrive measures an X-drive with its own turn radius and wheel angle (lane fb-tank, KR 6), so
-                // the "xdrive with driveEncoders" warning is retired; the follower still plans as mecanum
+                // the drive and the drive-encoder localizer measure an X-drive with its own wheel angle, but the follower
+                // still plans as mecanum
                 out.add(new Problem(Level.WARNING, Part.DRIVE, "xdrive: TeleOp only until Kinetic's X-drive "
                         + "follower kinematics ship; autos plan as mecanum."));
             }
@@ -242,6 +242,7 @@ public final class HardwareValidation {
                 checkEncoder(label, RobotConstants.Hardware.PERP, "PERP", inv, out);
                 break;
             default:
+                checkDriveEncoders(label, odo.source, inv, in, out);
                 break;
         }
         if (odo.value.usesHubImu) checkHubImu(odo.value, inv, in, out);
@@ -281,7 +282,8 @@ public final class HardwareValidation {
         } else if (!inv.otos().isEmpty() && !"OTOS".equals(constant)) {
             fix = "Set Localizer.TYPE = \"" + HardwareSelection.Odometry.OTOS.id + "\".";
         } else {
-            fix = "Configure it, or set Localizer.TYPE to the odometry the robot has.";
+            fix = "Configure it, or set Localizer.TYPE to the odometry the robot has (\""
+                    + HardwareSelection.Odometry.DRIVE_ENCODERS.id + "\" when it has no odometry sensor).";
         }
         out.add(new Problem(Level.ERROR, Part.ODOMETRY, label + ": no " + kind + " named " + quote(name)
                 + ". Configured odometry devices: " + listOrNone(devices) + ". " + fix));
@@ -292,6 +294,42 @@ public final class HardwareValidation {
         out.add(new Problem(Level.ERROR, Part.ODOMETRY, label + ": no encoder port named " + quote(name)
                 + ". Configured motors: " + listOrNone(inv.motors()) + ". Name the port in the configuration, or "
                 + "change RobotConstants.Hardware." + constant + "."));
+    }
+
+    /**
+     * The drive encoders need the wheel's size (the drive checks the motors and their ticks). They are the least exact
+     * choice, so an odometry sensor that is configured but not used is named: as a warning when {@code auto} could not
+     * use it (a set of dead wheels with one missing), and as information when the team typed {@code driveEncoders}.
+     */
+    private static void checkDriveEncoders(String label, HardwareSelection.Source source, Inventory inv,
+            HardwareSelection.Inputs in, List<Problem> out) {
+        if (!(in.wheelDiameterIn > 0)) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, label + ": Drive.WHEEL_DIAMETER_IN is "
+                    + num(in.wheelDiameterIn) + ". Measure a drive wheel and type its diameter in inches."));
+        }
+        if (!(in.driveGearRatio > 0)) {
+            out.add(new Problem(Level.ERROR, Part.ODOMETRY, label + ": Drive.GEAR_RATIO is " + num(in.driveGearRatio)
+                    + ". Type the motor turns per wheel turn (1 for a wheel on the motor)."));
+        }
+        List<String> unused = new ArrayList<String>(inv.pinpoints());
+        unused.addAll(inv.otos());
+        List<String> drive = configured(inv, RobotConstants.Hardware.FRONT_LEFT, RobotConstants.Hardware.FRONT_RIGHT,
+                RobotConstants.Hardware.BACK_LEFT, RobotConstants.Hardware.BACK_RIGHT);
+        for (String pod : configured(inv, RobotConstants.Hardware.PAR_LEFT, RobotConstants.Hardware.PAR_RIGHT,
+                RobotConstants.Hardware.PERP)) {
+            if (!drive.contains(pod)) unused.add(pod); // a dead wheel may share a drive motor's port
+        }
+        if (unused.isEmpty()) return;
+        if (source == HardwareSelection.Source.FALLBACK) {
+            out.add(new Problem(Level.WARNING, Part.ODOMETRY, "Localizer.TYPE = auto found only part of a dead-wheel "
+                    + "set (" + listOrNone(unused) + "), so it uses the drive encoders, which drift more. Configure "
+                    + RobotConstants.Hardware.PAR_LEFT + ", " + RobotConstants.Hardware.PAR_RIGHT + ", and "
+                    + RobotConstants.Hardware.PERP + ", or " + RobotConstants.Hardware.PAR_LEFT + ", "
+                    + RobotConstants.Hardware.PERP + ", and the hub IMU."));
+        } else {
+            out.add(new Problem(Level.INFO, Part.ODOMETRY, "Localizer.TYPE is driveEncoders, but the configuration "
+                    + "has " + listOrNone(unused) + ", which drifts less. Set Localizer.TYPE to use it."));
+        }
     }
 
     private static void checkHubImu(HardwareSelection.Odometry odo, Inventory inv, HardwareSelection.Inputs in,
