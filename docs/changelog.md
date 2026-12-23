@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **Kinetic library**: updated from 1.9.9 to 1.9.14. In competition mode, the robot lets go of a held laptop stick at once, and it refuses live connections from websites.
+- **Drive encoders**: `Localizer.TYPE = "driveEncoders"` tracks the robot with the drive motors' encoders and the hub IMU, for tank, mecanum, and X-drive. It names an encoder that does not count or a hub IMU that does not turn, and an auto then stops. It drifts when wheels slip, so an odometry sensor is still better for autos.
+- **Starter kits**: a new project from a goBILDA or REV starter kit now selects `driveEncoders`. Before, INIT stopped because the kits have no Pinpoint.
+- **Setup check**: `auto` warns when it finds only part of a dead-wheel set and falls back to the drive encoders. The missing Pinpoint message names `driveEncoders`.
+- **Auto**: the Driver Station shows the localizer's status while an auto runs.
 
 ## 1.0.0
 

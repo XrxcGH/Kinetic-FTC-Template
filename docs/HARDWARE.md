@@ -12,7 +12,7 @@ To rename a device, change either side: the name in the configuration, or the st
 | `FRONT_RIGHT` | `frontRight` | Front right drive motor | Always. A tank drive uses this as the right side. |
 | `BACK_LEFT` | `backLeft` | Back left drive motor | Mecanum and X-drive. A tank drive may add it as a second left motor. |
 | `BACK_RIGHT` | `backRight` | Back right drive motor | Mecanum and X-drive. A tank drive may add it as a second right motor. |
-| `IMU` | `imu` | The Control Hub's built-in IMU | `Localizer.TYPE` is `deadWheels2`, which takes its heading from it. |
+| `IMU` | `imu` | The Control Hub's built-in IMU | `Localizer.TYPE` is `deadWheels2` or `driveEncoders`, which take their heading from it. |
 | `PINPOINT` | `pinpoint` | goBILDA Pinpoint odometry computer | `Localizer.TYPE` is `pinpoint`. |
 | `OTOS` | `otos` | SparkFun OTOS sensor | `Localizer.TYPE` is `otos`. |
 | `PAR_LEFT` | `parLeft` | Left parallel dead-wheel encoder | `Localizer.TYPE` is `deadWheels3` or `deadWheels2`. |
@@ -90,11 +90,44 @@ A tier says which sensors the team owns. It never turns a feature on: vision sta
 | `Localizer.TYPE` | `driveEncoders` | `pinpoint` | `pinpoint` |
 | `Vision.BACKEND` | `webcam` | `webcam` | `limelight` |
 
-With `driveEncoders`, the heading comes from the hub IMU named `imu`. With `pinpoint` and no Pinpoint in the configuration, INIT stops and says so; the robot never switches to another localizer on its own.
+With `driveEncoders`, the distance comes from the drive motors' own encoders and the heading from the hub IMU named `imu`. See [Drive encoders](#drive-encoders) for what that can do. With `pinpoint` and no Pinpoint in the configuration, INIT stops and says so; the robot never switches to another localizer on its own.
 
-A chassis preset sets the drivetrain and the drive motor of a starter kit's robot. It writes ids only, never a measurement: measure the wheels and type `Drive.WHEEL_DIAMETER_IN`.
+A chassis preset sets the drivetrain, the drive motor, and the localizer of a starter kit's robot. The kits hold no odometry sensor, so both use the drive encoders. A preset writes ids only, never a measurement: measure the wheels and type `Drive.WHEEL_DIAMETER_IN`.
 
-| Preset | `robot.drivetrain` | `Setup.DRIVE_MOTOR` |
-|---|---|---|
-| `gobilda-starter` | `tank` | `gobilda-5203-312` |
-| `rev-starter` | `tank` | `rev-hd-hex-up-20` |
+| Preset | `robot.drivetrain` | `Setup.DRIVE_MOTOR` | `Localizer.TYPE` |
+|---|---|---|---|
+| `gobilda-starter` | `tank` | `gobilda-5203-312` | `driveEncoders` |
+| `rev-starter` | `tank` | `rev-hd-hex-up-20` | `driveEncoders` |
+
+A kit's robot drives with two motors. Name them `frontLeft` and `frontRight` in the configuration, and leave out `backLeft` and `backRight`.
+
+## Drive encoders
+
+`Localizer.TYPE = "driveEncoders"` needs no odometry sensor. It works for tank, mecanum, and X-drive.
+
+What it needs:
+
+- An encoder cable from every drive motor to the same port number as its power cable.
+- The hub IMU, named `imu`, with `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING` set to the way your hub is mounted. The shipped values are for a hub that lies flat, logo up, with its USB ports toward the front.
+- `Drive.WHEEL_DIAMETER_IN`, measured, and `Drive.GEAR_RATIO`. A wheel diameter that is 5% wrong makes every distance 5% wrong.
+
+What it can do: field-centric TeleOp on a mecanum or X-drive, short autos, and the pose on the dashboard. A wheel that slips still counts, so the pose drifts. It drifts most in hard starts, in bumps, and when a mecanum drive strafes. The heading comes from the IMU, so wheel slip does not change it.
+
+What it checks while the robot runs:
+
+| Status | What to do |
+|---|---|
+| `roll the robot to check its encoders; no count yet from ...` | Shown at INIT until each wheel has turned. Roll the robot by hand: the names go away. A name that stays has no encoder signal. |
+| `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. |
+| `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
+
+An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Test each new auto with room around the robot. TeleOp keeps driving.
+
+### Upgrade to an odometry sensor
+
+A Pinpoint, an OTOS, or dead wheels do not slip with the drive wheels, so they are better for autos.
+
+1. Mount the sensor, plug it in, and give it its name from [Configuration names](#configuration-names).
+2. Set `Localizer.TYPE` to `pinpoint`, `otos`, `deadWheels3`, or `deadWheels2`. For a Pinpoint or dead wheels, set `Setup.ODOMETRY_POD` too.
+3. Deploy, press INIT, and read the Setup report.
+4. Run the localizer's steps in Drive Tuning. See [TUNING.md](TUNING.md).

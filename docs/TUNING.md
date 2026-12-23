@@ -30,7 +30,7 @@ Before you start:
 A usual first session, in order:
 
 1. **Directions.** Flip any `Drive.*_DIRECTION` that the test says is wrong. A mecanum or X-drive has four motors to check, and a tank drive has two or four.
-2. **The localizer's own steps.** A Pinpoint, an OTOS, or dead wheels each have their steps (the pushes, spin for offsets, or OTOS calibration). They write the pod offsets, the scalars, and the ticks.
+2. **The localizer's own steps.** A Pinpoint, an OTOS, or dead wheels each have their steps (the pushes, spin for offsets, or OTOS calibration). They write the pod offsets, the scalars, and the ticks. Drive encoders have no pods to measure: check the hub IMU's facings, then push the robot a measured distance by hand. If the pose is off, measure `Drive.WHEEL_DIAMETER_IN` again. On a mecanum or X-drive, the strafe multiplier corrects the sideways distance.
 3. **Ramps and the feedforward check.** They write the drive's kS, kV, and kA into `kinetic.project.json`.
 4. **Top speed and feedback tuning.** They set the top wheel speed and the follower's gains.
 

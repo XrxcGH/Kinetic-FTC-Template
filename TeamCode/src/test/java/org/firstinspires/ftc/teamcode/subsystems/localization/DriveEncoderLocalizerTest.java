@@ -1,0 +1,384 @@
+package org.firstinspires.ftc.teamcode.subsystems.localization;
+
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticCommands;
+import com.kinetic.auto.KineticDrivetrain;
+import com.kinetic.auto.KineticDrivetrains;
+import com.kinetic.auto.KineticProject;
+import com.kinetic.core.Json;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+
+import org.firstinspires.ftc.teamcode.FakeHardwareMap;
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.TemplateAssets;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
+import org.junit.After;
+import org.junit.Test;
+
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The drive-encoder localizer with fake wheels and a fake IMU: each drivetrain's motion, the heading's wrap, resets,
+ * vision, and what it does about an encoder that does not count or an IMU that does not turn.
+ */
+public class DriveEncoderLocalizerTest {
+    /** Wheel travel per tick, worked out by hand: the wheel's circumference over the ticks of one wheel turn. */
+    private static final double IN_PER_TICK = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+            / (Resolved.fromConstants().driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
+    private static final double TRACK = 14, WHEELBASE = 13, STRAFE = 1.25;
+    private static final double LOOP_MS = 20;
+
+    private static final class FakeWheel implements DriveEncoderLocalizer.Wheel {
+        final String name;
+        double ticks, ticksPerS, power;
+        boolean unplugged;
+
+        FakeWheel(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public double position() {
+            return ticks;
+        }
+
+        @Override
+        public double velocity() {
+            return ticksPerS;
+        }
+
+        @Override
+        public double power() {
+            return power;
+        }
+
+        void roll(double in) {
+            if (!unplugged) ticks += in / IN_PER_TICK;
+        }
+    }
+
+    /** A robot that moves exactly as told and rolls its wheels to match. */
+    private static final class Bot {
+        final FakeWheel[] wheels;
+        final DeadWheelLocalizerTest.FakeImu imu = new DeadWheelLocalizerTest.FakeImu();
+        final String drivetrain;
+        final DriveEncoderLocalizer loc;
+        double ms;
+
+        Bot(String drivetrain, int motors, VisionCorrection correction) {
+            this.drivetrain = drivetrain;
+            String[] names = {"frontLeft", "frontRight", "backLeft", "backRight"};
+            wheels = new FakeWheel[motors];
+            for (int i = 0; i < motors; i++) wheels[i] = new FakeWheel(names[i]);
+            loc = new DriveEncoderLocalizer(wheels, imu, correction, project(drivetrain), null);
+            loc.update(0);
+        }
+
+        /** One loop: forward and left in inches, and the turn in radians, in the robot frame. */
+        void move(double forward, double left, double turn) {
+            boolean x = drivetrain.equals("xdrive");
+            boolean tank = drivetrain.equals("tank");
+            double axis = x ? Math.sqrt(0.5) : 1;
+            double radius = tank ? TRACK / 2 : x ? Math.hypot(TRACK, WHEELBASE) / 2 : (TRACK + WHEELBASE) / 2;
+            double f = forward * axis;
+            double l = tank ? 0 : left * STRAFE * axis;
+            double[] travel = {f - l - turn * radius, f + l + turn * radius, f + l - turn * radius,
+                    f - l + turn * radius};
+            for (int i = 0; i < wheels.length; i++) wheels[i].roll(travel[i]);
+            imu.heading = DeadWheelMath.wrap(imu.heading + turn);
+            loop();
+        }
+
+        void loop() {
+            ms += LOOP_MS;
+            loc.update(ms);
+        }
+
+        void power(double p) {
+            for (FakeWheel w : wheels) w.power = p;
+        }
+    }
+
+    static KineticProject project(String drivetrain) {
+        Map<String, Object> json = TemplateAssets.json("kinetic.project.json");
+        Map<String, Object> robot = TemplateAssets.obj(json.get("robot"));
+        robot.put("drivetrain", drivetrain);
+        robot.put("trackWidthIn", TRACK);
+        robot.put("wheelbaseIn", WHEELBASE);
+        robot.put("strafeMultiplier", STRAFE);
+        return KineticProject.parse(Json.write(json));
+    }
+
+    private static Bot[] everyDrivetrain() {
+        return new Bot[]{new Bot("tank", 2, null), new Bot("tank", 4, null), new Bot("mecanum", 4, null),
+                new Bot("xdrive", 4, null)};
+    }
+
+    private static void assertPose(double x, double y, double h, double[] p) {
+        assertEquals("x", x, p[0], 1e-6);
+        assertEquals("y", y, p[1], 1e-6);
+        assertEquals("heading", h, p[2], 1e-6);
+    }
+
+    @After
+    public void resetTheRunner() {
+        KineticAuto.reset();
+    }
+
+    // ------------------------------------------------------------------------------------------------ motion
+
+    @Test
+    public void drivesStraightForwardAndBack() {
+        for (Bot b : everyDrivetrain()) {
+            b.move(24, 0, 0);
+            assertPose(24, 0, 0, b.loc.pose());
+            b.move(-30, 0, 0);
+            assertPose(-6, 0, 0, b.loc.pose());
+        }
+    }
+
+    @Test
+    public void mecanumAndXdriveStrafe() {
+        for (Bot b : new Bot[]{new Bot("mecanum", 4, null), new Bot("xdrive", 4, null)}) {
+            b.move(0, 12, 0);
+            assertPose(0, 12, 0, b.loc.pose());
+            b.move(3, -20, 0);
+            assertPose(3, -8, 0, b.loc.pose());
+        }
+    }
+
+    @Test
+    public void aTurnInPlaceMovesOnlyTheHeading() {
+        for (Bot b : everyDrivetrain()) {
+            for (int i = 0; i < 10; i++) b.move(0, 0, Math.PI / 20);
+            assertPose(0, 0, Math.PI / 2, b.loc.pose());
+        }
+    }
+
+    @Test
+    public void anArcEndsWhereTheCircleSays() {
+        for (Bot b : everyDrivetrain()) {
+            // a counterclockwise quarter circle of radius 20 in
+            for (int i = 0; i < 10; i++) b.move(Math.PI, 0, Math.PI / 20);
+            assertPose(20, 20, Math.PI / 2, b.loc.pose());
+        }
+    }
+
+    @Test
+    public void theHeadingWrapsWithTheImu() {
+        Bot b = new Bot("tank", 2, null);
+        for (int i = 0; i < 25; i++) b.move(0, 0, Math.toRadians(10)); // 250 degrees reads as -110
+        assertPose(0, 0, Math.toRadians(-110), b.loc.pose());
+        assertEquals("the turn rate has no jump at the wrap", Math.toRadians(10) / (LOOP_MS / 1000),
+                b.loc.velocity()[2], 1e-6);
+        b.move(10, 0, 0);
+        assertPose(10 * Math.cos(Math.toRadians(-110)), 10 * Math.sin(Math.toRadians(-110)), Math.toRadians(-110),
+                b.loc.pose());
+    }
+
+    @Test
+    public void velocityIsFieldRelative() {
+        Bot b = new Bot("mecanum", 4, null);
+        b.loc.setPose(0, 0, Math.PI / 2);
+        for (FakeWheel w : b.wheels) w.ticksPerS = 10 / IN_PER_TICK;
+        b.loop();
+        assertPose(0, 10, 0, b.loc.velocity());
+    }
+
+    @Test
+    public void setPoseMovesThePoseAndLaterMotionCountsFromIt() {
+        Bot b = new Bot("tank", 2, null);
+        b.move(7, 0, 1.0); // neither the ticks nor the IMU start at zero
+        b.loc.setPose(10, 20, Math.PI / 2);
+        b.move(5, 0, 0);
+        assertPose(10, 25, Math.PI / 2, b.loc.pose());
+        b.loc.reset();
+        assertPose(0, 0, 0, b.loc.pose());
+    }
+
+    @Test
+    public void aVisionResultMovesThePose() {
+        VisionCorrection vision = new VisionCorrection(true, 2.0, 4.0, 250.0, 1.0, 2.0);
+        Bot b = new Bot("tank", 2, vision);
+        for (int i = 0; i < 5; i++) b.move(2, 0, 0);
+        vision.addMeasurement(20, 0, Double.NaN, b.ms, 1); // 10 in ahead of the odometry
+        b.loop();
+        assertTrue(b.loc.correctedThisLoop());
+        assertPose(12, 0, 0, b.loc.pose()); // gain 0.2
+        b.move(4, 0, 0);
+        assertPose(16, 0, 0, b.loc.pose());
+    }
+
+    // ------------------------------------------------------------------------------------------------ real motors
+
+    /** The right motor is mounted mirrored, so it counts down rolling forward; its direction constant undoes that. */
+    @Test
+    public void reversedMotorsCountForwardBeforeAndAfterTheDriveSetsThem() {
+        DcMotorSimple.Direction left = RobotConstants.Drive.FRONT_LEFT_DIRECTION;
+        DcMotorSimple.Direction right = RobotConstants.Drive.FRONT_RIGHT_DIRECTION;
+        try {
+            RobotConstants.Drive.FRONT_LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+            RobotConstants.Drive.FRONT_RIGHT_DIRECTION = DcMotorSimple.Direction.REVERSE;
+            FakeHardwareMap hardware = new FakeHardwareMap();
+            FakeHardwareMap.Motor fl = hardware.motor(RobotConstants.Hardware.FRONT_LEFT);
+            FakeHardwareMap.Motor fr = hardware.motor(RobotConstants.Hardware.FRONT_RIGHT);
+            hardware.imu(RobotConstants.Hardware.IMU);
+            DriveEncoderLocalizer loc = new DriveEncoderLocalizer(hardware.map, project("tank"), null);
+            loc.update(0);
+            fl.rawTicks = 1000;
+            fr.rawTicks = -1000;
+            loc.update(20);
+            assertPose(1000 * IN_PER_TICK, 0, 0, loc.pose());
+            // the drive is built after the localizer and then sets the motor's direction
+            fr.direction = DcMotorSimple.Direction.REVERSE;
+            fl.rawTicks = 1500;
+            fr.rawTicks = -1500;
+            loc.update(40);
+            assertPose(1500 * IN_PER_TICK, 0, 0, loc.pose());
+        } finally {
+            RobotConstants.Drive.FRONT_LEFT_DIRECTION = left;
+            RobotConstants.Drive.FRONT_RIGHT_DIRECTION = right;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ faults
+
+    @Test
+    public void initNamesTheWheelsThatHaveNotCountedYet() {
+        Bot b = new Bot("tank", 2, null);
+        assertEquals("roll the robot to check its encoders; no count yet from frontLeft, frontRight", b.loc.status());
+        b.wheels[1].unplugged = true;
+        b.move(3, 0, 0);
+        assertEquals("roll the robot to check its encoders; no count yet from frontRight", b.loc.status());
+        b.wheels[1].unplugged = false;
+        b.move(3, 0, 0);
+        assertEquals("drive encoders and the hub IMU", b.loc.status());
+    }
+
+    @Test
+    public void anUnpluggedEncoderIsNamedAndThePoseIsLostUntilItCounts() {
+        Bot b = new Bot("tank", 2, null);
+        b.power(0.6);
+        b.wheels[0].unplugged = true;
+        for (int i = 0; i < 16; i++) b.move(0.8, 0, 0);
+        assertEquals("error: the encoder of frontLeft does not count; check its encoder cable", b.loc.status());
+        double[] seen = b.loc.asPoseSource().pose();
+        assertTrue("the auto runner sees no pose", Double.isNaN(seen[0]) && Double.isNaN(seen[1]));
+        assertEquals("the heading still comes from the IMU", 0, seen[2], 0);
+        assertFalse("TeleOp's pose stays a number", Double.isNaN(b.loc.pose()[0]));
+        b.wheels[0].unplugged = false;
+        b.move(0.8, 0, 0);
+        assertEquals("drive encoders and the hub IMU", b.loc.status());
+        assertFalse(Double.isNaN(b.loc.asPoseSource().pose()[0]));
+    }
+
+    @Test
+    public void aCableThatComesLooseLaterIsFound() {
+        Bot b = new Bot("mecanum", 4, null);
+        b.power(0.6);
+        for (int i = 0; i < 10; i++) b.move(0.8, 0, 0);
+        b.wheels[3].unplugged = true;
+        for (int i = 0; i < 16; i++) b.move(0.8, 0, 0);
+        assertTrue(b.loc.status(), b.loc.status().contains("backRight"));
+    }
+
+    @Test
+    public void aRobotPushingOnAWallKeepsItsPose() {
+        Bot b = new Bot("tank", 4, null);
+        b.power(0.8);
+        for (int i = 0; i < 10; i++) b.move(0.8, 0, 0);
+        for (int i = 0; i < 100; i++) b.loop(); // every wheel stands still, with power, for 2 s
+        assertEquals("drive encoders and the hub IMU", b.loc.status());
+    }
+
+    @Test
+    public void aLowPowerThatDoesNotMoveTheRobotIsNotAFault() {
+        Bot b = new Bot("tank", 2, null);
+        b.power(0.2);
+        for (int i = 0; i < 100; i++) b.loop();
+        assertTrue(b.loc.status(), b.loc.status().startsWith("roll the robot"));
+    }
+
+    @Test
+    public void anImuThatDoesNotTurnIsNamed() {
+        for (Bot b : everyDrivetrain()) {
+            // the hub is not mounted as the facings say: the wheels turn 120 degrees and the heading stays 0
+            double r = b.drivetrain.equals("tank") ? TRACK / 2 : (TRACK + WHEELBASE) / 2;
+            for (int i = 0; i < 12; i++) {
+                for (int w = 0; w < b.wheels.length; w++) b.wheels[w].roll((w % 2 == 0 ? -r : r) * Math.toRadians(10));
+                b.loop();
+            }
+            assertTrue(b.loc.status(), b.loc.status().contains("the hub IMU does not see it"));
+            assertTrue(Double.isNaN(b.loc.asPoseSource().pose()[0]));
+        }
+    }
+
+    @Test
+    public void slippingWheelsInATurnAreNotAnImuFault() {
+        Bot b = new Bot("tank", 4, null);
+        for (int i = 0; i < 40; i++) {
+            b.move(0, 0, Math.toRadians(5));
+            for (int w = 0; w < 4; w++) b.wheels[w].roll((w % 2 == 0 ? -1 : 1) * 0.6); // twice the robot's turn
+        }
+        assertEquals("drive encoders and the hub IMU", b.loc.status());
+    }
+
+    @Test
+    public void aSensorThatThrowsLosesThePose() {
+        final boolean[] broken = {false};
+        FakeWheel[] wheels = {new FakeWheel("frontLeft"), new FakeWheel("frontRight")};
+        DriveEncoderLocalizer loc = new DriveEncoderLocalizer(wheels, new Localizers.HeadingSensor() {
+            @Override
+            public double headingRad() {
+                if (broken[0]) throw new IllegalStateException("no reply");
+                return 0;
+            }
+        }, null, project("tank"), null);
+        loc.update(0);
+        assertFalse(Double.isNaN(loc.asPoseSource().pose()[0]));
+        broken[0] = true;
+        loc.update(20);
+        assertTrue(loc.status(), loc.status().startsWith("error: "));
+        assertTrue(Double.isNaN(loc.asPoseSource().pose()[0]));
+    }
+
+    /** The point of losing the pose: Kinetic's auto runner stops the drive instead of chasing a pose that lags. */
+    @Test
+    public void anAutoStopsWhenNoEncoderCounts() {
+        final Bot b = new Bot("tank", 2, null);
+        for (FakeWheel w : b.wheels) w.unplugged = true;
+        final KineticDrivetrain drive = KineticDrivetrains.tank(b.loc.asPoseSource(), TRACK,
+                new KineticDrivetrains.TankOutput() {
+                    @Override
+                    public void drive(double leftInPerS, double rightInPerS) {
+                        b.wheels[0].power = leftInPerS / 60;
+                        b.wheels[1].power = rightInPerS / 60;
+                    }
+                });
+        KineticAuto.configure(drive);
+        KineticAuto.start(KineticCommands.run(new Runnable() {
+            @Override
+            public void run() {
+                drive.driveFieldRelative(40, 0, 0);
+            }
+        }));
+        KineticAuto.update();
+        assertTrue("the auto drives", b.wheels[0].power > 0.5);
+        for (int i = 0; i < 20; i++) {
+            b.loop();
+            KineticAuto.update();
+        }
+        assertFalse("the auto stopped", KineticAuto.isRunning());
+        assertEquals(0, b.wheels[0].power, 0);
+        assertEquals(0, b.wheels[1].power, 0);
+    }
+}

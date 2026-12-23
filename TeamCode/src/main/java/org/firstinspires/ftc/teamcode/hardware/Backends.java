@@ -40,7 +40,6 @@ public final class Backends {
         OTOS,
         DEAD_WHEELS_3,
         DEAD_WHEELS_2,
-        /** The drive-encoder localizer, which arrives with a later lane. */
         DRIVE_ENCODERS
     }
 
@@ -165,10 +164,10 @@ public final class Backends {
 
     /**
      * Builds the selected localizer through {@code Localizers.create}, which keeps throwing on an id it does not
-     * build, with {@code resolved}'s pod ticks (the Pinpoint rule for a Pinpoint). Call it at INIT, with the robot
+     * build, with {@code resolved}'s ticks (the Pinpoint rule for a Pinpoint). Call it at INIT, with the robot
      * still.
      *
-     * @throws IllegalArgumentException for an unknown id, or for {@code driveEncoders} until its localizer ships
+     * @throws IllegalArgumentException for an unknown id
      */
     public static Localizer localizer(HardwareMap hardwareMap, HardwareSelection s, Resolved resolved) {
         HardwareSelection.Odometry o = s.odometry().value;

@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems.localization;
 
 import com.kinetic.Kinetic;
 import com.kinetic.KineticOdometry;
+import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticDrivetrains;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -16,7 +17,7 @@ import org.firstinspires.ftc.teamcode.hardware.Resolved;
 /**
  * Builds the localizer {@code RobotConstants.Localizer.TYPE} names, and holds what every localizer shares: the
  * {@link Base} class (pose, velocity, vision correction, the pose source view, and publishing) and the two small
- * hardware views the dead-wheel localizers read through ({@link Encoder} and {@link HeadingSensor}), which the unit
+ * hardware views the encoder localizers read through ({@link Encoder} and {@link HeadingSensor}), which the unit
  * tests replace with fakes.
  *
  * <p>The type ids are the ones Kinetic's Drive Tuning uses for a localizer, so it reads this setting with no table.
@@ -30,8 +31,10 @@ public final class Localizers {
     public static final String DEAD_WHEELS_3 = "deadWheels3";
     /** One parallel dead wheel, one perpendicular dead wheel, and the hub IMU ({@link TwoDeadWheelLocalizer}). */
     public static final String DEAD_WHEELS_2 = "deadWheels2";
+    /** The drive motors' own encoders and the hub IMU ({@link DriveEncoderLocalizer}): no odometry sensor needed. */
+    public static final String DRIVE_ENCODERS = "driveEncoders";
     /** Every type id {@link #create(HardwareMap, String)} accepts. */
-    public static final String[] TYPES = {PINPOINT, OTOS, DEAD_WHEELS_3, DEAD_WHEELS_2};
+    public static final String[] TYPES = {PINPOINT, OTOS, DEAD_WHEELS_3, DEAD_WHEELS_2, DRIVE_ENCODERS};
 
     /** The name the pose is published under: "Field/Robot", "Robot/Velocity", and "Robot/HeadingDeg". */
     public static final String ODOMETRY_NAME = "Robot";
@@ -45,7 +48,7 @@ public final class Localizers {
     }
 
     /**
-     * The localizer for a type id, built from {@code RobotConstants}, with the pod ticks {@code RobotConstants}
+     * The localizer for a type id, built from {@code RobotConstants}, with the ticks {@code RobotConstants}
      * resolves to ({@link Resolved#fromConstants()}). Call it at INIT, with the robot still: the Pinpoint, OTOS, and
      * hub IMU calibrate their gyros when built.
      *
@@ -56,8 +59,9 @@ public final class Localizers {
     }
 
     /**
-     * As above, with these resolved pod ticks (the robot passes its setup's; null uses
-     * {@link Resolved#fromConstants()}).
+     * As above, with these resolved ticks (the robot passes its setup's; null uses
+     * {@link Resolved#fromConstants()}). The drive encoders' wheel math comes from the Auto Builder project, as the
+     * drive's does.
      *
      * @throws IllegalArgumentException for an id not in {@link #TYPES} (ids are case-sensitive)
      */
@@ -66,13 +70,16 @@ public final class Localizers {
         if (OTOS.equals(type)) return new OtosLocalizer(hardwareMap);
         if (DEAD_WHEELS_3.equals(type)) return new ThreeDeadWheelLocalizer(hardwareMap, resolved);
         if (DEAD_WHEELS_2.equals(type)) return new TwoDeadWheelLocalizer(hardwareMap, resolved);
+        if (DRIVE_ENCODERS.equals(type)) {
+            return new DriveEncoderLocalizer(hardwareMap, KineticAuto.project(), resolved);
+        }
         throw new IllegalArgumentException("RobotConstants.Localizer.TYPE is \"" + type
-                + "\"; use pinpoint, otos, deadWheels3, or deadWheels2.");
+                + "\"; use pinpoint, otos, deadWheels3, deadWheels2, or driveEncoders.");
     }
 
     // ------------------------------------------------------------------------------------------------ hardware views
 
-    /** A dead-wheel encoder, counted positive when its pod rolls forward (parallel) or left (perpendicular). */
+    /** A wheel's encoder, counted positive when it rolls forward (a perpendicular dead wheel: left). */
     public interface Encoder {
         /** Position, in ticks. */
         double position();
@@ -88,9 +95,9 @@ public final class Localizers {
     }
 
     /**
-     * A dead-wheel encoder read through a motor port. The SDK flips a motor's encoder with the motor's direction, so
-     * that is undone first: the drive's motor directions never change the pod, and {@code direction} alone decides it
-     * (REVERSE when the pod counts down while rolling forward or left).
+     * An encoder read through a motor port. The SDK flips a motor's encoder with the motor's direction, so that is
+     * undone first: the drive's motor directions never change a dead wheel, and {@code direction} alone decides it
+     * (REVERSE when the encoder counts down while rolling forward or left).
      */
     public static Encoder motorEncoder(final DcMotorEx motor, final DcMotorSimple.Direction direction) {
         return new Encoder() {
@@ -170,6 +177,14 @@ public final class Localizers {
 
         /** The device's state for {@link #status()} when no error happened. */
         protected abstract String deviceStatus();
+
+        /**
+         * Whether the pose is known to be wrong. The pose source view then gives x and y as "not a number", on which
+         * the auto runner stops the robot; {@link #pose()} keeps the last pose.
+         */
+        protected boolean poseLost() {
+            return false;
+        }
 
         @Override
         public final void update() {
@@ -263,7 +278,8 @@ public final class Localizers {
             public double[] pose() {
                 if (!fresh) update();
                 fresh = false;
-                return new double[]{pose[0], pose[1], pose[2]};
+                boolean lost = poseLost();
+                return new double[]{lost ? Double.NaN : pose[0], lost ? Double.NaN : pose[1], pose[2]};
             }
 
             @Override

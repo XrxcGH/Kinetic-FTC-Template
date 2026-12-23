@@ -266,7 +266,7 @@ public class RobotConstantsTest {
     @Test
     public void choicesUseKnownIds() {
         assertTrue("Localizer.TYPE is a Drive Tuning localizer id: " + RobotConstants.Localizer.TYPE,
-                Arrays.asList("pinpoint", "otos", "deadWheels3", "deadWheels2")
+                Arrays.asList("pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders")
                         .contains(RobotConstants.Localizer.TYPE));
         assertTrue("Vision.BACKEND is limelight or webcam: " + RobotConstants.Vision.BACKEND,
                 Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
