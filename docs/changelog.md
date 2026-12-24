@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- **Kinetic library**: updated from 1.9.9 to 1.9.18. In competition mode, the robot lets go of a held laptop stick at once, and it refuses live connections from websites. The laptop gamepad works in OpModes with a `loop()` method too, and the robot stops when the connection to the laptop ends.
+- **Kinetic library**: updated from 1.9.9 to 1.9.24. In competition mode, the robot lets go of a held laptop stick at once, and it refuses live connections from websites. The laptop gamepad works in OpModes with a `loop()` method too, and the robot stops when the connection to the laptop ends. A power loss during a save no longer loses tuned values, and the dashboard stays connected when the Driver Station sets the Control Hub's clock.
 - **Drive encoders**: `Localizer.TYPE = "driveEncoders"` tracks the robot with the drive motors' encoders and the hub IMU, for tank, mecanum, and X-drive. It names an encoder that does not count or a hub IMU that does not turn, and an auto then stops. It drifts when wheels slip, so an odometry sensor is still better for autos.
 - **Starter kits**: a new project from a goBILDA or REV starter kit now selects `driveEncoders`. Before, INIT stopped because the kits have no Pinpoint.
 - **Setup check**: `auto` warns when it finds only part of a dead-wheel set and falls back to the drive encoders. The missing Pinpoint message names `driveEncoders`.
+- **Unit tests**: a new project from a starter kit, with a tank drive, or with its own Java package passes its unit tests. Before, one or two of them failed.
 - **Auto**: the Driver Station shows the localizer's status while an auto runs.
 
 ## 1.0.0

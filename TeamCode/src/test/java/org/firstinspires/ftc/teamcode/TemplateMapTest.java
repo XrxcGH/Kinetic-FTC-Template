@@ -63,6 +63,8 @@ public class TemplateMapTest {
     /** Drive Tuning's localizer ids (DriveLocalizerKind in Kinetic's protocol.ts). */
     private static final Set<String> LOCALIZERS = new HashSet<String>(Arrays.asList("driveEncoders", "deadWheels2",
             "deadWheels3", "pinpoint", "otos", "octoquad", "teamFactory"));
+    /** The drivetrains this robot code can drive (Backends): New project and the starter kits pick one. */
+    private static final Set<String> DRIVETRAINS = new HashSet<String>(Arrays.asList("mecanum", "xdrive", "tank"));
     private static final Set<String> MEANINGS = new HashSet<String>(Arrays.asList("teamNumber", "teamName",
             "robotName"));
     /**
@@ -405,7 +407,8 @@ public class TemplateMapTest {
         assertEquals("wheel diameter", RobotConstants.Drive.WHEEL_DIAMETER_IN, num(robot.get("wheelDiameterIn")), EPS);
         Map<String, Object> motor = TemplateAssets.obj(robot.get("motor"));
         assertEquals("gear ratio", RobotConstants.Drive.GEAR_RATIO, num(motor.get("gearRatio")), EPS);
-        assertEquals("mecanum", robot.get("drivetrain"));
+        assertTrue("robot.drivetrain " + robot.get("drivetrain") + " is one of " + DRIVETRAINS,
+                DRIVETRAINS.contains(robot.get("drivetrain")));
     }
 
     // ------------------------------------------------------------------------------------------------ hardware

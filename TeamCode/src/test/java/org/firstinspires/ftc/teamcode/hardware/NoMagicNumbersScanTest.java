@@ -21,7 +21,9 @@ import static org.junit.Assert.assertTrue;
  * {@code Math.PI}. Every other number comes from Catalog, the SDK, a library constant, or a field (design 8.3).
  */
 public class NoMagicNumbersScanTest {
-    private static final String DIR = "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/";
+    /** The hardware package's folder (New project may move the package, and the files move with it). */
+    private static final String DIR = "TeamCode/src/main/java/"
+            + Derived.class.getPackage().getName().replace('.', '/') + "/";
     private static final Set<Double> ALLOWED = new HashSet<Double>(Arrays.asList(0.0, 1.0, 25.4, 60.0, 360.0));
     private static final Pattern NUMBER =
             Pattern.compile("(?<![\\w.])(\\d+(?:\\.\\d*)?(?:[eE][-+]?\\d+)?)[fFdDlL]?(?![\\w.])");
