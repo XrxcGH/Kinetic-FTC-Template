@@ -5,6 +5,7 @@ import com.kinetic.KineticGains;
 import com.kinetic.KineticMechanismControl;
 import com.kinetic.KineticMechanismView;
 import com.kinetic.auto.KineticCommand;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -125,6 +126,9 @@ public class Turret {
     private double goalDeg = Double.NaN;
     private double manualPower = Double.NaN;
     private double power;
+    private final EncoderWatch encoderWatch = new EncoderWatch();
+    /** Why the turret is switched off; null when all is well. */
+    private String problem;
 
     /** The turret on the robot (Robot builds it only when {@code Turret.ENABLED} is true). */
     public Turret(HardwareMap hardwareMap) {
@@ -223,6 +227,8 @@ public class Turret {
     public void zeroHere() {
         zeroTicks = io.positionTicks();
         zeroKnown = true;
+        problem = null;
+        encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -240,7 +246,15 @@ public class Turret {
         if (setpoint != null) control.goTo(setpoint.degrees());
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
         else if (!Double.isNaN(manualPower)) control.power(manualPower);
-        send(control.update(io.positionTicks() - zeroTicks, io.velocityTicksPerSec(), io.batteryVolts()));
+        double ticks = io.positionTicks();
+        double p = control.update(ticks - zeroTicks, io.velocityTicksPerSec(), io.batteryVolts());
+        if (problem == null && encoderWatch.stuck(KineticCommands.nowS(), ticks, control.appliedVolts(), 0,
+                EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Turret.TOLERANCE_DEG))) {
+            // nobody knows the turret's angle any more: off until the next INIT, with the turret facing forward
+            problem = EncoderWatch.message(NAME) + ". Turn it to face forward before the next INIT";
+            zeroKnown = false;
+        }
+        send(problem == null ? p : 0);
         barrel.angle(DRAW_FORWARD_DEG + control.position()).targetAngle(DRAW_FORWARD_DEG + goal()); // NaN hides
         view.send();
     }
@@ -260,7 +274,12 @@ public class Turret {
 
     /** True when the turn is finished at the target (false while driven by {@link #manual(double)}). */
     public boolean atTarget() {
-        return control.atTarget();
+        return problem == null && control.atTarget();
+    }
+
+    /** Why the turret is switched off, in plain words for the Driver Station; null when all is well. */
+    public String problem() {
+        return problem;
     }
 
     /** The turret's angle in degrees, counterclockwise from forward (from the last update). */

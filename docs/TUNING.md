@@ -65,6 +65,20 @@ For each mechanism you use:
 
 Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mechanisms page needs the robot on blocks, or the mechanism free to move. See [Mechanisms](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/mechanisms.md) for each step.
 
+### When a mechanism switches itself off
+
+A lift that cannot count its own height is dangerous: it pushes until something stops it. So the lift, the arm, and the turret watch their encoders. When the motor pushes and the encoder stands still, the motor gets no power any more, and the Driver Station shows `Mechanism problem` with the reason. Check, in this order:
+
+1. The encoder cable, at the motor and at the hub.
+2. Whether the mechanism is jammed, or the goal is past its end stop.
+3. The gains. A lift much heavier than `KG` says cannot leave its bottom stop.
+
+It stays off until the next INIT. The lift and the arm then home again.
+
+A raised lift or arm that is switched off only has the motor brake. The brake slows it, but a heavy one can still come down by itself. Keep hands out from under it.
+
+The watch has limits. Once the encoder has counted, a push of less than 2 volts more than before is not noticed, because a heavy load looks the same. The flywheel and the intake have no such watch. All of this was tested with simulated mechanisms, not on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
+
 ## Vision
 
 Turn on `Vision.ENABLED`, pick `Vision.BACKEND`, and measure the camera's position on the robot (`Vision.CAMERA_*`). The Vision page has a camera pose helper. The Vision check OpMode on the Driver Station shows the tags the camera sees and the pose it measures next to the odometry pose. Turn on `Vision.FUSION_ENABLED` only after the camera position is right. With it off, vision never moves the localizer. The Kinetic app shows the fused pose beside the odometry pose, so you can compare them first.

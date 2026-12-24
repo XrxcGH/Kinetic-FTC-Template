@@ -35,6 +35,9 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * zero is kept in a static field, so TeleOp keeps the zero that the autonomous found. While the switch reads pressed,
  * the lift never drives further down.
  *
+ * <p>Safety: when the motors push but the encoder does not count, {@link EncoderWatch} switches the lift off, and
+ * {@link #problem()} says why.
+ *
  * <p>The motors run in RUN_WITHOUT_ENCODER (the gains are volts; the hub's own speed loop would stack under this one)
  * and brake at zero power. Publishes "Lift/..." through the controller (Setpoint, Goal, Measured, Output, AtTarget,
  * Error, Velocity, and AppliedVolts) and the drawing "Lift/State" ({@link KineticMechanismView}).
@@ -158,6 +161,7 @@ public class Lift {
     private final LiftIO io;
     private final KineticMechanismControl control;
     private final Homing homing = new Homing();
+    private final EncoderWatch encoderWatch = new EncoderWatch();
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament stage;
     private Setpoint setpoint;
@@ -181,7 +185,10 @@ public class Lift {
                 .profile(RobotConstants.Mechanisms.Lift.MAX_VELOCITY, RobotConstants.Mechanisms.Lift.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.STATIC);
         applyGains();
-        if (zeroKnown) homing.markHomed();
+        if (zeroKnown) {
+            homing.markHomed();
+            encoderWatch.restart(true);
+        }
         double top = Math.max(RobotConstants.Mechanisms.Lift.MAX_IN, 0);
         view = Kinetic.mechanismView(NAME, DRAW_WIDTH_IN, DRAW_BASE_IN + top + 2);
         stage = view.root("Base", DRAW_WIDTH_IN / 2, 1).ligament("Stage", DRAW_BASE_IN, 90).minLength(DRAW_BASE_IN)
@@ -288,8 +295,26 @@ public class Lift {
         control.tolerance(RobotConstants.Mechanisms.Lift.TOLERANCE_IN).limitReverse(bottom);
         if (setpoint != null) control.goTo(setpoint.inches());
         else if (!Double.isNaN(goalIn)) control.goTo(goalIn);
-        send(control.update(pos - zeroTicks, vel, batt));
+        double p = control.update(pos - zeroTicks, vel, batt);
+        if (encoderWatch.stuck(KineticCommands.nowS(), pos, control.appliedVolts(), RobotConstants.Mechanisms.Lift.KG,
+                EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN))) {
+            giveUp();
+        } else {
+            send(p);
+        }
         draw();
+    }
+
+    /**
+     * Switches the lift off because its encoder does not count (or the lift is jammed): nobody knows how high it is, so
+     * zero is forgotten too. The motors get no power and brake. A brake only slows a raised lift: a heavy one can slide
+     * down by itself, so keep hands out from under it. It stays off until {@link #rehome()} or the next OpMode.
+     */
+    private void giveUp() {
+        zeroKnown = false;
+        control.stop();
+        homing.fail(EncoderWatch.message(NAME));
+        send(0);
     }
 
     private void send(double p) {
@@ -308,6 +333,7 @@ public class Lift {
         zeroTicks = ticks;
         zeroKnown = true;
         homing.markHomed();
+        encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -331,9 +357,14 @@ public class Lift {
         return homing.homed();
     }
 
-    /** True when homing gave up after {@code HOME_TIMEOUT_S} (the motors are off; check the lift, then rehome()). */
+    /** True when the lift gave up: homing failed, or its encoder did not count (the motors are off; see problem()). */
     public boolean homingFailed() {
         return homing.state() == Homing.State.FAILED;
+    }
+
+    /** Why the lift is switched off, in plain words for the Driver Station; null when all is well. */
+    public String problem() {
+        return homing.problem();
     }
 
     /** Where the lift is, in inches above zero (from the last update). */

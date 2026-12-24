@@ -146,6 +146,7 @@ public final class Robot {
     private boolean started;
     private boolean fixPending;
     private boolean poseWasLost;
+    private String loggedProblem = "";
 
     // ------------------------------------------------------------------------------------------------ building
 
@@ -340,6 +341,7 @@ public final class Robot {
             if (intake != null) intake.update();
             if (claw != null) claw.update();
             superstructure.update();
+            watchMechanisms();
         }
         fillState();
 
@@ -355,14 +357,23 @@ public final class Robot {
     /** Logs one line when the pose is lost after START, so the reason can be read after the match too. */
     private void watchPose() {
         boolean lost = started && localizer.poseLost();
-        if (lost && !poseWasLost) {
-            try {
-                Kinetic.log("error", NAME, "The robot does not know where it is. " + localizer.status());
-            } catch (RuntimeException ignored) {
-                // the log line is a courtesy; the auto stops either way
-            }
-        }
+        if (lost && !poseWasLost) logProblem("The robot does not know where it is. " + localizer.status());
         poseWasLost = lost;
+    }
+
+    /** Logs one line when a mechanism is switched off. */
+    private void watchMechanisms() {
+        String problem = superstructure.problem();
+        if (!problem.isEmpty() && !problem.equals(loggedProblem)) logProblem(problem);
+        loggedProblem = problem;
+    }
+
+    private static void logProblem(String line) {
+        try {
+            Kinetic.log("error", NAME, line);
+        } catch (RuntimeException ignored) {
+            // the log line is a courtesy; the Driver Station shows the problem either way
+        }
     }
 
     /**
@@ -434,11 +445,12 @@ public final class Robot {
     }
 
     /**
-     * True when an enabled mechanism or camera could not start, the camera stopped answering, or the localizer's pose
-     * is not trusted.
+     * True when an enabled mechanism or camera could not start, a mechanism was switched off, the camera stopped
+     * answering, or the localizer's pose is not trusted.
      */
     public boolean fault() {
-        return faultAtInit || localizer.poseLost() || "ERROR".equals(vision.status());
+        return faultAtInit || localizer.poseLost() || !superstructure.problem().isEmpty()
+                || "ERROR".equals(vision.status());
     }
 
     // ------------------------------------------------------------------------------------------------ parts

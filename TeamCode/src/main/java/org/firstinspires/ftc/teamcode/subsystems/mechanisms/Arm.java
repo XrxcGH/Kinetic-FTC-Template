@@ -166,6 +166,7 @@ public class Arm {
     private final ArmInputs inputs = new ArmInputs();
     private final KineticMechanismControl control;
     private final Homing homing = new Homing();
+    private final EncoderWatch encoderWatch = new EncoderWatch();
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament link;
     private Setpoint setpoint;
@@ -190,7 +191,10 @@ public class Arm {
         control.gains().gravity(KineticGains.Gravity.COSINE)
                 .cosineZero(RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG, 180 / Math.PI);
         applyGains();
-        if (zeroKnown) homing.markHomed();
+        if (zeroKnown) {
+            homing.markHomed();
+            encoderWatch.restart(true);
+        }
         view = Kinetic.mechanismView(NAME, DRAW_SIZE_IN, DRAW_SIZE_IN);
         link = view.root("Pivot", DRAW_SIZE_IN / 2, DRAW_SIZE_IN / 2).ligament("Arm", DRAW_LENGTH_IN, 0).weight(6);
     }
@@ -300,8 +304,27 @@ public class Arm {
         if (setpoint != null) control.goTo(setpoint.degrees());
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
         double power = control.update(inputs.positionTicks - zeroTicks, inputs.velocityTicks, inputs.batteryVolts);
-        send(power * batt); // the motor gets power times the battery volts the IO reported
+        double gravityVolts = RobotConstants.Mechanisms.Arm.KG
+                * Math.cos(Math.toRadians(control.position() - RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG));
+        if (encoderWatch.stuck(KineticCommands.nowS(), inputs.positionTicks, power * batt, gravityVolts,
+                EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG))) {
+            giveUp();
+        } else {
+            send(power * batt); // the motor gets power times the battery volts the IO reported
+        }
         draw();
+    }
+
+    /**
+     * Switches the arm off because its encoder does not count (or the arm is jammed): nobody knows its angle, so zero is
+     * forgotten too. The motor gets no power and brakes. A brake only slows a raised arm: a heavy one can swing down by
+     * itself, so keep hands away. It stays off until {@link #rehome()} or the next OpMode.
+     */
+    private void giveUp() {
+        zeroKnown = false;
+        control.stop();
+        homing.fail(EncoderWatch.message(NAME));
+        send(0);
     }
 
     private void send(double v) {
@@ -320,6 +343,7 @@ public class Arm {
         zeroTicks = ticks;
         zeroKnown = true;
         homing.markHomed();
+        encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -344,9 +368,14 @@ public class Arm {
         return homing.homed();
     }
 
-    /** True when homing gave up after {@code HOME_TIMEOUT_S} (the motor is off; check the arm, then rehome()). */
+    /** True when the arm gave up: homing failed, or its encoder did not count (the motor is off; see problem()). */
     public boolean homingFailed() {
         return homing.state() == Homing.State.FAILED;
+    }
+
+    /** Why the arm is switched off, in plain words for the Driver Station; null when all is well. */
+    public String problem() {
+        return homing.problem();
     }
 
     /** The arm's angle in degrees above zero (from the last update). */

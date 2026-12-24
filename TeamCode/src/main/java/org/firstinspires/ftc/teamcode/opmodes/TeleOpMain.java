@@ -175,6 +175,7 @@ public class TeleOpMain extends OpMode {
         if (!robot.offMechanisms().isEmpty()) {
             telemetry.addData("Mechanisms off", robot.offMechanisms() + " (see the Kinetic log)");
         }
+        addProblem(telemetry, robot);
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Drive", robot.localizer().headingLost() && mode == Kinetic.DriveMode.FIELD
@@ -186,6 +187,12 @@ public class TeleOpMain extends OpMode {
         // during INIT the report's Device status section already shows the localizer's status
         if (s.mode != RobotState.Mode.INIT) telemetry.addData("Localizer", robot.localizer().status());
         telemetry.addData("Vision", robot.vision().status());
+    }
+
+    /** The Driver Station line for a mechanism that was switched off while the robot runs (TeleOp and Auto). */
+    static void addProblem(Telemetry telemetry, Robot robot) {
+        String problem = robot.superstructure().problem();
+        if (!problem.isEmpty()) telemetry.addData("Mechanism problem", problem);
     }
 
     /**

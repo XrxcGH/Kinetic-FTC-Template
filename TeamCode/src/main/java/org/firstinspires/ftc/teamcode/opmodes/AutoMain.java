@@ -121,6 +121,7 @@ public class AutoMain extends KineticAutoOpMode {
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Superstructure", s.superstructure);
+        TeleOpMain.addProblem(telemetry, r);
         if (r.localizer().poseLost()) {
             telemetry.addLine("The robot does not know where it is, so the auto stopped the drive.");
         }

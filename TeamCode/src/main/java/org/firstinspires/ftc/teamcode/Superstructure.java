@@ -298,6 +298,25 @@ public final class Superstructure {
                 && (turret == null || turret.atTarget()) && (flywheel == null || flywheel.atSpeed());
     }
 
+    /**
+     * Why mechanisms are switched off, for the Driver Station, such as "Lift: homing failed: ..."; empty when all is
+     * well.
+     */
+    public String problem() {
+        StringBuilder out = null;
+        out = problem(out, Lift.NAME, lift == null ? null : lift.problem());
+        out = problem(out, Arm.NAME, arm == null ? null : arm.problem());
+        out = problem(out, Turret.NAME, turret == null ? null : turret.problem());
+        return out == null ? "" : out.toString();
+    }
+
+    private static StringBuilder problem(StringBuilder out, String name, String why) {
+        if (why == null) return out;
+        if (out == null) out = new StringBuilder();
+        else out.append(". ");
+        return out.append(name).append(": ").append(why);
+    }
+
     /** True once SCORE released the piece (false in every other state). */
     public boolean released() {
         return state == State.SCORE && released;

@@ -8,7 +8,12 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * <pre>
  *   HOMING --switch pressed, or stalled for stallS--&gt; HOMED   (the mechanism zeroes its encoder here)
  *   HOMING --longer than timeoutS--------------------&gt; FAILED  (motor off; restart() tries again)
+ *   HOMING --with a switch, still for NO_COUNT_S------&gt; FAILED  (the encoder, the switch, or the mechanism is broken)
+ *   any    --fail(): the encoder stood still while the motor pushed--&gt; FAILED
  * </pre>
+ *
+ * <p>With no switch, a dead encoder looks exactly like a mechanism that rests on its stop, so homing cannot notice it.
+ * The first move does ({@link EncoderWatch}).
  *
  * <p>Stall detection counts the mechanism as stopped once its speed stays at or below the stall speed for the stall
  * time, so a mechanism that is already resting on its stop homes after the stall time. Times come from the caller
@@ -26,7 +31,15 @@ final class Homing {
         FAILED
     }
 
+    /**
+     * With a limit switch: an encoder that stands still this long (seconds) while homing pushes, with the switch not
+     * pressed, ends homing. Without this, a broken switch would leave the motor pushing until the timeout.
+     */
+    static final double NO_COUNT_S = 1.0;
+
     private State state = State.HOMING;
+    /** Why homing failed, for the Driver Station; null unless FAILED. */
+    private String problem;
     private double startS = Double.NaN;
     private double stillSinceS = Double.NaN;
 
@@ -42,6 +55,19 @@ final class Homing {
     /** True once zero is known. */
     public boolean homed() {
         return state == State.HOMED;
+    }
+
+    /**
+     * Why the motor is off, in plain words, or null when all is well.
+     */
+    public String problem() {
+        return problem;
+    }
+
+    /** Gives up for this reason: zero is not known any more, and the motor stays off until {@link #restart()}. */
+    public void fail(String why) {
+        state = State.FAILED;
+        problem = why;
     }
 
     /**
@@ -63,25 +89,34 @@ final class Homing {
             startS = nowS;
             stillSinceS = nowS;
         }
+        boolean moving = !(Math.abs(velocityTicksPerSec) <= stallTicksPerSec); // NaN counts as moving
+        if (moving) stillSinceS = nowS;
         if (useLimitSwitch) {
-            if (limitPressed) state = State.HOMED;
-        } else {
-            boolean moving = !(Math.abs(velocityTicksPerSec) <= stallTicksPerSec); // NaN counts as moving
-            if (moving) stillSinceS = nowS;
-            else if (nowS - stillSinceS >= stallS) state = State.HOMED;
+            if (limitPressed) {
+                state = State.HOMED;
+            } else if (nowS - stillSinceS > NO_COUNT_S) {
+                fail("homing failed: the encoder stands still and the limit switch is not pressed. Check the encoder "
+                        + "cable, the switch, and whether it is jammed");
+            }
+        } else if (!moving && nowS - stillSinceS >= stallS) {
+            state = State.HOMED;
         }
-        if (state == State.HOMING && nowS - startS > timeoutS) state = State.FAILED;
+        if (state == State.HOMING && nowS - startS > timeoutS) {
+            fail("homing failed: it did not reach its bottom stop in " + timeoutS + " s");
+        }
         return state;
     }
 
     /** Zero is known (a zero carried over from an earlier OpMode, or set by hand). */
     public void markHomed() {
         state = State.HOMED;
+        problem = null;
     }
 
     /** Forgets zero and starts homing again on the next {@link #step}. */
     public void restart() {
         state = State.HOMING;
+        problem = null;
         startS = Double.NaN;
         stillSinceS = Double.NaN;
     }
