@@ -51,7 +51,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 - [ ] **5.1** Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
 - [ ] **5.2** Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
-- [ ] **5.3** Run the auto Square test: the robot finishes where it started. It ended ____ in from the start
+- [ ] **5.3** Run the auto Square test: the robot finishes where it started (a tank drive ends near it, turned about 90 degrees; leave 12 in more floor on every side). It ended ____ in from the start
 - [ ] **5.4** Run it again for the other alliance: it mirrors the paths. Result: ____
 - [ ] **5.5** After an auto, INIT "TeleOp" within 30 seconds: field-centric forward is away from the alliance's wall, with no reset heading press
 - [ ] **5.6** Competition mode picker: with competition mode on, gamepad 1's D-pad changes the auto, X picks blue, and B picks red

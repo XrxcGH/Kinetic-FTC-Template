@@ -26,9 +26,11 @@ Install Kinetic from its [latest release](https://github.com/XrxcGH/Kinetic-Dash
 
 ## 2. Make your project
 
-In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name, your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
+In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name (use plain letters, digits, `-`, and `_`), your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
 
-To do it by hand instead, download or clone this repository, then edit three lines in `RobotConstants.Team`:
+On Windows, the whole path of the project folder must have only plain English letters: a folder like `Équipe` or a Windows user name with an accent makes the build stop with "Your project path contains non-ASCII characters". Use a short folder such as `C:\FTC` then.
+
+To do it by hand instead, press **Use this template** on GitHub or clone this repository, then edit three lines in `RobotConstants.Team`:
 
 | Constant | Placeholder | Put in |
 |---|---|---|
@@ -36,13 +38,13 @@ To do it by hand instead, download or clone this repository, then edit three lin
 | `NAME` | `"XXXX"` | Your team name. |
 | `ROBOT_NAME` | `"Robot"` | Your robot's name. |
 
-You also have to copy the Kinetic robot library into `TeamCode/src/main/java/com/kinetic`. Kinetic's Code & Deploy page does it with **Install Kinetic into this project**. Never edit the files in that folder: Kinetic replaces them when the library updates.
+The Kinetic robot library is already included, in `TeamCode/src/main/java/com/kinetic`. When your Kinetic app is newer, its Code & Deploy page offers **Update Kinetic in this project**. Never edit the files in that folder: Kinetic replaces them when the library updates.
 
 ## 3. Open it in Android Studio
 
 Open the project folder (the one that holds `gradlew` and `TeamCode`). Android Studio syncs Gradle, which downloads the FTC SDK the first time. When it finishes, build once with **Build > Make Project**.
 
-To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass before you change anything.
+To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass, now and after you changed the constants.
 
 ## 4. Name the hardware in the Driver Station configuration
 
@@ -52,7 +54,7 @@ If you would rather keep your own names, change the strings in `RobotConstants.H
 
 ## 5. Tell the code what your robot has
 
-Open `RobotConstants.java`. Each line below is one choice, and everything that follows from it is worked out for you.
+Open `RobotConstants.java`. Each line below is one choice, and the numbers that follow from it are worked out for you, except one: the top wheel speed the autos use is in `kinetic.project.json`. When you change the motor, the gear ratio, or the wheel here, change them in the Auto Builder too (Project settings, then the Robot tab). INIT warns when the two do not agree.
 
 | Constant | Set it to | Shipped value |
 |---|---|---|
@@ -86,11 +88,13 @@ The mechanisms' ticks fields (`Mechanisms.Lift.TICKS_PER_IN` and the others) are
 
 ## 6. Deploy
 
+> This template was tested with unit tests, simulated parts, and builds on a laptop, but not yet on a real Control Hub. For the first run, put the robot on blocks so its wheels are off the ground, keep hands away from everything that moves, and know where STOP is.
+
 Connect the Control Hub (a USB cable, or its Wi-Fi), then press Run in Android Studio, or use Kinetic's Code & Deploy page. The first deploy takes a few minutes.
 
 ## 7. Read the INIT report
 
-On the Driver Station, choose **TeleOp** or **Auto** and press INIT. The screen shows a Setup section: what the code decided from your choices. A real report looks like this:
+On the Driver Station, choose **TeleOp** or **Auto** and press INIT. The screen shows a Setup section: what the code decided from your choices. Here is an example report:
 
 ```
 Setup:
@@ -124,7 +128,7 @@ Drive (mecanum): no motor named "backLeft". Configured motors: frontLeft, frontR
 Odometry (pinpoint): no goBILDA Pinpoint named "pinpoint". Configured odometry devices: none. Configure it, or set Localizer.TYPE to the odometry the robot has ("driveEncoders" when it has no odometry sensor).
 ```
 
-An error on the camera, the light, or a mechanism turns only that part off. TeleOp shows a `Mechanisms off` line that names what is off, and the Kinetic log has the reason.
+An error on the camera, the light, or a mechanism turns only that part off. The Driver Station shows a `Mechanisms off` line that names what is off, and at INIT the reason too.
 
 The report also goes to Kinetic. Each choice and each derived number is sent as a topic under `Setup/`, named for the constant it comes from:
 
@@ -148,7 +152,7 @@ Do this before the first auto. Until Drive Tuning has run, the project's drive k
 
 ## 10. Run an auto
 
-The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start, then press START. See [AUTOS.md](AUTOS.md).
+The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start, then press START. See [AUTOS.md](AUTOS.md). The two examples are tests, not match autos: see [Before you use one in a match](AUTOS.md#before-you-use-one-in-a-match).
 
 ## 11. Drive in TeleOp
 
@@ -162,5 +166,6 @@ Choose **TeleOp**, INIT, then START. The driver's controls are in [CONTROLS.md](
 | A wheel spins backward | The Drive Tuning directions test, or flip the matching `Drive.*_DIRECTION` constant. |
 | The robot drives crooked in an auto | Run Drive Tuning, or check `Localizer.PINPOINT_X_DIRECTION` and `PINPOINT_Y_DIRECTION`. |
 | An auto stops early, or `Localizer` shows an error | With `driveEncoders`, see [Drive encoders](HARDWARE.md#drive-encoders): an encoder cable, or the hub facings. |
+| The build stops with `could not open '...jvm.cfg'` or an error about `JAVA_HOME` | `JAVA_HOME` points to a Java that is gone. In a terminal, set it to Android Studio's own Java (its `jbr` folder) or to a JDK 17, then open a new terminal. |
 | A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
 | Match day | [COMPETITION.md](COMPETITION.md). |

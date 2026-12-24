@@ -2,7 +2,7 @@
 
 Every device the code uses has a name in the Driver Station configuration, and the code finds each device by that name. The names below are the ones in `RobotConstants.Hardware`. A name in the active configuration must match its constant exactly: capitals and spaces count.
 
-To rename a device, change either side: the name in the configuration, or the string in `RobotConstants.Hardware`. Nothing else in the code holds a device name. The unit test `DocsHardwareTableTest` fails when the table below and `RobotConstants.Hardware` disagree, so update both together.
+To rename a device, change either side: the name in the configuration, or the string in `RobotConstants.Hardware`. Nothing else in the code holds a device name. The table below shows the shipped names, so update it when you change one.
 
 ## Configuration names
 
@@ -124,6 +124,10 @@ What it checks while the robot runs:
 An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Test each new auto with room around the robot. TeleOp keeps driving.
 
 ## When the position sensor drops out
+
+**At START.** Wait until the Device status line says `READY` before you press START. When the sensor is not ready yet, the auto waits up to a second for it, with the robot standing still. If it is still not ready then, the auto ends with an error and does not drive.
+
+**The mechanisms.** When the auto ends this way, the flywheel and the intake stop. A raised lift or arm holds its place, and the claw keeps its piece.
 
 A cable can come loose in a match. The robot then does not know where it is, and an auto that drives on could hit something. So the code checks every reading of every localizer:
 

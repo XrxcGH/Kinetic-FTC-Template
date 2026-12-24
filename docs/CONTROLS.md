@@ -1,6 +1,6 @@
 # Controls
 
-Every button comes from `RobotConstants.Controls`. To move an action to another button, change its constant and redeploy. The TeleOp code holds no button of its own. The unit test `DocsControlsTableTest` fails when the table below and `RobotConstants.Controls` disagree, so update both together.
+Every button comes from `RobotConstants.Controls`. To move an action to another button, change its constant and redeploy. The TeleOp code holds no button of its own. The table below shows the shipped buttons, so update it when you change one: your drivers read it.
 
 ## Constants
 

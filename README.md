@@ -2,9 +2,13 @@
 
 A starter robot project for FIRST Tech Challenge, written in Java for Android Studio. It drives a mecanum, X-drive, or tank robot in TeleOp, runs autonomous routines you draw in the [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard) Auto Builder, and has example mechanisms you switch on one at a time. It builds and passes its unit tests out of the box, with placeholders for your team.
 
+> **What was tested:** unit tests, simulated sensors and mechanisms, and builds, all on a laptop. The template has not been tried on a real Control Hub or a real robot yet. Do every first run with the wheels off the ground and a hand on STOP.
+
 Everything you change is in one file, `RobotConstants.java`. One state machine, `Superstructure`, runs every mechanism, so drivers and autos ask for a job ("intake", "score") and do not move each mechanism themselves.
 
 **New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes about three hours from nothing to a robot that drives and runs an auto.
+
+**Which copy to use:** Kinetic's **New project…** gives you the copy that fits your Kinetic app. By hand, press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
 
 ## Contents
 
@@ -93,7 +97,7 @@ Kinetic copies its robot library into `com/kinetic` and replaces it when the lib
 | `Localizer` | Which localizer, and its offsets, scalars, and directions. |
 | `Mechanisms` | One section for each example mechanism, each with an `ENABLED` switch. |
 | `Vision` | The camera, its position on the robot, and pose correction. |
-| `Field` | The field preset and the default alliance. |
+| `Field` | The default alliance. |
 | `Controls` | Deadbands and the buttons. |
 | `Auto` | The auto to run when nobody picks one. |
 
@@ -112,6 +116,7 @@ Keep to the file's rules so Kinetic can write values back: one field per line, a
 | Distances are off | `Drive.WHEEL_DIAMETER_IN` and `Drive.GEAR_RATIO`, then Drive Tuning. |
 | The pose drifts or turns the wrong way | The pod offsets and directions in `Localizer`, then Drive Tuning. |
 | The robot drives crooked in an auto | Drive Tuning. The project's drive kV is `0` until you run it. |
+| INIT warns that autos would drive too fast or too slowly | The motor speed, gear ratio, and wheel diameter in the Auto Builder's Project settings, Robot tab. |
 | A mechanism moves the wrong way | Its direction constant under `Mechanisms.<Name>`. |
 | A button collides with another | The `Controls` constants. The INIT report warns when one gamepad has two actions on one button. |
 | Field-centric forward is wrong | Point the robot away from the drivers before START, or press the reset heading button. |
@@ -134,7 +139,7 @@ Every tunable value has a label, units, and a range, so the Kinetic app can chan
 |---|---|
 | FTC SDK 12.0.0 | `build.dependencies.gradle`. Gradle downloads it. |
 | AndroidX AppCompat 1.2.0 | `build.dependencies.gradle`. |
-| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. |
+| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. It also packs your computer's user name and computer name. See [Security](https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/SECURITY.md). |
 | JUnit 4.13.2 and the Kinetic test kit | Unit tests only. The test kit is `TeamCode/libs/kinetic-testkit.jar`. |
 
 Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows).
@@ -149,14 +154,14 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 - [ ] `Drive.WHEEL_DIAMETER_IN` is measured.
 - [ ] INIT shows a Setup report with no errors.
 - [ ] Drive Tuning has run, and its results are written to the code.
-- [ ] `Field.PRESET` and `Field.ALLIANCE` are right for your field.
+- [ ] The field in the Auto Builder's Project settings (`fieldPreset` in `kinetic.project.json`) and `Field.ALLIANCE` are right.
 - [ ] The unit tests pass.
 
 ## Moving to next season
 
 1. Update the FTC SDK. Take the new FtcRobotController and the version numbers in `build.dependencies.gradle` from FIRST's release, and keep your `TeamCode` folder. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
 2. Update the Kinetic app, and let it update the robot library in `com/kinetic`.
-3. Set `Field.PRESET` to the new season's preset id, and redraw your autos in the Auto Builder.
+3. In the Auto Builder's Project settings, pick the new season's field (`fieldPreset` in `kinetic.project.json`), and redraw your autos.
 4. Rewrite the `Superstructure` states, the mechanism setpoints, and the named commands for the new game.
 5. Run Drive Tuning again only if the drivetrain changed. Run the Mechanisms page again for any mechanism that changed.
 

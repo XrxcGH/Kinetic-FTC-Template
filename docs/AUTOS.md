@@ -14,7 +14,7 @@ Everything the Auto Builder makes is in `TeamCode/src/main/assets/kinetic`:
 
 Save from the Auto Builder to the project, then build and deploy, and the files travel with the robot code. **Send to robot** puts a copy on the robot's own storage without a rebuild, and on the robot the newer copy of each file wins. Before an event, save to the project and deploy, so the code in Git is what runs.
 
-The project's field and frame are `fieldPreset` and `frame` in `kinetic.project.json`. `RobotConstants.Field.PRESET` names the field preset the robot's own field drawings use. Set both to the preset your autos use.
+The project's field and frame are `fieldPreset` and `frame` in `kinetic.project.json`. Set them in the Auto Builder's Project settings.
 
 ## The examples
 
@@ -25,9 +25,15 @@ Both start by running the `stow` command, and both run on an empty field. Positi
 | `Drive forward and park` | Stows, then follows the path `Drive forward`: 24 in straight ahead, from (60, 12) to (60, 36), facing 90 degrees the whole way. |
 | `Square test` | Stows, then follows four 24 in legs with the heading held: `Square forward` from (60, 12) to (60, 36), `Square left` to (36, 36), `Square back` to (36, 12), and `Square right` back to (60, 12). |
 
-Use `Square test` to check the localizer and the follower: the robot should finish where it started. If it ends short or off to a side, run Drive Tuning ([TUNING.md](TUNING.md)).
+**With a tank drive**, the robot cannot slide sideways, so it turns through the corners of `Square test`. It ends about 90 degrees away from its start heading and an inch or two off, and it swings a few inches outside the square. Leave an extra 12 in of clear floor on every side.
+
+Use `Square test` to check the localizer and the follower: the robot should finish where it started (a tank drive: near it). If it ends short or off to a side, run Drive Tuning ([TUNING.md](TUNING.md)).
 
 At START, the auto sets the localizer's pose to the auto's starting pose, so put the robot on the first path's start point with the heading the path expects. The first auto by name runs when nobody picks one, unless `RobotConstants.Auto.DEFAULT_AUTO` names another.
+
+### Before you use one in a match
+
+The examples are for a first test. They are not legal starts for a match. In the 2026-2027 season, rule G304 says that a robot must touch the field wall at the start. The examples start with the robot's center 12 in from the wall, so the back of an 18 in robot is 3 in away from it. For your own auto, put the first waypoint half your robot's length from the wall (9 in for an 18 in robot, with its back to the wall). Rules change, so read the current [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual).
 
 ## Named commands
 
