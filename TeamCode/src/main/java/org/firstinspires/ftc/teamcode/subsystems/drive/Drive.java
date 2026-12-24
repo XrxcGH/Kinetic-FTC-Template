@@ -36,6 +36,12 @@ public interface Drive extends KineticDrivetrain {
     /** Stops every wheel. */
     void stop();
 
+    /**
+     * How fast the wheels roll, whichever way: the mean over the driven wheels in inches per second, from the last
+     * {@link #update()}; 0 when the wheel diameter, gearing, or motor ticks are not usable.
+     */
+    double wheelSpeed();
+
     /** Call once per loop, after driving: reads the wheels and publishes the drive's Kinetic topics. */
     void update();
 }

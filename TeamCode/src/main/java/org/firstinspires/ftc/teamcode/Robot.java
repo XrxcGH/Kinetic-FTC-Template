@@ -145,6 +145,7 @@ public final class Robot {
     private final String poseFrame;
     private boolean started;
     private boolean fixPending;
+    private boolean poseWasLost;
 
     // ------------------------------------------------------------------------------------------------ building
 
@@ -328,6 +329,9 @@ public final class Robot {
         vision.update();
 
         drive.update();
+        // only an auto follows the pose blindly; a driver may push a wall with spinning wheels
+        localizer.wheelSpeed(state.mode == RobotState.Mode.AUTO ? drive.wheelSpeed() : 0);
+        watchPose();
         if (started) {
             if (lift != null) lift.update();
             if (arm != null) arm.update();
@@ -346,6 +350,19 @@ public final class Robot {
 
         showLights();
         kineticLoop.run();
+    }
+
+    /** Logs one line when the pose is lost after START, so the reason can be read after the match too. */
+    private void watchPose() {
+        boolean lost = started && localizer.poseLost();
+        if (lost && !poseWasLost) {
+            try {
+                Kinetic.log("error", NAME, "The robot does not know where it is. " + localizer.status());
+            } catch (RuntimeException ignored) {
+                // the log line is a courtesy; the auto stops either way
+            }
+        }
+        poseWasLost = lost;
     }
 
     /**
@@ -416,9 +433,12 @@ public final class Robot {
         leds.update(KineticCommands.nowS());
     }
 
-    /** True when an enabled mechanism or camera could not start, or the camera stopped answering. */
+    /**
+     * True when an enabled mechanism or camera could not start, the camera stopped answering, or the localizer's pose
+     * is not trusted.
+     */
     public boolean fault() {
-        return faultAtInit || "ERROR".equals(vision.status());
+        return faultAtInit || localizer.poseLost() || "ERROR".equals(vision.status());
     }
 
     // ------------------------------------------------------------------------------------------------ parts

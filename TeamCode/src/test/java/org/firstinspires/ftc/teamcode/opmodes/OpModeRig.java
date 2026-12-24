@@ -1,0 +1,142 @@
+package org.firstinspires.ftc.teamcode.opmodes;
+
+import com.kinetic.core.AssetLister;
+import com.kinetic.core.AssetProvider;
+import com.kinetic.core.KineticCore;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.Gamepad;
+
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.FakeHardwareMap;
+import org.firstinspires.ftc.teamcode.RobotConstants;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.charset.Charset;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Test helper: runs a whole OpMode (INIT, START, the loop, and STOP) as the Driver Station does, on fake devices with
+ * the SDK's own sensor drivers. The Auto Builder files are its own: one auto that drives 24 inches forward from (60, 12),
+ * so a team's own paths never change these tests.
+ */
+final class OpModeRig {
+    static final double START_X = 60;
+    static final double START_Y = 12;
+    private static final int LOOP_MS = 5;
+
+    final FakeHardwareMap hardware = new FakeHardwareMap();
+    final FakeHardwareMap.Motor frontLeft = hardware.motor(RobotConstants.Hardware.FRONT_LEFT);
+    final FakeHardwareMap.Motor frontRight = hardware.motor(RobotConstants.Hardware.FRONT_RIGHT);
+    final FakeHardwareMap.Motor backLeft = hardware.motor(RobotConstants.Hardware.BACK_LEFT);
+    final FakeHardwareMap.Motor backRight = hardware.motor(RobotConstants.Hardware.BACK_RIGHT);
+    /** What the Driver Station shows after the last loop. */
+    final StringBuilder screen = new StringBuilder();
+    private final OpMode opMode;
+
+    OpModeRig(OpMode opMode) {
+        this.opMode = opMode;
+        hardware.battery(12);
+        hardware.imu(RobotConstants.Hardware.IMU);
+        opMode.hardwareMap = hardware.map;
+        opMode.gamepad1 = new Gamepad();
+        opMode.gamepad2 = new Gamepad();
+        opMode.telemetry = (Telemetry) Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
+                new Class<?>[]{Telemetry.class}, new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        if (method.getName().equals("addData") || method.getName().equals("addLine")) {
+                            for (Object a : args == null ? new Object[0] : args) screen.append(a).append(' ');
+                            screen.append('\n');
+                        }
+                        return method.getReturnType() == boolean.class ? (Object) false : null;
+                    }
+                });
+    }
+
+    /** INIT, some INIT loops, and START. */
+    void initAndStart() {
+        opMode.init();
+        for (int i = 0; i < 10; i++) {
+            pause();
+            opMode.init_loop();
+        }
+        opMode.start();
+    }
+
+    void loop(int loops) {
+        for (int i = 0; i < loops; i++) {
+            pause();
+            opMode.loop();
+        }
+    }
+
+    void stop() {
+        opMode.stop();
+    }
+
+    private void pause() {
+        screen.setLength(0);
+        try {
+            Thread.sleep(LOOP_MS); // the localizers use the real clock
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** The largest power any drive motor has now. */
+    double drivePower() {
+        return Math.max(Math.max(Math.abs(frontLeft.power), Math.abs(frontRight.power)),
+                Math.max(Math.abs(backLeft.power), Math.abs(backRight.power)));
+    }
+
+    // ------------------------------------------------------------------------------------------------ Auto files
+
+    /** Gives the library this rig's Auto Builder files; {@code flip} is the project's allianceFlip. */
+    static void installFiles(String flip) {
+        final Map<String, String> files = new HashMap<String, String>();
+        files.put("kinetic/kinetic.project.json", "{\"version\":1,\"frame\":\"pedro\",\"allianceFlip\":\"" + flip
+                + "\",\"robot\":{\"drivetrain\":\"mecanum\",\"trackWidthIn\":14,\"wheelbaseIn\":13,"
+                + "\"wheelDiameterIn\":4.094,\"maxWheelSpeedIn\":66.88,\"motor\":{\"rpm\":312,\"gearRatio\":1}}}");
+        files.put("kinetic/paths/Forward.kpath", "{\"version\":1,\"name\":\"Forward\",\"frame\":\"pedro\","
+                + "\"waypoints\":[{\"anchor\":{\"x\":60,\"y\":12},\"prevControl\":null,\"nextControl\":"
+                + "{\"x\":60,\"y\":20}},{\"anchor\":{\"x\":60,\"y\":36},\"prevControl\":{\"x\":60,\"y\":28},"
+                + "\"nextControl\":null}],\"useDefaultConstraints\":true,"
+                + "\"idealStartingState\":{\"velocityIn\":0,\"rotationDeg\":90},"
+                + "\"goalEndState\":{\"velocityIn\":0,\"rotationDeg\":90},\"reversed\":false}");
+        files.put("kinetic/autos/Forward.kauto", "{\"version\":1,\"name\":\"Forward\",\"startingPose\":null,"
+                + "\"resetPose\":true,\"command\":{\"type\":\"sequential\",\"children\":[{\"type\":\"path\","
+                + "\"path\":\"Forward\"}]}}");
+        KineticCore.get().setAssets(new Files(files));
+    }
+
+    static void removeFiles() {
+        KineticCore.get().setAssets(null);
+    }
+
+    private static final class Files implements AssetProvider, AssetLister {
+        private final Map<String, String> files;
+
+        Files(Map<String, String> files) {
+            this.files = files;
+        }
+
+        @Override
+        public byte[] read(String path) {
+            String text = files.get(path);
+            return text == null ? null : text.getBytes(Charset.forName("UTF-8"));
+        }
+
+        @Override
+        public String[] list(String dir) {
+            StringBuilder names = new StringBuilder();
+            for (String f : files.keySet()) {
+                if (f.startsWith(dir + "/")) names.append(names.length() > 0 ? "\n" : "").append(f, dir.length() + 1,
+                        f.length());
+            }
+            return names.length() == 0 ? new String[0] : names.toString().split("\n");
+        }
+    }
+}

@@ -280,6 +280,8 @@ final class FakeRobotParts implements Robot.Parts {
         final double[] velocity = new double[3];
         final VisionCorrection correction = new VisionCorrection();
         int setPoses;
+        boolean lost;
+        double wheelSpeed = Double.NaN;
         /** Runs inside publish() (tests check what is published by then). */
         Runnable onPublish;
 
@@ -320,7 +322,22 @@ final class FakeRobotParts implements Robot.Parts {
 
         @Override
         public String status() {
-            return "READY";
+            return lost ? "POSE LOST: a test" : "READY";
+        }
+
+        @Override
+        public boolean poseLost() {
+            return lost;
+        }
+
+        @Override
+        public boolean headingLost() {
+            return lost;
+        }
+
+        @Override
+        public void wheelSpeed(double inPerS) {
+            wheelSpeed = inPerS;
         }
 
         @Override

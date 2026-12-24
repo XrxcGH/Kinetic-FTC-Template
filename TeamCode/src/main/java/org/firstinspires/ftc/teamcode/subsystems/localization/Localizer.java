@@ -38,8 +38,25 @@ public interface Localizer {
     /** The {@code RobotConstants.Localizer.TYPE} id this localizer implements, for example {@code pinpoint}. */
     String type();
 
-    /** One short line for telemetry: the device's state, for example "READY". */
+    /** One short line for telemetry: the device's state, for example "READY", or why the pose is lost. */
     String status();
+
+    /**
+     * True while the pose cannot be trusted: the sensor stopped answering, gives impossible numbers, or stands still
+     * while the wheels roll. {@link #pose()} then keeps the last good pose, and the {@link #asPoseSource()} view gives
+     * "not a number", on which the auto runner stops the drive. It stays true, even when the sensor answers again,
+     * until {@link #setPose} says where the robot is.
+     */
+    boolean poseLost();
+
+    /** True while the heading cannot be trusted, so TeleOp must not drive field-centric. */
+    boolean headingLost();
+
+    /**
+     * How fast the drive wheels roll (inches per second), so a pose that stands still meanwhile is noticed. Robot calls
+     * it every loop of an auto. In TeleOp it does not: a driver may push against a wall with spinning wheels.
+     */
+    void wheelSpeed(double inPerS);
 
     /** The vision pose correction this localizer applies in {@link #update()}; off unless pose fusion is on. */
     VisionCorrection visionCorrection();

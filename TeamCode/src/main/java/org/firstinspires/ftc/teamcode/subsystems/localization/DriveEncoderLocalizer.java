@@ -245,8 +245,20 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     }
 
     @Override
-    protected boolean poseLost() {
-        return problem() != null;
+    public boolean poseLost() {
+        return super.poseLost() || problem() != null;
+    }
+
+    /** The heading comes from the hub IMU, so an encoder that does not count leaves it right. */
+    @Override
+    public boolean headingLost() {
+        return super.poseLost() || readProblem != null || imuProblem != null;
+    }
+
+    /** Not used: this pose comes from the drive wheels, so it cannot stand still while they roll. */
+    @Override
+    public void wheelSpeed(double inPerS) {
+        // see above
     }
 
     @Override

@@ -19,14 +19,22 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * every time the localizer is built.
  *
  * <p>Building it calibrates the OTOS's IMU (about 0.6 s, robot still) and resets tracking. One I2C read per
- * {@link #update()}.
+ * {@link #update()}, and two short ones every {@value #HEALTH_EVERY_MS} ms: an unplugged OTOS reads all zeros, which
+ * looks like a real pose, so the OTOS is asked whether it is still there. {@link PoseWatch} decides when the pose is
+ * lost.
  */
 public class OtosLocalizer extends Localizers.Base {
+    /** How often the OTOS is asked whether it is still there and well (two short extra I2C reads). */
+    private static final double HEALTH_EVERY_MS = 100;
+
     private final SparkFunOTOS otos;
     private final SparkFunOTOS.Pose2D p = new SparkFunOTOS.Pose2D();
     private final SparkFunOTOS.Pose2D v = new SparkFunOTOS.Pose2D();
     private final SparkFunOTOS.Pose2D a = new SparkFunOTOS.Pose2D();
     private final String setupStatus;
+    /** What the last health check found; null while the OTOS is well. */
+    private String healthProblem;
+    private double healthMs = Double.NaN;
 
     /** The OTOS named {@code RobotConstants.Hardware.OTOS}, set up from {@code RobotConstants.Localizer}. */
     public OtosLocalizer(HardwareMap hardwareMap) {
@@ -39,21 +47,50 @@ public class OtosLocalizer extends Localizers.Base {
         this.otos = otos;
         otos.setLinearUnit(DistanceUnit.INCH);
         otos.setAngularUnit(AngleUnit.RADIANS);
-        otos.setOffset(new SparkFunOTOS.Pose2D(RobotConstants.Localizer.OTOS_OFFSET_X_IN,
-                RobotConstants.Localizer.OTOS_OFFSET_Y_IN,
-                Math.toRadians(RobotConstants.Localizer.OTOS_OFFSET_HEADING_DEG)));
-        boolean linear = otos.setLinearScalar(RobotConstants.Localizer.OTOS_LINEAR_SCALAR);
-        boolean angular = otos.setAngularScalar(RobotConstants.Localizer.OTOS_ANGULAR_SCALAR);
+        boolean scalars = sendOffsetAndScalars();
         boolean connected = otos.isConnected();
         otos.calibrateImu();
         otos.resetTracking();
         if (!connected) {
             setupStatus = "not connected: check the I2C port and the name " + RobotConstants.Hardware.OTOS;
-        } else if (!linear || !angular) {
+        } else if (!scalars) {
             setupStatus = "scalar refused: the OTOS takes " + SparkFunOTOS.MIN_SCALAR + " to " + SparkFunOTOS.MAX_SCALAR;
         } else {
             setupStatus = "READY";
         }
+    }
+
+    /** Sends the offset and both scalars; false when the OTOS refused a scalar. */
+    private boolean sendOffsetAndScalars() {
+        otos.setOffset(new SparkFunOTOS.Pose2D(RobotConstants.Localizer.OTOS_OFFSET_X_IN,
+                RobotConstants.Localizer.OTOS_OFFSET_Y_IN,
+                Math.toRadians(RobotConstants.Localizer.OTOS_OFFSET_HEADING_DEG)));
+        boolean linear = otos.setLinearScalar(RobotConstants.Localizer.OTOS_LINEAR_SCALAR);
+        boolean angular = otos.setAngularScalar(RobotConstants.Localizer.OTOS_ANGULAR_SCALAR);
+        return linear && angular;
+    }
+
+    @Override
+    protected void sendSettings() {
+        sendOffsetAndScalars();
+    }
+
+    @Override
+    protected boolean sensorKeepsPose() {
+        return true;
+    }
+
+    /** Asks the OTOS whether it is there and well, every {@link #HEALTH_EVERY_MS} and every loop while it is not. */
+    private void checkHealth(double nowMs) {
+        if (healthProblem == null && nowMs - healthMs < HEALTH_EVERY_MS) return;
+        healthMs = nowMs;
+        healthProblem = null;
+        if (!otos.isConnected()) {
+            healthProblem = "the OTOS does not answer";
+            return;
+        }
+        SparkFunOTOS.Status s = otos.getStatus();
+        if (s.errorPaa || s.errorLsm) healthProblem = "the OTOS reports a broken sensor chip";
     }
 
     /** The driver, for anything this class does not cover. */
@@ -63,8 +100,9 @@ public class OtosLocalizer extends Localizers.Base {
 
     @Override
     protected void read(double nowMs) {
+        checkHealth(nowMs);
+        if (healthProblem != null) throw new IllegalStateException(healthProblem);
         otos.getPosVelAcc(p, v, a); // one I2C burst, in inches and radians (set above)
-        if (Double.isNaN(p.x) || Double.isNaN(p.y) || Double.isNaN(p.h)) return;
         pose[0] = p.x;
         pose[1] = p.y;
         pose[2] = DeadWheelMath.wrap(p.h);

@@ -160,16 +160,20 @@ public final class Localizers {
 
         private final VisionCorrection correction;
         private final View view = new View();
+        private final PoseWatch watch = new PoseWatch();
+        private final double[] before = new double[3];
         private KineticOdometry odometry;
         private boolean fresh;
         private boolean corrected;
-        private String error;
 
         protected Base(VisionCorrection correction) {
             this.correction = correction == null ? new VisionCorrection() : correction;
         }
 
-        /** Reads the sensors once and fills {@link #pose} and {@link #velocity}. */
+        /**
+         * Reads the sensors once and fills {@link #pose} and {@link #velocity}. A read that failed throws an exception
+         * with the reason in plain words; the last pose is then kept.
+         */
         protected abstract void read(double nowMs);
 
         /** Moves the device's own pose (a device that tracks it); {@link #pose} already holds the new pose. */
@@ -178,12 +182,29 @@ public final class Localizers {
         /** The device's state for {@link #status()} when no error happened. */
         protected abstract String deviceStatus();
 
-        /**
-         * Whether the pose is known to be wrong. The pose source view then gives x and y as "not a number", on which
-         * the auto runner stops the robot; {@link #pose()} keeps the last pose.
-         */
-        protected boolean poseLost() {
+        /** Whether the sensor keeps the pose itself, so a pose that jumps means the sensor restarted. */
+        protected boolean sensorKeepsPose() {
             return false;
+        }
+
+        /** Sends the sensor its settings again, before a lost pose is set: a sensor that lost power forgot them. */
+        protected void sendSettings() {
+            // nothing to send for plain encoders
+        }
+
+        @Override
+        public boolean poseLost() {
+            return !watch.trusted();
+        }
+
+        @Override
+        public boolean headingLost() {
+            return poseLost();
+        }
+
+        @Override
+        public void wheelSpeed(double inPerS) {
+            watch.wheelSpeed(inPerS);
         }
 
         @Override
@@ -193,22 +214,37 @@ public final class Localizers {
 
         /**
          * {@link #update()} at a given time on the {@link VisionCorrection#nowMs()} clock (tests pass their own). A
-         * sensor error keeps the last pose and shows in {@link #status()}.
+         * bad read keeps the last pose and shows in {@link #status()}; {@link PoseWatch} decides when the pose is lost.
          */
         public void update(double nowMs) {
             corrected = false;
             fresh = true;
+            System.arraycopy(pose, 0, before, 0, 3);
             try {
                 read(nowMs);
-                error = null;
+                String wrong = watch.implausible(before, pose, nowMs, sensorKeepsPose());
+                if (wrong != null) throw new IllegalStateException(wrong);
+                watch.good(nowMs, pose[0] != before[0] || pose[1] != before[1] || pose[2] != before[2]);
+                if (watch.lost()) {
+                    stopVelocity();
+                    return;
+                }
                 correction.record(pose, nowMs);
                 if (correction.apply(pose, nowMs)) {
                     writePose(pose[0], pose[1], pose[2]);
                     corrected = true;
                 }
             } catch (RuntimeException e) {
-                error = e.toString();
+                System.arraycopy(before, 0, pose, 0, 3);
+                watch.bad(nowMs, e.getMessage() == null ? e.toString() : e.getMessage());
+                if (!watch.trusted()) stopVelocity();
             }
+        }
+
+        private void stopVelocity() {
+            velocity[0] = 0;
+            velocity[1] = 0;
+            velocity[2] = 0;
         }
 
         @Override
@@ -227,10 +263,16 @@ public final class Localizers {
             pose[1] = y;
             pose[2] = DeadWheelMath.wrap(headingRad);
             correction.clearHistory();
+            boolean again = !watch.trusted();
+            watch.poseSet();
             try {
+                if (again) {
+                    sendSettings();
+                    fresh = false; // the next pose() reads the sensor, to see whether it answers now
+                }
                 writePose(pose[0], pose[1], pose[2]);
             } catch (RuntimeException e) {
-                error = e.toString();
+                watch.bad(VisionCorrection.nowMs(), e.getMessage() == null ? e.toString() : e.getMessage());
             }
         }
 
@@ -241,7 +283,8 @@ public final class Localizers {
 
         @Override
         public String status() {
-            return error != null ? "error: " + error : deviceStatus();
+            if (watch.lost()) return "POSE LOST: " + watch.reason() + ". Check the sensor's cable, then set the pose again.";
+            return watch.reason() != null ? "error: " + watch.reason() : deviceStatus();
         }
 
         @Override

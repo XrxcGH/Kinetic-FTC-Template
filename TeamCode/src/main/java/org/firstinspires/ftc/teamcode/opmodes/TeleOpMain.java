@@ -86,8 +86,9 @@ public class TeleOpMain extends OpMode {
         driver.update();
         operator.update();
         robot.update();
-        mode = drive(driver, robot.drive(), robot.driveHeadingRad(), gamepad1.left_stick_x, gamepad1.left_stick_y,
-                gamepad1.right_stick_x);
+        findPoseAgain(driver, robot);
+        mode = drive(driver, robot.drive(), robot.localizer().headingLost(), robot.driveHeadingRad(), gamepad1.left_stick_x,
+                gamepad1.left_stick_y, gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
         addTelemetry();
     }
@@ -108,20 +109,31 @@ public class TeleOpMain extends OpMode {
     }
 
     /**
+     * After the pose was lost, the reset-heading button also sets the pose to the last known one, which gives the sensor
+     * a new chance: when it answers again, field-centric driving comes back with the robot's heading now as forward.
+     */
+    static void findPoseAgain(GamepadEdges driver, Robot robot) {
+        if (!driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING) || !robot.localizer().poseLost()) return;
+        RobotState s = robot.state();
+        robot.setPose(s.x, s.y, s.headingRad);
+    }
+
+    /**
      * The driver's controls: the reset-heading and drive-mode buttons, then the sticks (forward and left positive,
      * turning counterclockwise positive), with slow mode while its button is held; returns the drive mode used. The
      * stick values are the SDK's: y reads negative when pushed up and x reads positive when pushed right.
      * {@code headingRad} is the robot's heading in Kinetic's field frame ({@link Robot#driveHeadingRad()}; radians,
-     * counterclockwise positive).
+     * counterclockwise positive). While {@code headingLost}, field-centric would drive the wrong way, so it drives
+     * robot-centric whatever the mode is.
      */
-    static Kinetic.DriveMode drive(GamepadEdges driver, Drive drive, double headingRad, double leftX,
-            double leftY, double rightX) {
+    static Kinetic.DriveMode drive(GamepadEdges driver, Drive drive, boolean headingLost, double headingRad,
+            double leftX, double leftY, double rightX) {
         if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) Kinetic.resetHeading();
         Kinetic.DriveMode mode = Kinetic.driveMode(defaultMode());
         if (driver.pressed(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC)) mode = Kinetic.toggleDriveMode();
         double fieldHeading = Kinetic.driveHeading(headingRad);
         boolean slow = driver.held(RobotConstants.Controls.DRIVER_SLOW_MODE);
-        if (mode == Kinetic.DriveMode.FIELD) drive.driveFieldCentric(-leftY, -leftX, -rightX, slow, fieldHeading);
+        if (mode == Kinetic.DriveMode.FIELD && !headingLost) drive.driveFieldCentric(-leftY, -leftX, -rightX, slow, fieldHeading);
         else drive.drive(-leftY, -leftX, -rightX, slow);
         return mode;
     }
@@ -165,7 +177,10 @@ public class TeleOpMain extends OpMode {
         }
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
-        telemetry.addData("Drive", driveLine(robot.drive(), mode));
+        telemetry.addData("Drive", robot.localizer().headingLost() && mode == Kinetic.DriveMode.FIELD
+                && s.mode != RobotState.Mode.INIT
+                ? "robot-centric (heading lost; press " + RobotConstants.Controls.DRIVER_RESET_HEADING + " to try again)"
+                : driveLine(robot.drive(), mode));
         telemetry.addData("Superstructure", s.superstructure);
         if (s.heldKnown) telemetry.addData("Held", s.heldCount);
         // during INIT the report's Device status section already shows the localizer's status

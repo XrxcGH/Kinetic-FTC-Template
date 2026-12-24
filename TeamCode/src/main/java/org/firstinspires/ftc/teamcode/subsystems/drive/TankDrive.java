@@ -194,6 +194,16 @@ public class TankDrive implements Drive {
         return new double[]{(left + right) / 2, 0, (right - left) / 2 / halfTrackIn};
     }
 
+    @Override
+    public double wheelSpeed() {
+        double ticksPerRev = resolved.driveTicksPerRev();
+        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
+        if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick)) return 0;
+        return (Math.abs(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT))
+                + Math.abs(sideVelocity(DriveIO.FRONT_RIGHT, DriveIO.BACK_RIGHT))) / 2 * inPerTick;
+    }
+
     /** The last power sent to a wheel ({@link DriveIO#FRONT_LEFT} and so on); each side's motors share one power. */
     public double power(int wheel) {
         return powers[wheel];

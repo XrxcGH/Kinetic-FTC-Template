@@ -24,9 +24,13 @@ import org.firstinspires.ftc.teamcode.hardware.Resolved;
  *
  * <p>Building it resets the pose and recalibrates the Pinpoint's IMU, which takes about a quarter second with the robot
  * still ({@link #status()} shows CALIBRATING meanwhile). One I2C read per {@link #update()}.
+ *
+ * <p>A read counts only while the Pinpoint says READY; {@link PoseWatch} decides when a run of bad reads means the pose
+ * is lost.
  */
 public class PinpointLocalizer extends Localizers.Base {
     private final GoBildaPinpointDriver pinpoint;
+    private final Resolved resolved;
 
     /** The Pinpoint named {@code RobotConstants.Hardware.PINPOINT}, set up from {@code RobotConstants.Localizer}. */
     public PinpointLocalizer(HardwareMap hardwareMap) {
@@ -57,12 +61,23 @@ public class PinpointLocalizer extends Localizers.Base {
     public PinpointLocalizer(GoBildaPinpointDriver pinpoint, VisionCorrection correction, Resolved resolved) {
         super(correction);
         this.pinpoint = pinpoint;
+        this.resolved = resolved == null ? Resolved.fromConstants() : resolved;
+        sendSettings();
+        pinpoint.resetPosAndIMU();
+    }
+
+    @Override
+    protected void sendSettings() {
         pinpoint.setOffsets(RobotConstants.Localizer.PINPOINT_X_POD_OFFSET_IN,
                 RobotConstants.Localizer.PINPOINT_Y_POD_OFFSET_IN, DistanceUnit.INCH);
-        (resolved == null ? Resolved.fromConstants() : resolved).applyPinpoint(Resolved.sink(pinpoint));
+        resolved.applyPinpoint(Resolved.sink(pinpoint));
         pinpoint.setEncoderDirections(direction(RobotConstants.Localizer.PINPOINT_X_DIRECTION),
                 direction(RobotConstants.Localizer.PINPOINT_Y_DIRECTION));
-        pinpoint.resetPosAndIMU();
+    }
+
+    @Override
+    protected boolean sensorKeepsPose() {
+        return true;
     }
 
     /** The driver, for anything this class does not cover (for example its yaw scalar). */
@@ -73,11 +88,14 @@ public class PinpointLocalizer extends Localizers.Base {
     @Override
     protected void read(double nowMs) {
         pinpoint.update();
+        // a Pinpoint that is unplugged, restarting, or missing a pod still gives a pose, only a wrong one
+        GoBildaPinpointDriver.DeviceStatus s = pinpoint.getDeviceStatus();
+        if (s != GoBildaPinpointDriver.DeviceStatus.READY) {
+            throw new IllegalStateException("the Pinpoint says " + (s == null ? "nothing" : s.name()));
+        }
         double x = pinpoint.getPosX(DistanceUnit.INCH);
         double y = pinpoint.getPosY(DistanceUnit.INCH);
         double h = pinpoint.getHeading(AngleUnit.RADIANS);
-        // a bad read gives NaN: keep the last pose and velocity
-        if (Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(h)) return;
         pose[0] = x;
         pose[1] = y;
         pose[2] = DeadWheelMath.wrap(h);

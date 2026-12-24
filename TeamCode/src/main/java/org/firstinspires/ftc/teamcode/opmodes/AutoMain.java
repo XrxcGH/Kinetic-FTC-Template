@@ -31,6 +31,8 @@ import java.util.Locale;
  *       mechanism moves before START), and the INIT report (the Setup section and each device's status), or the list of
  *       hardware problems that stopped INIT.</li>
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
+ *   <li>A sensor that drops out: the localizer's pose becomes "not a number", on which the library stops the drive and
+ *       ends the auto with an error. The Driver Station says why. It does not start driving again by itself.</li>
  *   <li>{@link #onStop()}: saves the pose for TeleOp ({@link PoseHandoff}), then {@link Robot#stop()} after the auto
  *       stops (mechanisms, camera, and light).</li>
  * </ul>
@@ -119,17 +121,20 @@ public class AutoMain extends KineticAutoOpMode {
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Superstructure", s.superstructure);
+        if (r.localizer().poseLost()) {
+            telemetry.addLine("The robot does not know where it is, so the auto stopped the drive.");
+        }
         telemetry.addData("Localizer", r.localizer().status());
     }
 
     @Override
     protected void onStop() {
         if (robot == null) return;
-        if (started) {
+        if (started && !robot.localizer().poseLost()) {
             RobotState s = robot.state();
             PoseHandoff.save(s.x, s.y, s.headingRad, KineticCommands.nowS());
         } else {
-            PoseHandoff.clear(); // stopped in INIT: no pose for TeleOp
+            PoseHandoff.clear(); // stopped in INIT, or the pose was lost: no pose for TeleOp
         }
         robot.stop();
     }

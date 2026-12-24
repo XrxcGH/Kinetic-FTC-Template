@@ -33,7 +33,7 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 **Field-centric and robot-centric.** `Drive.FIELD_CENTRIC` picks the mode TeleOp starts in. The driver's toggle button, or the Drive mode card in the Kinetic app, changes it, and the choice lasts until the Robot Controller app restarts. A tank drive has no sideways motion, so it ignores the left stick's sideways movement and always drives robot-centric.
 
-**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button.
+**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button. When the position sensor drops out, the robot drives robot-centric until the sensor answers again and you press the reset heading button.
 
 ## Operating
 

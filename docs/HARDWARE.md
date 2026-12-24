@@ -123,7 +123,27 @@ What it checks while the robot runs:
 
 An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Test each new auto with room around the robot. TeleOp keeps driving.
 
-### Upgrade to an odometry sensor
+## When the position sensor drops out
+
+A cable can come loose in a match. The robot then does not know where it is, and an auto that drives on could hit something. So the code checks every reading of every localizer:
+
+| What happens | When the pose counts as lost |
+|---|---|
+| The sensor does not answer, gives no number, or a Pinpoint says anything but READY | After 0.1 seconds and at least 3 bad readings. One bad reading is ignored. |
+| A Pinpoint or an OTOS restarts and counts from zero | The same. |
+| The pose stands still while the drive wheels roll (checked in autos) | After 6 in of wheel travel. |
+
+In an auto, the drive stops, the Driver Station shows `POSE LOST` and the reason, and the auto ends with an error. It does not go on by itself when the sensor answers again, because the robot moved while nobody measured it. The mechanisms hold their positions.
+
+In TeleOp, the robot keeps driving, but robot-centric. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward.
+
+Good to know:
+
+- A robot that stands still never loses its pose. An auto on blocks does: the wheels roll and the pose stands still, so it stops after 6 in of wheel travel. An auto that pushes against a wall with spinning wheels can stop for the same reason.
+- One unplugged dead wheel is not noticed while the other wheels still count. Roll the robot before each match and watch the pose.
+- These checks were tested on a laptop with the SDK's own sensor drivers, not with a real sensor. Test them on your robot, on blocks: start an auto and unplug the sensor. Keep hands away from the wheels.
+
+## Upgrade to an odometry sensor
 
 A Pinpoint, an OTOS, or dead wheels do not slip with the drive wheels, so they are better for autos.
 

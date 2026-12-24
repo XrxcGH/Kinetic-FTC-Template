@@ -259,6 +259,17 @@ public class MecanumDrive implements Drive {
         return new double[]{forward, left, omega};
     }
 
+    @Override
+    public double wheelSpeed() {
+        double ticksPerRev = resolved.driveTicksPerRev();
+        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
+        if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick)) return 0;
+        double sum = 0;
+        for (double v : velocities) sum += Math.abs(v);
+        return sum / velocities.length * inPerTick;
+    }
+
     /** The filtered battery voltage volts-mode feedforward divides by; NaN before the first good reading. */
     double filteredBatteryVolts() {
         return filteredVolts;

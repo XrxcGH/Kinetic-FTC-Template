@@ -1,0 +1,233 @@
+package org.firstinspires.ftc.teamcode.subsystems.localization;
+
+import org.firstinspires.ftc.teamcode.ExampleConstants;
+import org.firstinspires.ftc.teamcode.FakeHardwareMap;
+import org.firstinspires.ftc.teamcode.FakeOtos;
+import org.firstinspires.ftc.teamcode.FakePinpoint;
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * The Pinpoint and OTOS localizers with the SDK's own drivers on a fake I2C bus: the settings they send, the units and
+ * signs of the pose, and what happens when the sensor drops out. No real sensor is involved.
+ */
+public class SensorLocalizerTest {
+    private static final double EPS = 0.02;
+    private final ExampleConstants constants = new ExampleConstants();
+    private final FakeHardwareMap hardware = new FakeHardwareMap();
+    private double now = 1000;
+
+    @Before
+    public void setUp() {
+        constants.install();
+    }
+
+    @After
+    public void tearDown() {
+        constants.restore();
+    }
+
+    private void run(Localizers.Base l, int loops) {
+        for (int i = 0; i < loops; i++) l.update(now += 20);
+    }
+
+    private static void assertStopsTheAuto(String why, Localizer l) {
+        assertTrue(why, l.poseLost());
+        assertTrue(why, l.headingLost());
+        assertTrue(why, Double.isNaN(l.asPoseSource().pose()[0]));
+        assertTrue(l.status(), l.status().startsWith("POSE LOST: "));
+        assertArrayEquals("no speed left over", new double[3], l.velocity(), 0);
+    }
+
+    private static void assertPose(Localizer l, double x, double y, double h) {
+        assertArrayEquals(new double[]{x, y, h}, l.pose(), EPS);
+        assertFalse(l.status(), l.poseLost());
+    }
+
+    // ------------------------------------------------------------------------------------------------ Pinpoint
+
+    private FakePinpoint pinpoint;
+
+    private PinpointLocalizer pinpointAt(double x, double y, double h) {
+        pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        PinpointLocalizer l = new PinpointLocalizer(hardware.map);
+        run(l, 5);
+        l.setPose(x, y, h);
+        run(l, 5);
+        assertPose(l, x, y, h);
+        return l;
+    }
+
+    @Test
+    public void thePinpointGetsItsSettingsAndKeepsItsSigns() {
+        RobotConstants.Localizer.PINPOINT_X_POD_OFFSET_IN = 3;
+        RobotConstants.Localizer.PINPOINT_Y_POD_OFFSET_IN = -4;
+        RobotConstants.Localizer.PINPOINT_X_DIRECTION = RobotConstants.EncoderDirection.REVERSED;
+        RobotConstants.Localizer.PINPOINT_Y_DIRECTION = RobotConstants.EncoderDirection.FORWARD;
+        PinpointLocalizer l = pinpointAt(10, 20, 1);
+        assertEquals(3 * 25.4, pinpoint.xPodOffsetMm, 1e-3);
+        assertEquals(-4 * 25.4, pinpoint.yPodOffsetMm, 1e-3);
+        assertEquals("the goBILDA 4-Bar pod", 19.894, pinpoint.ticksPerMm, 1e-3);
+        assertEquals("x reversed, y forward", 1 << 4 | 1 << 3, pinpoint.directions);
+        assertEquals("the pose set reaches the Pinpoint", 508, pinpoint.yMm, 1e-3);
+
+        pinpoint.pose(11, 18.5, 0.9);
+        pinpoint.xVelMm = 254;
+        pinpoint.yVelMm = -508;
+        run(l, 1);
+        assertPose(l, 11, 18.5, 0.9);
+        assertEquals(10, l.velocity()[0], EPS);
+        assertEquals(-20, l.velocity()[1], EPS);
+    }
+
+    @Test
+    public void aPinpointThatDropsOutLosesThePose() {
+        for (int firmware = 1; firmware <= 3; firmware++) {
+            for (int fault = 0; fault < 4; fault++) {
+                String name = "firmware " + firmware + ", fault " + fault;
+                pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+                pinpoint.firmware = firmware;
+                PinpointLocalizer l = new PinpointLocalizer(hardware.map);
+                run(l, 5);
+                l.setPose(60, 12, 1.5);
+                run(l, 5);
+                if (fault == 0) pinpoint.unplugged = true;
+                if (fault == 1) pinpoint.throwing = true;
+                if (fault == 2) pinpoint.xMm = Float.NaN;
+                if (fault == 3) pinpoint.status = FakePinpoint.NO_X_POD;
+                run(l, 2);
+                assertPose(l, 60, 12, 1.5);
+                run(l, 10);
+                assertStopsTheAuto(name, l);
+                assertEquals(name + ": the last good pose stays", 60, l.pose()[0], EPS);
+
+                pinpoint.unplugged = false;
+                pinpoint.throwing = false;
+                pinpoint.status = FakePinpoint.READY;
+                pinpoint.pose(61, 12, 1.5);
+                run(l, 50);
+                assertStopsTheAuto(name + ", back again", l);
+                l.setPose(60, 12, 1.5);
+                run(l, 1);
+                assertPose(l, 60, 12, 1.5);
+            }
+        }
+    }
+
+    @Test
+    public void aPinpointThatRestartsLosesThePoseAndGetsItsSettingsAgain() {
+        PinpointLocalizer l = pinpointAt(60, 12, 1.5);
+        pinpoint.restart();
+        run(l, 10);
+        assertStopsTheAuto("restarted at zero", l);
+        l.setPose(60, 12, 1.5);
+        assertEquals("the settings went out again", 19.894, pinpoint.ticksPerMm, 1e-3);
+        run(l, 1);
+        assertPose(l, 60, 12, 1.5);
+    }
+
+    @Test
+    public void aFrozenPinpointIsNoticedOnlyWhileTheWheelsRoll() {
+        PinpointLocalizer l = pinpointAt(60, 12, 1.5);
+        run(l, 5000);
+        assertPose(l, 60, 12, 1.5);
+        l.wheelSpeed(40);
+        run(l, 10);
+        assertStopsTheAuto("8 in of wheel travel", l);
+    }
+
+    @Test
+    public void aPinpointThatNeverAnsweredHasNoPose() {
+        pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        pinpoint.unplugged = true;
+        PinpointLocalizer l = new PinpointLocalizer(hardware.map);
+        run(l, 50);
+        assertTrue(l.poseLost());
+        assertTrue(l.status(), l.status().contains("the Pinpoint says"));
+        l.setPose(60, 12, 1.5);
+        assertTrue("an auto must not start", Double.isNaN(l.asPoseSource().pose()[0]));
+        pinpoint.unplugged = false;
+        l.setPose(60, 12, 1.5);
+        assertEquals("plugged in and set again: at once", 60, l.asPoseSource().pose()[0], EPS);
+    }
+
+    // ------------------------------------------------------------------------------------------------ OTOS
+
+    private FakeOtos otos;
+
+    private OtosLocalizer otosAt(double x, double y, double h) {
+        otos = hardware.otos(RobotConstants.Hardware.OTOS);
+        OtosLocalizer l = new OtosLocalizer(hardware.map);
+        run(l, 5);
+        l.setPose(x, y, h);
+        run(l, 5);
+        assertPose(l, x, y, h);
+        return l;
+    }
+
+    @Test
+    public void theOtosGetsItsSettingsAndKeepsItsSigns() {
+        RobotConstants.Localizer.OTOS_LINEAR_SCALAR = 1.05;
+        RobotConstants.Localizer.OTOS_ANGULAR_SCALAR = 0.98;
+        RobotConstants.Localizer.OTOS_OFFSET_X_IN = 5;
+        OtosLocalizer l = otosAt(10, 20, 1);
+        assertEquals("READY", l.status());
+        assertEquals(50, otos.linearScalar());
+        assertEquals(-20, otos.angularScalar(), 1);
+        assertEquals(5 * 0.0254 * 3276.8, otos.offsetX(), 1);
+        otos.pose(11, 18.5, 0.9);
+        run(l, 1);
+        assertPose(l, 11, 18.5, 0.9);
+    }
+
+    @Test
+    public void anOtosThatDropsOutLosesThePose() {
+        for (double[] at : new double[][]{{60, 12, 1.5}, {0, 0, 0}}) {
+            for (int fault = 0; fault < 3; fault++) {
+                String name = "at " + at[0] + ", fault " + fault;
+                OtosLocalizer l = otosAt(at[0], at[1], at[2]);
+                if (fault == 0) otos.unplugged = true; // all zeros: at (0, 0, 0) that looks like a real pose
+                if (fault == 1) otos.throwing = true;
+                if (fault == 2) otos.status(0x80);
+                run(l, 15);
+                assertStopsTheAuto(name, l);
+                otos.unplugged = false;
+                otos.throwing = false;
+                otos.status(0);
+                run(l, 50);
+                assertStopsTheAuto(name + ", back again", l);
+                l.setPose(at[0], at[1], at[2]);
+                run(l, 1);
+                assertPose(l, at[0], at[1], at[2]);
+            }
+        }
+    }
+
+    @Test
+    public void anOtosThatRestartsLosesThePoseAndGetsItsSettingsAgain() {
+        RobotConstants.Localizer.OTOS_LINEAR_SCALAR = 1.05;
+        OtosLocalizer l = otosAt(60, 12, 1.5);
+        otos.restart();
+        run(l, 10);
+        assertStopsTheAuto("restarted at zero", l);
+        l.setPose(60, 12, 1.5);
+        assertEquals(50, otos.linearScalar());
+    }
+
+    @Test
+    public void anOtosThatStandsStillKeepsItsPose() {
+        OtosLocalizer l = otosAt(60, 12, 1.5);
+        run(l, 5000);
+        assertPose(l, 60, 12, 1.5);
+        l.wheelSpeed(40);
+        run(l, 10);
+        assertStopsTheAuto("frozen while the wheels roll", l);
+    }
+}

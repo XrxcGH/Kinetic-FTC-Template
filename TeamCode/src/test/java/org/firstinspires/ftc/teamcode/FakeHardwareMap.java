@@ -2,8 +2,11 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
+import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
@@ -11,16 +14,21 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 /**
- * Test helper: a {@code HardwareMap} of fake motors and a fake hub IMU, so a test can build the parts that take one. It
+ * Test helper: a {@code HardwareMap} of fake devices, so a test can build the parts that take one, or a whole robot. It
  * looks devices up itself, because the SDK's own lookup loads a library that only a Control Hub has. A fake motor flips
  * its encoder with its direction, as the SDK's motors do.
  */
 public final class FakeHardwareMap {
-    private final Map<String, Object> devices = new HashMap<String, Object>();
+    private final Map<String, Object> devices = new LinkedHashMap<String, Object>();
 
     public final HardwareMap map = new HardwareMap(null, null) {
         @Override
@@ -34,6 +42,29 @@ public final class FakeHardwareMap {
         public <T> T tryGet(Class<? extends T> type, String name) {
             Object device = devices.get(name);
             return type.isInstance(device) ? type.cast(device) : null;
+        }
+
+        @Override
+        public <T> List<T> getAll(Class<? extends T> type) {
+            List<T> out = new ArrayList<T>();
+            for (Object device : devices.values()) if (type.isInstance(device)) out.add(type.cast(device));
+            return out;
+        }
+
+        @Override
+        public SortedSet<String> getAllNames(Class<? extends HardwareDevice> type) {
+            SortedSet<String> out = new TreeSet<String>();
+            for (Map.Entry<String, Object> e : devices.entrySet()) {
+                if (type.isInstance(e.getValue())) out.add(e.getKey());
+            }
+            return out;
+        }
+
+        @Override
+        public Set<String> getNamesOf(HardwareDevice device) {
+            Set<String> out = new TreeSet<String>();
+            for (Map.Entry<String, Object> e : devices.entrySet()) if (e.getValue() == device) out.add(e.getKey());
+            return out;
         }
     };
 
@@ -73,6 +104,47 @@ public final class FakeHardwareMap {
             }
             return plain(proxy, method, args);
         }
+    }
+
+    /** A digital input, such as a limit switch: {@link #state} is what it reads. */
+    public static final class Input implements InvocationHandler {
+        public boolean state;
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) {
+            return method.getName().equals("getState") ? (Object) state : plain(proxy, method, args);
+        }
+    }
+
+    /** Adds a digital input under this configuration name. */
+    public Input input(String name) {
+        Input input = new Input();
+        devices.put(name, device(DigitalChannel.class, input));
+        return input;
+    }
+
+    /** Adds a hub's voltage sensor that reads this many volts. */
+    public void battery(final double volts) {
+        devices.put("Control Hub", device(VoltageSensor.class, new InvocationHandler() {
+            @Override
+            public Object invoke(Object proxy, Method method, Object[] args) {
+                return method.getName().equals("getVoltage") ? (Object) volts : plain(proxy, method, args);
+            }
+        }));
+    }
+
+    /** Adds a Pinpoint (the SDK's own driver on a fake I2C bus) under this configuration name. */
+    public FakePinpoint pinpoint(String name) {
+        FakePinpoint fake = new FakePinpoint();
+        devices.put(name, fake.driver);
+        return fake;
+    }
+
+    /** Adds an OTOS (the SDK's own driver on a fake I2C bus) under this configuration name. */
+    public FakeOtos otos(String name) {
+        FakeOtos fake = new FakeOtos();
+        devices.put(name, fake.driver);
+        return fake;
     }
 
     /** Adds a motor under this configuration name. */

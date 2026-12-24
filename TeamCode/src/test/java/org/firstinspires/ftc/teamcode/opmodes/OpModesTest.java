@@ -250,7 +250,7 @@ public class OpModesTest {
         pad1.down.add(RobotConstants.Controls.OPERATOR_SCORE);
         tick(driver);
         tick(operator);
-        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
         TeleOpMain.operate(operator, s);
         assertSame(Superstructure.State.SCORE, s.state());
     }
@@ -266,26 +266,26 @@ public class OpModesTest {
         tick(driver);
 
         // left stick pushed up (the SDK reads -1): every wheel forward
-        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, -1, 0));
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, false, 0, 0, -1, 0));
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
 
         buttons.down.add(RobotConstants.Controls.DRIVER_SLOW_MODE);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, 0, 0, -1, 0);
         assertEquals("slow mode scales the power", full * RobotConstants.Drive.SLOW_MODE_SCALE, io.powers[0], EPS);
         buttons.down.clear();
 
         // right stick pushed right (positive): turns clockwise, so the left wheels drive forward
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0, 1);
+        TeleOpMain.drive(driver, drive, false, 0, 0, 0, 1);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
 
         // robot-centric ignores the heading
         tick(driver);
-        TeleOpMain.drive(driver, drive, Math.PI / 2, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, Math.PI / 2, 0, -1, 0);
         for (int i = 0; i < 4; i++) assertEquals(full, io.powers[i], EPS);
     }
 
@@ -302,16 +302,16 @@ public class OpModesTest {
         buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
         tick(driver);
         assertSame("the toggle switches to field-centric", Kinetic.DriveMode.FIELD,
-                TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+                TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
         assertSame("the library keeps the mode", Kinetic.DriveMode.FIELD, Kinetic.driveMode());
         tick(driver);
-        assertSame("held is one press", Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame("held is one press", Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
         buttons.down.clear();
 
         // reset heading at 1 rad: that heading is forward, so the stick drives the robot straight ahead
         buttons.down.add(RobotConstants.Controls.DRIVER_RESET_HEADING);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 1.0, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, 1.0, 0, -1, 0);
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
@@ -319,7 +319,7 @@ public class OpModesTest {
 
         // turned a quarter turn counterclockwise from forward: stick forward drives the robot to its right
         tick(driver);
-        TeleOpMain.drive(driver, drive, 1.0 + Math.PI / 2, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, 1.0 + Math.PI / 2, 0, -1, 0);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
         assertTrue(io.powers[DriveIO.BACK_LEFT] < 0);
@@ -327,7 +327,7 @@ public class OpModesTest {
 
         buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
         tick(driver);
-        assertSame("the toggle switches back", Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame("the toggle switches back", Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
     }
 
     /** A tank drive takes the same driver controls: the left stick's x and the field-centric heading do nothing. */
@@ -342,19 +342,19 @@ public class OpModesTest {
         tick(driver);
 
         // left stick pushed up, robot turned a quarter turn: a tank still drives straight ahead
-        assertSame(Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, Math.PI / 2, 0, -1, 0));
+        assertSame(Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, false, Math.PI / 2, 0, -1, 0));
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
 
         // left stick pushed right only: no strafe, so no power
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 1, 0, 0);
+        TeleOpMain.drive(driver, drive, false, 0, 1, 0, 0);
         for (int i = 0; i < 4; i++) assertEquals(0, io.powers[i], EPS);
 
         // right stick pushed right: turns clockwise, so the left side drives forward
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0, 1);
+        TeleOpMain.drive(driver, drive, false, 0, 0, 0, 1);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
         assertEquals(io.powers[DriveIO.FRONT_LEFT], io.powers[DriveIO.BACK_LEFT], EPS);

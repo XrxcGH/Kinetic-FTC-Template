@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **An auto stops when its position sensor drops out**: before, a Pinpoint or OTOS with a loose cable kept giving a wrong position, and the auto drove on with it, at full power if it had to. Now the auto stops the drive when the sensor stops answering, gives impossible numbers, restarts, or stands still while the wheels roll. The Driver Station says why, and the auto ends with an error. It does not drive again by itself, even when the sensor comes back. In TeleOp the robot then drives robot-centric; press the reset heading button to try the sensor again. Tested with the SDK's sensor drivers on a laptop, not yet on a real robot.
 - **Kinetic library**: updated from 1.9.9 to 1.9.24. In competition mode, the robot lets go of a held laptop stick at once, and it refuses live connections from websites. The laptop gamepad works in OpModes with a `loop()` method too, and the robot stops when the connection to the laptop ends. A power loss during a save no longer loses tuned values, and the dashboard stays connected when the Driver Station sets the Control Hub's clock.
 - **Drive encoders**: `Localizer.TYPE = "driveEncoders"` tracks the robot with the drive motors' encoders and the hub IMU, for tank, mecanum, and X-drive. It names an encoder that does not count or a hub IMU that does not turn, and an auto then stops. It drifts when wheels slip, so an odometry sensor is still better for autos.
 - **Starter kits**: a new project from a goBILDA or REV starter kit now selects `driveEncoders`. Before, INIT stopped because the kits have no Pinpoint.
