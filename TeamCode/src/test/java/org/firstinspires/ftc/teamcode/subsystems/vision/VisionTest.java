@@ -57,6 +57,11 @@ public class VisionTest {
         }
 
         @Override
+        protected void startAgain() {
+            // this fake never stops
+        }
+
+        @Override
         protected String deviceStatus() {
             return "READY";
         }

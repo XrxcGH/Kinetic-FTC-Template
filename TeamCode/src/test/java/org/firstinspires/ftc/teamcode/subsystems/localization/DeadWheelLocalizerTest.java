@@ -85,14 +85,14 @@ public class DeadWheelLocalizerTest {
             l.rollInches(arc - LEFT_Y * dTheta);
             r.rollInches(arc - RIGHT_Y * dTheta);
             p.rollInches(PERP_X * dTheta);
-            loc.update(i * 10);
+            loc.update(i * 100);
         }
         assertPose(20, 20, Math.PI / 2, loc.pose());
         // then a half turn in place
         l.rollInches(-LEFT_Y * Math.PI / 2);
         r.rollInches(-RIGHT_Y * Math.PI / 2);
         p.rollInches(PERP_X * Math.PI / 2);
-        loc.update(200);
+        loc.update(1200);
         assertPose(20, 20, Math.PI, loc.pose());
         assertEquals(Localizers.DEAD_WHEELS_3, loc.type());
     }
@@ -137,7 +137,7 @@ public class DeadWheelLocalizerTest {
         loc.update(0);
         loc.setPose(10, 20, Math.PI / 2);
         par.rollInches(5);
-        loc.update(10);
+        loc.update(100);
         assertPose(10, 25, Math.PI / 2, loc.pose());
         loc.reset();
         assertPose(0, 0, 0, loc.pose());
@@ -206,7 +206,7 @@ public class DeadWheelLocalizerTest {
         imu.heading = 1.0; // the IMU's real (arbitrary) zero
         loc.update(10);
         par.rollInches(4);
-        loc.update(20);
+        loc.update(100);
         assertPose(4, 0, 0, loc.pose());
     }
 

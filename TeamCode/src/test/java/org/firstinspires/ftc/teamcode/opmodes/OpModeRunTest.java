@@ -98,7 +98,7 @@ public class OpModeRunTest {
                 rig.backLeft.rawTicksPerS = 1500;
                 rig.backRight.rawTicksPerS = 1500;
             }
-            rig.loop(60);
+            rig.loop(fault == 3 ? 250 : 60);
             assertEquals("fault " + fault + ": the drive stands", 0, rig.drivePower(), 0);
             assertEquals("not finished", "error", KineticAuto.status());
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("does not know where it is"));
@@ -183,8 +183,14 @@ public class OpModeRunTest {
         assertTrue("score raises the lift", lift.power > 0);
         rig.operator.y = false;
         rig.operator.dpad_down = true;
-        rig.loop(2);
-        assertTrue("rehome lowers it", lift.power < 0);
+        rig.loop(20);
+        assertTrue("a short press does not lower a healthy lift", lift.power > 0);
+        rig.operator.dpad_down = false;
+        rig.loop(1);
+        rig.operator.dpad_down = true;
+        long end = System.nanoTime() + 1500000000L;
+        while (System.nanoTime() < end && lift.power >= 0) rig.loop(1);
+        assertTrue("holding it lowers it", lift.power < 0);
         rig.loop(1);
         rig.stop();
         assertEquals("STOP stops the drive", 0, rig.drivePower(), 0);
@@ -219,6 +225,8 @@ public class OpModeRunTest {
         assertEquals("error", KineticAuto.status());
         assertEquals("the flywheel stops", 0, flywheel.power, 0);
         assertEquals("the lift stays where it is", 10, auto.builtRobot().lift().goal(), 0.5);
+        // the controller needs a moment to end its move; a lift that was switched off would stay at 0
+        for (int i = 0; i < 400 && lift.power <= 0; i++) rig.loop(1);
         assertTrue("and is held against gravity", lift.power > 0);
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("hold still"));
     }

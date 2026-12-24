@@ -19,6 +19,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -274,6 +275,36 @@ public class RobotUpdateOrderTest {
         assertSame(RobotState.Mode.STOPPED, r.state().mode);
         assertFalse(r.started());
         assertEquals("the light goes off", 0, parts.light.position, 1e-9);
+    }
+
+    @Test
+    public void aFailureInOnePartDoesNotKeepTheOthersRunning() {
+        Robot r = started();
+        r.superstructure().intake();
+        update(r);
+        parts.driveIO.failing = true;
+        parts.camera.failing = true;
+        try {
+            r.stop();
+        } catch (IllegalStateException expected) {
+            // the Driver Station shows it
+        }
+        assertEquals(0, parts.intakeIO.power, 1e-9);
+        assertTrue(parts.camera.stopped);
+        assertEquals("the light goes off", 0, parts.light.position, 1e-9);
+    }
+
+    @Test
+    public void onlyAnAutoWatchesThePodsWhileItDrives() {
+        Robot r = started();
+        r.drive().drive(1, 0, 0, false);
+        update(r);
+        assertNull("a driver may push a wall", parts.localizer.askedMotion);
+        r.start(RobotState.Mode.AUTO);
+        r.drive().drive(1, 0, 0, false);
+        update(r);
+        assertTrue(parts.localizer.askedMotion[0] > 20);
+        assertNull("no drive encoder counts", parts.localizer.measuredMotion);
     }
 
     // ------------------------------------------------------------------------------------------------ allocation

@@ -100,12 +100,14 @@ public final class FakeHardwareMap {
     /** A hub IMU, {@link #yawRad} counterclockwise. */
     public static final class Imu implements InvocationHandler {
         public double yawRad;
+        /** Reads fail: the SDK then gives zeros, with an acquisition time of 0. */
+        public boolean failing;
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             if (method.getName().equals("initialize")) return true;
             if (method.getName().equals("getRobotYawPitchRollAngles")) {
-                return new YawPitchRollAngles(AngleUnit.RADIANS, yawRad, 0, 0, 1);
+                return new YawPitchRollAngles(AngleUnit.RADIANS, failing ? 0 : yawRad, 0, 0, failing ? 0 : 1);
             }
             return plain(proxy, method, args);
         }

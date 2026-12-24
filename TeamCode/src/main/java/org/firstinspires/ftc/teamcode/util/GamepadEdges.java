@@ -44,7 +44,10 @@ public final class GamepadEdges {
     private final boolean[] down = new boolean[BUTTONS.length];
     private final boolean[] wasDown = new boolean[BUTTONS.length];
     private final double[] downSinceS = new double[BUTTONS.length];
+    /** Whether the button went down while this class watched (not while the OpMode started). */
+    private final boolean[] pressSeen = new boolean[BUTTONS.length];
     private double updatedAtS;
+    private double updateBeforeS;
     private boolean primed;
 
     /** Edges of an SDK gamepad ({@code gamepad1} or {@code gamepad2}), on the system clock. */
@@ -125,7 +128,9 @@ public final class GamepadEdges {
             if (d && (!primed || !down[i])) downSinceS[i] = now;
             wasDown[i] = primed ? down[i] : d;
             down[i] = d;
+            pressSeen[i] = d && (pressSeen[i] || !wasDown[i]);
         }
+        updateBeforeS = updatedAtS;
         updatedAtS = now;
         primed = true;
     }
@@ -137,6 +142,7 @@ public final class GamepadEdges {
             down[i] = false;
             wasDown[i] = false;
             downSinceS[i] = 0;
+            pressSeen[i] = false;
         }
         updatedAtS = 0;
     }
@@ -170,6 +176,16 @@ public final class GamepadEdges {
     /** True while {@code button} has been down for at least {@code seconds} (a long press). */
     public boolean heldFor(Button button, double seconds) {
         return held(button) && heldSeconds(button) >= seconds;
+    }
+
+    /**
+     * True on the one update where {@code button} has been down for {@code seconds}: for an action that a short, accidental
+     * press must not start. A button that was already down when the OpMode started does not count.
+     */
+    public boolean longPressed(Button button, double seconds) {
+        int i = index(button);
+        return i >= 0 && pressSeen[i] && updatedAtS - downSinceS[i] >= seconds
+                && updateBeforeS - downSinceS[i] < seconds;
     }
 
     private static int index(Button button) {

@@ -7,13 +7,12 @@ package org.firstinspires.ftc.teamcode.subsystems.localization;
  * <ul>
  *   <li>WAITING: no good read yet since the start, or since the pose was set again after a loss. Not trusted.</li>
  *   <li>TRUSTED: the reads are good. A short glitch keeps the last pose and stays trusted.</li>
- *   <li>LOST: the reads were bad for too long, or the pose stood still while the wheels rolled. It stays LOST, even when
- *       the sensor answers again, because the robot moved while nobody measured it. Only setting the pose again
+ *   <li>LOST: the reads were bad for too long, or {@link PodWatch} found a pod that does not count. It stays LOST, even
+ *       when the sensor answers again, because the robot moved while nobody measured it. Only setting the pose again
  *       ({@link #poseSet()}) leaves this state.</li>
  * </ul>
  *
- * <p>A robot that stands still never causes a loss: a pose that does not change is normal then, and it only counts
- * against the sensor while the drive wheels roll. No hardware here, so unit tests check every case.
+ * <p>No hardware here, so unit tests check every case.
  */
 final class PoseWatch {
     /** Bad reads for this long, and at least this many of them, mean the pose is lost; anything shorter is a glitch. */
@@ -27,10 +26,8 @@ final class PoseWatch {
     static final double MAX_TURN_RAD_PER_S = 15;
     static final double JUMP_SLACK_IN = 2;
     static final double JUMP_SLACK_RAD = 0.3;
-    /** The wheels rolled this far (inches) while the pose did not change at all: the sensor is frozen. */
-    static final double FROZEN_ROLL_IN = 6;
-    /** One slow loop counts as at most this long when the wheels' travel is added up. */
-    private static final double MAX_LOOP_MS = 100;
+    /** After a bad read, the robot may have moved as far as it can in this time, and no farther. */
+    static final double AFTER_BAD_READ_MS = 50;
 
     private enum State { WAITING, TRUSTED, LOST }
 
@@ -38,17 +35,9 @@ final class PoseWatch {
     /** True once {@link #poseSet()} gave the pose the next good read must be near. */
     private boolean expected;
     private double lastGoodMs;
-    private double lastReadMs = Double.NaN;
     private double firstBadMs;
     private int badReads;
-    private double rolledIn;
-    private double wheelSpeedIn;
     private String reason;
-
-    /** How fast the drive wheels roll now, in inches per second (0: they stand still, or nobody knows). */
-    void wheelSpeed(double inPerS) {
-        wheelSpeedIn = inPerS > 0 && !Double.isInfinite(inPerS) ? inPerS : 0;
-    }
 
     /**
      * Why the pose {@code now} cannot follow the pose {@code before} ({x, y, heading}), or null when it can.
@@ -59,7 +48,7 @@ final class PoseWatch {
             if (Double.isNaN(now[i]) || Double.isInfinite(now[i])) return "the sensor gave no number for the pose";
         }
         if (!checkJump || (state == State.WAITING && !expected)) return null;
-        double dt = state == State.TRUSTED ? Math.max(0, nowMs - lastGoodMs) / 1000 : LOST_AFTER_MS / 1000;
+        double dt = state == State.TRUSTED ? sinceGoodS(nowMs) : LOST_AFTER_MS / 1000;
         double moved = Math.hypot(now[0] - before[0], now[1] - before[1]);
         double turned = Math.abs(DeadWheelMath.wrap(now[2] - before[2]));
         if (moved > MAX_SPEED_IN_PER_S * dt + JUMP_SLACK_IN || turned > MAX_TURN_RAD_PER_S * dt + JUMP_SLACK_RAD) {
@@ -68,22 +57,41 @@ final class PoseWatch {
         return null;
     }
 
-    /** A good read; {@code changed} is whether the pose is different from the read before. */
-    void good(double nowMs, boolean changed) {
+    /**
+     * Whether a wheel that touches the floor can have rolled this far (inches) since the last good read. Counts that
+     * start again at zero look like a huge step.
+     */
+    boolean canRoll(double inches, double nowMs) {
+        double dt = sinceGoodS(nowMs);
+        return Math.abs(inches) <= MAX_SPEED_IN_PER_S * dt + JUMP_SLACK_IN;
+    }
+
+    /** Whether the robot can have turned this far (radians) since the last good read. */
+    boolean canTurn(double rad, double nowMs) {
+        double dt = sinceGoodS(nowMs);
+        return Math.abs(rad) <= MAX_TURN_RAD_PER_S * dt + JUMP_SLACK_RAD;
+    }
+
+    /**
+     * The time since the last good read in seconds. After a bad read it counts as a short time: else a wrong number would
+     * only have to stay long enough to become possible.
+     */
+    private double sinceGoodS(double nowMs) {
+        double ms = Math.max(0, nowMs - lastGoodMs);
+        return (badReads == 0 ? ms : Math.min(ms, AFTER_BAD_READ_MS)) / 1000;
+    }
+
+    /** A good read. */
+    void good(double nowMs) {
         if (state == State.LOST) return;
-        double dtMs = Double.isNaN(lastReadMs) ? 0 : Math.max(0, Math.min(MAX_LOOP_MS, nowMs - lastReadMs));
-        lastReadMs = nowMs;
         lastGoodMs = nowMs;
         badReads = 0;
         reason = null;
         state = State.TRUSTED;
-        rolledIn = changed ? 0 : rolledIn + wheelSpeedIn * dtMs / 1000;
-        if (rolledIn >= FROZEN_ROLL_IN) lose("the pose stands still while the wheels roll");
     }
 
     /** A bad read, with the reason in plain words. */
     void bad(double nowMs, String why) {
-        lastReadMs = nowMs;
         if (state == State.LOST) return;
         reason = why;
         if (state == State.WAITING) return;
@@ -92,7 +100,8 @@ final class PoseWatch {
         if (badReads >= LOST_AFTER_READS && nowMs - firstBadMs >= LOST_AFTER_MS) lose(why);
     }
 
-    private void lose(String why) {
+    /** The pose is wrong from now on, with the reason in plain words. */
+    void lose(String why) {
         state = State.LOST;
         reason = why;
     }
@@ -103,7 +112,6 @@ final class PoseWatch {
      */
     void poseSet() {
         expected = true;
-        rolledIn = 0;
         badReads = 0;
         if (state == State.LOST) state = State.WAITING;
     }

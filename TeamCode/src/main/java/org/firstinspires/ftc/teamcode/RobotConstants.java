@@ -926,7 +926,7 @@ public final class RobotConstants {
                 description = "Pressed: the superstructure goes to its stow state.")
         public static Button OPERATOR_STOW = Button.A;
         @KineticTunable(label = "Operator: rehome", whileRunning = false,
-                description = "Pressed: every mechanism stops, then the lift and arm move down to find zero again.")
+                description = "Held for 1 second: every mechanism stops, then the lift and arm move down to find zero.")
         public static Button OPERATOR_REHOME = Button.DPAD_DOWN;
     }
 

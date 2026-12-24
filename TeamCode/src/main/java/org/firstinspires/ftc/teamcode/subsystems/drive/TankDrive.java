@@ -41,11 +41,14 @@ public class TankDrive implements Drive {
     private final Resolved resolved;
     /** Half the track width (in), the turn radius of a tank drive. */
     private final double halfTrackIn;
+    private final double maxWheelSpeedIn;
 
     /** Auto powers land here (through the four {@link MecanumDrive.Wheel}s), then go to the hardware in one call. */
     private final double[] staged = new double[4];
     private final double[] powers = new double[4];
     private final double[] velocities = new double[4];
+    /** Whether each wheel's encoder ever counted. */
+    private final boolean[] counted = new boolean[4];
 
     private double commandForward;
     private double commandTurn;
@@ -81,6 +84,7 @@ public class TankDrive implements Drive {
         this.io = io;
         this.backPair = backPair;
         this.telemetry = telemetry;
+        this.maxWheelSpeedIn = p.robot.maxWheelSpeedIn;
         double half = p.robot.trackWidthIn / 2;
         this.halfTrackIn = half > 0 ? half : 0;
         KineticDrivetrains.PoseSource source = poseSource == null ? MecanumDrive.NO_POSE : poseSource;
@@ -167,6 +171,7 @@ public class TankDrive implements Drive {
     @Override
     public void update() {
         io.readVelocities(velocities);
+        for (int i = 0; i < 4; i++) if (velocities[i] != 0) counted[i] = true;
         if (telemetry == null) return;
         telemetry.wheels(powers[DriveIO.FRONT_LEFT], powers[DriveIO.FRONT_RIGHT])
                 .wheelVelocities(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT),
@@ -185,23 +190,35 @@ public class TankDrive implements Drive {
      * width are not usable.
      */
     public double[] chassisSpeeds() {
-        double ticksPerRev = resolved.driveTicksPerRev();
-        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
-        if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick) || !(halfTrackIn > 0)) return null;
-        double left = sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT) * inPerTick;
-        double right = sideVelocity(DriveIO.FRONT_RIGHT, DriveIO.BACK_RIGHT) * inPerTick;
-        return new double[]{(left + right) / 2, 0, (right - left) / 2 / halfTrackIn};
+        double inPerTick = MecanumDrive.inPerTick(resolved);
+        if (!(inPerTick > 0) || !(halfTrackIn > 0)) return null;
+        double[] out = new double[3];
+        motion(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT) * inPerTick,
+                sideVelocity(DriveIO.FRONT_RIGHT, DriveIO.BACK_RIGHT) * inPerTick, out);
+        return out;
     }
 
     @Override
-    public double wheelSpeed() {
-        double ticksPerRev = resolved.driveTicksPerRev();
-        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
-        if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick)) return 0;
-        return (Math.abs(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT))
-                + Math.abs(sideVelocity(DriveIO.FRONT_RIGHT, DriveIO.BACK_RIGHT))) / 2 * inPerTick;
+    public void askedMotion(double[] out) {
+        motion(MecanumDrive.moving(powers[DriveIO.FRONT_LEFT]) * maxWheelSpeedIn,
+                MecanumDrive.moving(powers[DriveIO.FRONT_RIGHT]) * maxWheelSpeedIn, out);
+    }
+
+    @Override
+    public boolean measuredMotion(double[] out) {
+        double inPerTick = MecanumDrive.inPerTick(resolved);
+        for (int i = 0; i < (backPair ? 4 : 2); i++) if (!counted[i]) return false;
+        if (!(inPerTick > 0) || !(halfTrackIn > 0)) return false;
+        motion(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT) * inPerTick,
+                sideVelocity(DriveIO.FRONT_RIGHT, DriveIO.BACK_RIGHT) * inPerTick, out);
+        return true;
+    }
+
+    /** The robot's motion {forward, left, turn} from the two sides' speeds (inches per second). */
+    private void motion(double left, double right, double[] out) {
+        out[0] = (left + right) / 2;
+        out[1] = 0;
+        out[2] = halfTrackIn > 0 ? (right - left) / 2 / halfTrackIn : 0;
     }
 
     /** The last power sent to a wheel ({@link DriveIO#FRONT_LEFT} and so on); each side's motors share one power. */

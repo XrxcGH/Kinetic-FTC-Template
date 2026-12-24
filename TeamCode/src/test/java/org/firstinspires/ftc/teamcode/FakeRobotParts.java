@@ -281,7 +281,8 @@ final class FakeRobotParts implements Robot.Parts {
         final VisionCorrection correction = new VisionCorrection();
         int setPoses;
         boolean lost;
-        double wheelSpeed = Double.NaN;
+        double[] askedMotion;
+        double[] measuredMotion;
         /** Runs inside publish() (tests check what is published by then). */
         Runnable onPublish;
 
@@ -336,8 +337,9 @@ final class FakeRobotParts implements Robot.Parts {
         }
 
         @Override
-        public void wheelSpeed(double inPerS) {
-            wheelSpeed = inPerS;
+        public void driveMotion(double[] powers, double[] wheels) {
+            askedMotion = powers;
+            measuredMotion = wheels;
         }
 
         @Override
@@ -373,6 +375,7 @@ final class FakeRobotParts implements Robot.Parts {
         static final String ODD = "OK";
         int reads;
         boolean stopped;
+        boolean failing;
 
         @Override
         public void setRobotHeading(double ftcHeadingDeg) {
@@ -392,14 +395,17 @@ final class FakeRobotParts implements Robot.Parts {
         @Override
         public void stop() {
             stopped = true;
+            if (failing) throw new IllegalStateException("the camera does not answer");
         }
     }
 
     final class FakeDriveIO implements DriveIO {
         double[] powers = new double[4];
+        boolean failing;
 
         @Override
         public void setPowers(double fl, double fr, double bl, double br) {
+            if (failing) throw new IllegalStateException("the hub does not answer");
             record("drive.write");
             powers[0] = fl;
             powers[1] = fr;

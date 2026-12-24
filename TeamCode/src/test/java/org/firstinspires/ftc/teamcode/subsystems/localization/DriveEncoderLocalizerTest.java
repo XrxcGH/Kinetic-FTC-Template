@@ -84,8 +84,13 @@ public class DriveEncoderLocalizerTest {
             loc.update(0);
         }
 
-        /** One loop: forward and left in inches, and the turn in radians, in the robot frame. */
+        /** Forward and left in inches, and the turn in radians, in the robot frame: one loop, or more for a long way. */
         void move(double forward, double left, double turn) {
+            if (Math.abs(forward) + Math.abs(left) + TRACK * Math.abs(turn) > 4) {
+                move(forward / 2, left / 2, turn / 2);
+                move(forward / 2, left / 2, turn / 2);
+                return;
+            }
             boolean x = drivetrain.equals("xdrive");
             boolean tank = drivetrain.equals("tank");
             double axis = x ? Math.sqrt(0.5) : 1;
@@ -247,13 +252,13 @@ public class DriveEncoderLocalizerTest {
             loc.update(0);
             fl.rawTicks = 1000;
             fr.rawTicks = -1000;
-            loc.update(20);
+            loc.update(1000);
             assertPose(1000 * inPerTick, 0, 0, loc.pose());
             // the drive is built after the localizer and then sets the motor's direction
             fr.direction = DcMotorSimple.Direction.REVERSE;
             fl.rawTicks = 1500;
             fr.rawTicks = -1500;
-            loc.update(40);
+            loc.update(2000);
             assertPose(1500 * inPerTick, 0, 0, loc.pose());
         } finally {
             RobotConstants.Drive.FRONT_LEFT_DIRECTION = left;
@@ -359,6 +364,9 @@ public class DriveEncoderLocalizerTest {
         broken[0] = true;
         loc.update(20);
         assertTrue(loc.status(), loc.status().startsWith("error: "));
+        assertFalse("one failed read is only a glitch", loc.poseLost());
+        for (int i = 2; i < 10; i++) loc.update(i * 20);
+        assertTrue(loc.status(), loc.status().contains("no reply"));
         assertTrue(Double.isNaN(loc.asPoseSource().pose()[0]));
     }
 

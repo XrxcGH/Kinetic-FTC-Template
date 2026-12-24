@@ -79,7 +79,7 @@ A lift that cannot count its own height is dangerous: it pushes until something 
 2. Whether the mechanism is jammed, or the goal is past its end stop.
 3. The gains. A lift much heavier than `KG` says cannot leave its bottom stop.
 
-It stays off until the next INIT, or until the operator presses rehome (`OPERATOR_REHOME`). The lift and the arm then home again, so they move down. The turret needs a new INIT, with the turret facing forward.
+It stays off until the next INIT, or until the operator holds rehome (`OPERATOR_REHOME`) for 1 second. The lift and the arm then home again, so they move down. The turret needs a new INIT, with the turret facing forward.
 
 A mechanism whose code throws an exception is switched off the same way. An exception anywhere else in the robot's code stops the whole robot.
 

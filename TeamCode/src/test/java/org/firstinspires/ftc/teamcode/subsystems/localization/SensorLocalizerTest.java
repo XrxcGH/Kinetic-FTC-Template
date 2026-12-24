@@ -90,7 +90,7 @@ public class SensorLocalizerTest {
     @Test
     public void aPinpointThatDropsOutLosesThePose() {
         for (int firmware = 1; firmware <= 3; firmware++) {
-            for (int fault = 0; fault < 4; fault++) {
+            for (int fault = 0; fault < 3; fault++) {
                 String name = "firmware " + firmware + ", fault " + fault;
                 pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
                 pinpoint.firmware = firmware;
@@ -101,7 +101,6 @@ public class SensorLocalizerTest {
                 if (fault == 0) pinpoint.unplugged = true;
                 if (fault == 1) pinpoint.throwing = true;
                 if (fault == 2) pinpoint.xMm = Float.NaN;
-                if (fault == 3) pinpoint.status = FakePinpoint.NO_X_POD;
                 run(l, 2);
                 assertPose(l, 60, 12, 1.5);
                 run(l, 10);
@@ -121,6 +120,29 @@ public class SensorLocalizerTest {
         }
     }
 
+    /** The Pinpoint's heading comes from its own gyro, so a driver keeps field-centric driving without a pod. */
+    @Test
+    public void aPinpointWithoutAPodLosesThePoseAndKeepsTheHeading() {
+        PinpointLocalizer l = pinpointAt(60, 12, 1.5);
+        pinpoint.status = FakePinpoint.NO_X_POD;
+        run(l, 10);
+        pinpoint.headingRad = 1.6f;
+        run(l, 1);
+        assertTrue(l.poseLost());
+        assertTrue(l.status(), l.status().contains("FAULT_X_POD_NOT_DETECTED"));
+        assertFalse(l.headingLost());
+        assertEquals(1.6, l.pose()[2], EPS);
+        l.setPose(60, 12, 1.6); // the driver pressed reset heading
+        run(l, 10);
+        assertTrue(l.poseLost());
+        assertFalse("also after a reset", l.headingLost());
+        pinpoint.restart();
+        run(l, 1);
+        assertTrue("a gyro that started again is not believed", l.headingLost());
+        run(l, 50);
+        assertTrue(l.headingLost());
+    }
+
     @Test
     public void aPinpointThatRestartsLosesThePoseAndGetsItsSettingsAgain() {
         PinpointLocalizer l = pinpointAt(60, 12, 1.5);
@@ -138,9 +160,10 @@ public class SensorLocalizerTest {
         PinpointLocalizer l = pinpointAt(60, 12, 1.5);
         run(l, 5000);
         assertPose(l, 60, 12, 1.5);
-        l.wheelSpeed(40);
-        run(l, 10);
-        assertStopsTheAuto("8 in of wheel travel", l);
+        double[] forward = {40, 0, 0};
+        l.driveMotion(forward, forward);
+        run(l, 100);
+        assertStopsTheAuto("80 in of wheel travel", l);
     }
 
     @Test
@@ -226,8 +249,9 @@ public class SensorLocalizerTest {
         OtosLocalizer l = otosAt(60, 12, 1.5);
         run(l, 5000);
         assertPose(l, 60, 12, 1.5);
-        l.wheelSpeed(40);
-        run(l, 10);
+        double[] forward = {40, 0, 0};
+        l.driveMotion(forward, forward);
+        run(l, 100);
         assertStopsTheAuto("frozen while the wheels roll", l);
     }
 }

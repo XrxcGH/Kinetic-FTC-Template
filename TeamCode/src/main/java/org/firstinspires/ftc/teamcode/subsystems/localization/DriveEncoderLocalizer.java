@@ -61,7 +61,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private final boolean tank;
     private final double strafeMultiplier, turnRadiusIn, axisScale;
 
-    private final double[] lastTicks, rolled, stuckMs, othersRolled;
+    private final double[] lastTicks, ticks, rolled, stuckMs, othersRolled;
     private final boolean[] counted;
     /** Travel or speed of the four corners (inches), and the {forward, left, turn} they give. */
     private final double[] corners = new double[4], twist = new double[3];
@@ -70,8 +70,6 @@ public class DriveEncoderLocalizer extends Localizers.Base {
 
     private double wheelTurn, imuTurn, turnCheckMs;
     private String encoderProblem, imuProblem;
-    /** Why the last read gave no pose; null when it did. */
-    private String readProblem;
 
     /** The drive motors and the hub IMU named in {@code RobotConstants.Hardware}, for this project's drivetrain. */
     public DriveEncoderLocalizer(HardwareMap hardwareMap, KineticProject project, Resolved resolved) {
@@ -99,6 +97,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         turnRadiusIn = p.effectiveRadiusIn();
         axisScale = "xdrive".equals(p.robot.drivetrain) ? 1 / Math.cos(Math.PI / 4) : 1;
         lastTicks = new double[wheels.length];
+        ticks = new double[wheels.length];
         rolled = new double[wheels.length];
         stuckMs = new double[wheels.length];
         othersRolled = new double[wheels.length];
@@ -152,25 +151,23 @@ public class DriveEncoderLocalizer extends Localizers.Base {
 
     @Override
     protected void read(double nowMs) {
-        readProblem = "the drive encoders or the hub IMU could not be read"; // stays when a read below throws
         double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
                 / (resolved.driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
         if (!(inPerTick > 0) || Double.isInfinite(inPerTick)) {
-            readProblem = "check Drive.WHEEL_DIAMETER_IN, Drive.GEAR_RATIO, and the drive motor's ticks";
-            return;
+            throw new IllegalStateException(
+                    "check Drive.WHEEL_DIAMETER_IN, Drive.GEAR_RATIO, and the drive motor's ticks");
         }
         double h = imu.headingRad();
-        if (Double.isNaN(h)) {
-            if (!started) return; // no reference heading yet: start on the next good reading
-            h = lastHeading; // an IMU glitch: no turn this loop
-        }
+        double dTheta = DeadWheelMath.wrap(h - (started ? lastHeading : h));
+        // a failed read changes nothing, so the next good one measures the whole way since the last good one
+        requireTurn(dTheta, nowMs);
         for (int i = 0; i < wheels.length; i++) {
-            double ticks = wheels[i].position();
-            rolled[i] = started ? (ticks - lastTicks[i]) * inPerTick : 0;
-            lastTicks[i] = ticks;
+            ticks[i] = wheels[i].position();
+            rolled[i] = started ? (ticks[i] - lastTicks[i]) * inPerTick : 0;
+            requireRoll(rolled[i], nowMs);
         }
+        System.arraycopy(ticks, 0, lastTicks, 0, ticks.length);
         if (started) {
-            double dTheta = DeadWheelMath.wrap(h - lastHeading);
             robotMotion(rolled);
             DeadWheelMath.integrate(pose, twist[0], twist[1], dTheta);
             double dt = nowMs - lastMs;
@@ -186,7 +183,6 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         for (int i = 0; i < wheels.length; i++) rolled[i] = wheels[i].velocity() * inPerTick;
         robotMotion(rolled);
         DeadWheelMath.toField(twist[0], twist[1], omega, pose[2], velocity);
-        readProblem = null;
     }
 
     /** Fills {@link #twist} with {forward, left, turn} from each wheel's travel, or from each wheel's speed. */
@@ -240,7 +236,6 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     }
 
     private String problem() {
-        if (readProblem != null) return readProblem;
         return encoderProblem != null ? encoderProblem : imuProblem;
     }
 
@@ -252,13 +247,13 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     /** The heading comes from the hub IMU, so an encoder that does not count leaves it right. */
     @Override
     public boolean headingLost() {
-        return super.poseLost() || readProblem != null || imuProblem != null;
+        return super.headingLost() || imuProblem != null;
     }
 
-    /** Not used: this pose comes from the drive wheels, so it cannot stand still while they roll. */
+    /** The next read only sets the reference: nobody measured how far the encoders counted meanwhile. */
     @Override
-    public void wheelSpeed(double inPerS) {
-        // see above
+    protected void startAgain() {
+        started = false;
     }
 
     @Override

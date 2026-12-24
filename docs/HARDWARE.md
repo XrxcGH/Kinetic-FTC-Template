@@ -134,17 +134,22 @@ A cable can come loose in a match. The robot then does not know where it is, and
 | What happens | When the pose counts as lost |
 |---|---|
 | The sensor does not answer, gives no number, or a Pinpoint says anything but READY | After 0.1 seconds and at least 3 bad readings. One bad reading is ignored. |
-| A Pinpoint or an OTOS restarts and counts from zero | The same. |
-| The pose stands still while the drive wheels roll (checked in autos) | After 6 in of wheel travel. |
+| A Pinpoint, an OTOS, or a hub restarts and counts from zero | The same. |
+| The hub IMU gives no heading (two dead wheels, drive encoders) | The same. |
+| An odometry wheel or a gyro does not count, or counts the wrong way (checked in autos) | When the auto asked it to roll 12 in and it rolled less than 1.2 in the right way. |
+| Nothing counts at all, and no drive encoder says that the wheels roll (checked in autos) | After 18 in. The robot may be pushing a wall. |
 
 In an auto, the drive stops, the Driver Station shows `POSE LOST` and the reason, and the auto ends with an error. It does not go on by itself when the sensor answers again, because the robot moved while nobody measured it. The mechanisms hold their positions.
 
-In TeleOp, the robot keeps driving, but robot-centric. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward.
+In TeleOp, the robot keeps driving, but robot-centric. A Pinpoint with a missing wheel is different: its heading comes from its own gyro, so field-centric driving stays. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward.
 
 Good to know:
 
-- A robot that stands still never loses its pose. An auto on blocks does: the wheels roll and the pose stands still, so it stops after 6 in of wheel travel. An auto that pushes against a wall with spinning wheels can stop for the same reason.
-- One unplugged dead wheel is not noticed while the other wheels still count. Roll the robot before each match and watch the pose.
+- A robot that stands still never loses its pose. An auto on blocks does: the wheels roll and the pose stands still, so it stops after 12 to 18 in of wheel travel. An auto that pushes against a wall with spinning wheels stops for the same reason.
+- Before the check notices a dead wheel, the robot can drive a few feet the wrong way. Roll the robot by hand before each match and watch the pose.
+- A wheel is only judged when the auto asks it to roll. A dead sideways wheel is not noticed while the auto drives straight ahead, and on a tank drive it is never noticed.
+- Without drive encoders, the code cannot tell a robot that pushes a wall from a robot with a dead wheel. It stops the auto in both cases. Drive encoders help with a Pinpoint or an OTOS. With dead wheels they are not used, because dead wheels often take their ports.
+- "Counts the wrong way" can also mean that the drive motors turn the wrong way. Check both.
 - These checks were tested on a laptop with the SDK's own sensor drivers, not with a real sensor. Test them on your robot, on blocks: start an auto and unplug the sensor. Keep hands away from the wheels.
 
 ## Upgrade to an odometry sensor

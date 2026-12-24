@@ -42,21 +42,26 @@ public interface Localizer {
     String status();
 
     /**
-     * True while the pose cannot be trusted: the sensor stopped answering, gives impossible numbers, or stands still
-     * while the wheels roll. {@link #pose()} then keeps the last good pose, and the {@link #asPoseSource()} view gives
+     * True while the pose cannot be trusted: the sensor stopped answering, gives impossible numbers, or a pod does not
+     * count while the robot drives. {@link #pose()} then keeps the last good pose, and the {@link #asPoseSource()} view gives
      * "not a number", on which the auto runner stops the drive. It stays true, even when the sensor answers again,
      * until {@link #setPose} says where the robot is.
      */
     boolean poseLost();
 
-    /** True while the heading cannot be trusted, so TeleOp must not drive field-centric. */
+    /**
+     * True while the heading cannot be trusted, so TeleOp must not drive field-centric. It can be false while
+     * {@link #poseLost()}: a gyro still works when an odometry wheel does not.
+     */
     boolean headingLost();
 
     /**
-     * How fast the drive wheels roll (inches per second), so a pose that stands still meanwhile is noticed. Robot calls
-     * it every loop of an auto. In TeleOp it does not: a driver may push against a wall with spinning wheels.
+     * What the drive does, as {forward, left, turn} in inches and radians per second, so a pod that does not count
+     * meanwhile is noticed ({@link PodWatch}): {@code powers} is what the motor powers ask for, and {@code wheels} what
+     * the drive encoders measure, or null when they are not all plugged in. Robot calls it every loop of an auto. In
+     * TeleOp both are null: a driver may push against a wall with spinning wheels.
      */
-    void wheelSpeed(double inPerS);
+    void driveMotion(double[] powers, double[] wheels);
 
     /** The vision pose correction this localizer applies in {@link #update()}; off unless pose fusion is on. */
     VisionCorrection visionCorrection();

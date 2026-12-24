@@ -43,6 +43,8 @@ import org.firstinspires.ftc.teamcode.hardware.Resolved;
 public class MecanumDrive implements Drive {
     /** The project's drivetrain id for an X-drive ({@code robot.drivetrain}). */
     static final String XDRIVE = "xdrive";
+    /** A smaller motor power than this may not move the robot. */
+    static final double FRICTION_POWER = 0.15;
 
     private final DriveIO io;
     private final KineticDrivetrains.PoseSource poseSource;
@@ -51,6 +53,7 @@ public class MecanumDrive implements Drive {
     private final KineticDrive telemetry;
     /** The drive ticks per revolution: {@code Drive.TICKS_PER_REV}, or the drive motor's while it is 0. */
     private final Resolved resolved;
+    private final double maxWheelSpeedIn;
     private final double strafeMultiplier;
     private final double turnRadiusIn;
     /** Wheel travel to chassis travel along each axis: 1 for mecanum, 1 / cos 45 deg for an X-drive. */
@@ -60,6 +63,8 @@ public class MecanumDrive implements Drive {
     private final double[] staged = new double[4];
     private final double[] powers = new double[4];
     private final double[] velocities = new double[4];
+    /** Whether each wheel's encoder ever counted. */
+    private final boolean[] counted = new boolean[4];
 
     private boolean batteryRead;
     private int loopsSinceBattery;
@@ -100,6 +105,7 @@ public class MecanumDrive implements Drive {
         this.poseSource = poseSource == null ? NO_POSE : poseSource;
         this.telemetry = telemetry;
         this.mecanum = KineticMecanum.fromProject(p);
+        this.maxWheelSpeedIn = robot.maxWheelSpeedIn;
         this.strafeMultiplier = robot.strafeMultiplierOrDefault();
         double r = p.effectiveRadiusIn(); // mecanum: (trackWidth + wheelbase) / 2; X-drive: half the wheel diagonal
         this.turnRadiusIn = r > 0 ? r : 0;
@@ -216,6 +222,7 @@ public class MecanumDrive implements Drive {
     @Override
     public void update() {
         io.readVelocities(velocities);
+        for (int i = 0; i < 4; i++) if (velocities[i] != 0) counted[i] = true;
         if (mecanum.isVolts() && (!batteryRead
                 || ++loopsSinceBattery >= Math.max(1, RobotConstants.Drive.BATTERY_EVERY_LOOPS))) {
             batteryRead = true;
@@ -245,29 +252,48 @@ public class MecanumDrive implements Drive {
      * left also divide by cos 45 deg, because each wheel rolls cos 45 deg of the chassis motion along its axis.
      */
     public double[] chassisSpeeds() {
-        double ticksPerRev = resolved.driveTicksPerRev();
-        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
-        if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick) || !(turnRadiusIn > 0)) return null;
-        double fl = velocities[DriveIO.FRONT_LEFT] * inPerTick;
-        double fr = velocities[DriveIO.FRONT_RIGHT] * inPerTick;
-        double bl = velocities[DriveIO.BACK_LEFT] * inPerTick;
-        double br = velocities[DriveIO.BACK_RIGHT] * inPerTick;
-        double forward = (fl + fr + bl + br) / 4 * axisScale;
-        double left = (-fl + fr + bl - br) / 4 / strafeMultiplier * axisScale;
-        double omega = (-fl + fr - bl + br) / 4 / turnRadiusIn;
-        return new double[]{forward, left, omega};
+        double inPerTick = inPerTick(resolved);
+        if (!(inPerTick > 0) || !(turnRadiusIn > 0)) return null;
+        double[] out = new double[3];
+        motion(velocities[DriveIO.FRONT_LEFT] * inPerTick, velocities[DriveIO.FRONT_RIGHT] * inPerTick,
+                velocities[DriveIO.BACK_LEFT] * inPerTick, velocities[DriveIO.BACK_RIGHT] * inPerTick, out);
+        return out;
     }
 
     @Override
-    public double wheelSpeed() {
+    public void askedMotion(double[] out) {
+        motion(moving(powers[DriveIO.FRONT_LEFT]) * maxWheelSpeedIn, moving(powers[DriveIO.FRONT_RIGHT]) * maxWheelSpeedIn,
+                moving(powers[DriveIO.BACK_LEFT]) * maxWheelSpeedIn, moving(powers[DriveIO.BACK_RIGHT]) * maxWheelSpeedIn,
+                out);
+    }
+
+    @Override
+    public boolean measuredMotion(double[] out) {
+        double inPerTick = inPerTick(resolved);
+        for (int i = 0; i < counted.length; i++) if (!counted[i]) return false;
+        if (!(inPerTick > 0) || !(turnRadiusIn > 0)) return false;
+        motion(velocities[DriveIO.FRONT_LEFT] * inPerTick, velocities[DriveIO.FRONT_RIGHT] * inPerTick,
+                velocities[DriveIO.BACK_LEFT] * inPerTick, velocities[DriveIO.BACK_RIGHT] * inPerTick, out);
+        return true;
+    }
+
+    /** Wheel travel per encoder tick in inches; 0 when the wheel diameter, gearing, or motor ticks are not usable. */
+    static double inPerTick(Resolved resolved) {
         double ticksPerRev = resolved.driveTicksPerRev();
-        double inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-                / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
-        if (!(ticksPerRev > 0) || !(inPerTick > 0) || Double.isInfinite(inPerTick)) return 0;
-        double sum = 0;
-        for (double v : velocities) sum += Math.abs(v);
-        return sum / velocities.length * inPerTick;
+        double in = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN / (ticksPerRev * RobotConstants.Drive.GEAR_RATIO);
+        return ticksPerRev > 0 && in > 0 && !Double.isInfinite(in) ? in : 0;
+    }
+
+    /** The part of a motor power that moves the robot: friction takes the first {@link #FRICTION_POWER}. */
+    static double moving(double power) {
+        return Math.signum(power) * Math.max(0, Math.abs(power) - FRICTION_POWER);
+    }
+
+    /** The robot's motion {forward, left, turn} from the four wheel speeds (inches per second). */
+    private void motion(double fl, double fr, double bl, double br, double[] out) {
+        out[0] = (fl + fr + bl + br) / 4 * axisScale;
+        out[1] = (-fl + fr + bl - br) / 4 / strafeMultiplier * axisScale;
+        out[2] = turnRadiusIn > 0 ? (-fl + fr - bl + br) / 4 / turnRadiusIn : 0;
     }
 
     /** The filtered battery voltage volts-mode feedforward divides by; NaN before the first good reading. */

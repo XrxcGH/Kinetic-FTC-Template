@@ -1,0 +1,214 @@
+package org.firstinspires.ftc.teamcode.opmodes;
+
+import com.kinetic.Kinetic;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticCommands;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+
+import org.firstinspires.ftc.teamcode.ExampleConstants;
+import org.firstinspires.ftc.teamcode.FakeHardwareMap;
+import org.firstinspires.ftc.teamcode.FakePinpoint;
+import org.firstinspires.ftc.teamcode.PoseHandoff;
+import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.subsystems.localization.DeadWheelMath;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * A whole auto (24 in forward from (60, 12)) on a simulated robot, with an odometry wheel or a gyro that stops counting
+ * or counts backward. The auto must stop, and a healthy one must finish. A simulation, not a real robot: the distances
+ * only show the size of the problem.
+ */
+public class DeadPodRunTest {
+    private static final double TOP_SPEED_IN = 66.88;
+    private static final double TICKS_PER_IN = 300;
+
+    private final ExampleConstants constants = new ExampleConstants();
+    private OpModeRig rig;
+    private FakeHardwareMap.Motor left, right, perp;
+    private FakeHardwareMap.Imu imu;
+    private FakePinpoint pinpoint;
+    /** Where the robot really is, and its speeds in its own directions. */
+    private final double[] real = {OpModeRig.START_X, OpModeRig.START_Y, Math.PI / 2};
+    private final double[] speed = new double[3];
+    /** How each pod counts: 1 is right, 0 is dead, and -1 is backward. */
+    private double leftCounts = 1, rightCounts = 1, perpCounts = 1;
+    private boolean imuDead, driveEncoders, wall;
+    private long lastNs;
+
+    @Before
+    public void setUp() {
+        constants.install();
+        RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = TICKS_PER_IN;
+        OpModeRig.installFiles("none");
+        KineticCommands.setClock(null);
+        KineticAuto.reset();
+        PoseHandoff.clear();
+    }
+
+    @After
+    public void tearDown() {
+        if (rig != null) rig.stop();
+        OpModeRig.removeFiles();
+        KineticAuto.reset();
+        Kinetic.setAlliance(null);
+        PoseHandoff.clear();
+        constants.restore();
+    }
+
+    private void start(String localizer) {
+        RobotConstants.Localizer.TYPE = localizer;
+        rig = new OpModeRig(new AutoMain());
+        left = rig.hardware.motor(RobotConstants.Hardware.PAR_LEFT);
+        right = rig.hardware.motor(RobotConstants.Hardware.PAR_RIGHT);
+        perp = rig.hardware.motor(RobotConstants.Hardware.PERP);
+        imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        imu.yawRad = real[2];
+        rig.initAndStart();
+        lastNs = System.nanoTime();
+    }
+
+    /** Runs the auto for up to this many seconds, or until it ends. */
+    private void run(double seconds) {
+        long end = System.nanoTime() + (long) (seconds * 1e9);
+        while (System.nanoTime() < end && "running".equals(KineticAuto.status())) {
+            move();
+            rig.loop(1);
+        }
+    }
+
+    private void move() {
+        long now = System.nanoTime();
+        double dt = (now - lastNs) / 1e9;
+        lastNs = now;
+        FakeHardwareMap.Motor[] m = {rig.frontLeft, rig.frontRight, rig.backLeft, rig.backRight};
+        double fl = m[0].power, fr = m[1].power, bl = m[2].power, br = m[3].power;
+        double share = Math.min(1, dt / 0.1);
+        speed[0] += share * ((fl + fr + bl + br) / 4 * TOP_SPEED_IN - speed[0]);
+        speed[1] += share * ((-fl + fr + bl - br) / 4 * TOP_SPEED_IN - speed[1]);
+        speed[2] += share * ((-fl + fr - bl + br) / 4 * TOP_SPEED_IN / 13.5 - speed[2]);
+        if (wall && real[1] > 20) speed[0] = speed[1] = speed[2] = 0;
+        double dx = speed[0] * dt, dy = speed[1] * dt, turn = speed[2] * dt;
+        DeadWheelMath.integrate(real, dx, dy, turn);
+        left.rawTicks += leftCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_LEFT_Y_IN * turn);
+        right.rawTicks += rightCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_RIGHT_Y_IN * turn);
+        perp.rawTicks += perpCounts * TICKS_PER_IN * (dy + RobotConstants.Localizer.PERP_X_IN * turn);
+        imu.yawRad = DeadWheelMath.wrap(real[2]);
+        imu.failing = imuDead;
+        pinpoint.pose(real[0], real[1], real[2]);
+        if (!driveEncoders) return;
+        double[] wheels = {speed[0] - speed[1] - 13.5 * speed[2], speed[0] + speed[1] + 13.5 * speed[2],
+                speed[0] + speed[1] - 13.5 * speed[2], speed[0] - speed[1] + 13.5 * speed[2]};
+        for (int i = 0; i < 4; i++) {
+            double ticksPerS = wheels[i] / (Math.PI * 4.094) * 537.7;
+            m[i].rawTicksPerS = m[i].direction == DcMotorSimple.Direction.REVERSE ? -ticksPerS : ticksPerS;
+        }
+    }
+
+    private void assertFinished() {
+        run(8);
+        assertEquals(rig.screen.toString(), "finished", KineticAuto.status());
+        assertEquals("x", OpModeRig.START_X, real[0], 2);
+        assertEquals("y", 36, real[1], 2);
+    }
+
+    private void assertStopped(String reason, double farthest) {
+        run(8);
+        assertEquals(rig.screen.toString(), "error", KineticAuto.status());
+        assertEquals(0, rig.drivePower(), 0);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains(reason));
+        double way = Math.hypot(real[0] - OpModeRig.START_X, real[1] - OpModeRig.START_Y);
+        assertTrue("it went " + way + " in", way < farthest);
+    }
+
+    @Test
+    public void healthyPodsFinishTheAuto() {
+        start("deadWheels3");
+        assertFinished();
+    }
+
+    @Test
+    public void healthyPodsAndTheImuFinishTheAuto() {
+        start("deadWheels2");
+        assertFinished();
+    }
+
+    @Test
+    public void aHealthyPinpointFinishesTheAutoWithAndWithoutDriveEncoders() {
+        start("pinpoint");
+        assertFinished();
+        rig.stop();
+        tearDown();
+        setUp();
+        real[0] = OpModeRig.START_X;
+        real[1] = OpModeRig.START_Y;
+        real[2] = Math.PI / 2;
+        driveEncoders = true;
+        start("pinpoint");
+        assertFinished();
+    }
+
+    @Test
+    public void aDeadParallelPodOfThreeStopsTheAuto() {
+        start("deadWheels3");
+        run(0.4);
+        leftCounts = 0;
+        assertStopped("the left dead wheel (parLeft) does not count", 24);
+    }
+
+    @Test
+    public void aReversedParallelPodOfThreeStopsTheAuto() {
+        leftCounts = -1;
+        start("deadWheels3");
+        assertStopped("the left dead wheel (parLeft) counts the wrong way", 24);
+    }
+
+    @Test
+    public void aDeadParallelPodOfTwoStopsTheAuto() {
+        start("deadWheels2");
+        run(0.4);
+        leftCounts = 0;
+        assertStopped("the parallel dead wheel (parLeft) does not count", 40);
+    }
+
+    @Test
+    public void aReversedParallelPodOfTwoStopsTheAuto() {
+        leftCounts = -1;
+        start("deadWheels2");
+        assertStopped("the parallel dead wheel (parLeft) counts the wrong way", 36);
+    }
+
+    @Test
+    public void aDeadHubImuStopsTheAuto() {
+        start("deadWheels2");
+        run(0.4);
+        imuDead = true;
+        assertStopped("the hub IMU gives no heading", 24);
+    }
+
+    @Test
+    public void encoderCountsThatStartAgainStopTheAuto() {
+        start("deadWheels3");
+        run(0.4);
+        left.rawTicks -= 40 * TICKS_PER_IN;
+        right.rawTicks -= 40 * TICKS_PER_IN;
+        assertStopped("the encoder counts jumped", 24);
+    }
+
+    /** The drive encoders say that the wheels stand still, so the pods are not to blame. */
+    @Test
+    public void aRobotAgainstAWallKeepsItsPose() {
+        driveEncoders = true;
+        wall = true;
+        start("pinpoint");
+        run(2);
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("POSE LOST"));
+        assertTrue("it reached the wall", real[1] > 20);
+    }
+}

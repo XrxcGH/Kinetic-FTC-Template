@@ -71,13 +71,22 @@ public class OtosLocalizer extends Localizers.Base {
     }
 
     @Override
-    protected void sendSettings() {
+    protected void startAgain() {
         sendOffsetAndScalars();
     }
 
     @Override
     protected boolean sensorKeepsPose() {
         return true;
+    }
+
+    /** Built once; the names are for the Driver Station. */
+    @Override
+    protected PodWatch pods() {
+        return new PodWatch(new String[]{"the OTOS (forward)", "the OTOS (sideways)", "the OTOS's gyro"},
+                new String[]{"Localizer.OTOS_OFFSET_HEADING_DEG", "Localizer.OTOS_OFFSET_HEADING_DEG",
+                        "that the OTOS faces the floor"},
+                new boolean[]{false, false, true});
     }
 
     /** Asks the OTOS whether it is there and well, every {@link #HEALTH_EVERY_MS} and every loop while it is not. */

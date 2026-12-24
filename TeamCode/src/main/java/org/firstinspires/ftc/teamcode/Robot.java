@@ -156,6 +156,9 @@ public final class Robot {
     private boolean started;
     private boolean fixPending;
     private boolean poseWasLost;
+    /** The drive's motion for the localizer's check: what the powers ask for, and what the wheels measure. */
+    private final double[] askedMotion = new double[3];
+    private final double[] measuredMotion = new double[3];
     private double startWaitS;
     private String loggedProblem = "";
 
@@ -345,7 +348,12 @@ public final class Robot {
 
         drive.update();
         // only an auto follows the pose blindly; a driver may push a wall with spinning wheels
-        localizer.wheelSpeed(state.mode == RobotState.Mode.AUTO ? drive.wheelSpeed() : 0);
+        if (state.mode == RobotState.Mode.AUTO) {
+            drive.askedMotion(askedMotion);
+            localizer.driveMotion(askedMotion, drive.measuredMotion(measuredMotion) ? measuredMotion : null);
+        } else {
+            localizer.driveMotion(null, null);
+        }
         watchPose();
         if (started) {
             superstructure.updateMechanisms();
@@ -412,7 +420,7 @@ public final class Robot {
 
     /**
      * At the end of the OpMode: stops the drive, the mechanisms, and the camera, and turns the light off. When stopping
-     * the drive fails, the mechanisms are stopped all the same.
+     * one of them fails, the others are stopped all the same.
      */
     public void stop() {
         started = false;
@@ -420,10 +428,16 @@ public final class Robot {
         try {
             drive.stop();
         } finally {
-            superstructure.stop();
+            try {
+                superstructure.stop();
+            } finally {
+                try {
+                    vision.stop();
+                } finally {
+                    leds.update(KineticCommands.nowS());
+                }
+            }
         }
-        vision.stop();
-        leds.update(KineticCommands.nowS());
     }
 
     private void fillState() {

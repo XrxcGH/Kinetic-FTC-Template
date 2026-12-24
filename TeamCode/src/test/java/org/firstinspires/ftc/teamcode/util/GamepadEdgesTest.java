@@ -81,6 +81,36 @@ public class GamepadEdgesTest {
     }
 
     @Test
+    public void aLongPressCountsOnceAndNotWhenHeldAtTheStart() {
+        FakePad pad = new FakePad();
+        FakeClock clock = new FakeClock();
+        GamepadEdges e = new GamepadEdges(pad, clock);
+        int count = 0;
+        pad.set(Button.A, true); // down since before the OpMode started
+        for (int i = 0; i < 100; i++) {
+            clock.t += 0.02;
+            e.update();
+            if (e.longPressed(Button.A, 1)) count++;
+        }
+        assertEquals(0, count);
+        pad.set(Button.A, false);
+        e.update();
+        pad.set(Button.A, true);
+        for (int i = 0; i < 45; i++) {
+            clock.t += 0.02;
+            e.update();
+            assertFalse(e.longPressed(Button.A, 1));
+        }
+        for (int i = 0; i < 100; i++) {
+            clock.t += 0.02;
+            e.update();
+            if (e.longPressed(Button.A, 1)) count++;
+        }
+        assertEquals(1, count);
+        assertFalse(e.longPressed(Button.NONE, 0));
+    }
+
+    @Test
     public void heldSecondsCountsFromThePress() {
         FakePad pad = new FakePad();
         FakeClock clock = new FakeClock();

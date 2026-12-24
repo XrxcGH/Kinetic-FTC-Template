@@ -23,6 +23,8 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
     private final Resolved resolved;
     private final double[] twist = new double[3];
     private double lastPar, lastPerp, lastHeading, lastMs, omega;
+    /** How far each pod rolled (inches) and the robot turned (radians) in the last read. */
+    private double rolledPar, rolledPerp, turned;
     private boolean started;
 
     /** The pods named in {@code RobotConstants.Hardware} (PAR_LEFT and PERP) and the hub IMU. */
@@ -66,14 +68,16 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
         double tpi = ThreeDeadWheelLocalizer.ticksPerInch(resolved);
         double parY = RobotConstants.Localizer.PAR_LEFT_Y_IN;
         double perpX = RobotConstants.Localizer.PERP_X_IN;
-        if (Double.isNaN(h)) {
-            if (!started) return; // no reference heading yet: start on the next good reading
-            h = lastHeading; // an IMU glitch: no turn this loop
-        }
+        rolledPar = started ? DeadWheelMath.inches(a - lastPar, tpi) : 0;
+        rolledPerp = started ? DeadWheelMath.inches(b - lastPerp, tpi) : 0;
+        turned = DeadWheelMath.wrap(h - (started ? lastHeading : h));
+        // a failed read changes nothing, so the next good one measures the whole way since the last good one
+        requireTurn(turned, nowMs);
         if (started) {
-            double dTheta = DeadWheelMath.wrap(h - lastHeading);
-            DeadWheelMath.twoWheelTwist(DeadWheelMath.inches(a - lastPar, tpi), DeadWheelMath.inches(b - lastPerp, tpi),
-                    dTheta, parY, perpX, twist);
+            requireRoll(rolledPar, nowMs);
+            requireRoll(rolledPerp, nowMs);
+            double dTheta = turned;
+            DeadWheelMath.twoWheelTwist(rolledPar, rolledPerp, dTheta, parY, perpX, twist);
             if (ThreeDeadWheelLocalizer.finite(twist)) DeadWheelMath.integrate(pose, twist[0], twist[1], twist[2]);
             double dt = (nowMs - lastMs) / 1000.0;
             if (dt > 0) omega = dTheta / dt;
@@ -93,6 +97,35 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
     @Override
     protected void writePose(double x, double y, double headingRad) {
         // the pose lives here; later IMU readings count from the new heading
+    }
+
+    /** The next read only sets the reference: nobody measured how far the encoders counted meanwhile. */
+    @Override
+    protected void startAgain() {
+        started = false;
+    }
+
+    /** Built once; the names are for the Driver Station. */
+    @Override
+    protected PodWatch pods() {
+        return new PodWatch(new String[]{ThreeDeadWheelLocalizer.podName("parallel", RobotConstants.Hardware.PAR_LEFT),
+                        ThreeDeadWheelLocalizer.podName("perpendicular", RobotConstants.Hardware.PERP), "the hub IMU"},
+                new String[]{"Localizer.PAR_LEFT_DIRECTION", "Localizer.PERP_DIRECTION",
+                        "Localizer.IMU_LOGO_FACING, Localizer.IMU_USB_FACING,"},
+                new boolean[]{false, false, true});
+    }
+
+    @Override
+    protected void reportPods(PodWatch w, double[] poseBefore) {
+        w.pod(0, PodWatch.whileTurning(w.forward(), -RobotConstants.Localizer.PAR_LEFT_Y_IN * w.turn()), rolledPar);
+        w.pod(1, PodWatch.whileTurning(w.left(), RobotConstants.Localizer.PERP_X_IN * w.turn()), rolledPerp);
+        w.pod(2, w.turn() * PodWatch.GYRO_RADIUS_IN, turned * PodWatch.GYRO_RADIUS_IN);
+    }
+
+    /** The drive encoders are not asked: dead wheels often use the drive motors' encoder ports. */
+    @Override
+    public void driveMotion(double[] powers, double[] wheels) {
+        super.driveMotion(powers, null);
     }
 
     @Override

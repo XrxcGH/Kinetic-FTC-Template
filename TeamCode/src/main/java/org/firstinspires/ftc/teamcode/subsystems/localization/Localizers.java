@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
 
@@ -90,7 +91,7 @@ public final class Localizers {
 
     /** The robot's heading from a gyro. */
     public interface HeadingSensor {
-        /** Heading in radians, counterclockwise positive. */
+        /** Heading in radians, counterclockwise positive; "not a number" when it could not be read. */
         double headingRad();
     }
 
@@ -141,7 +142,9 @@ public final class Localizers {
         return new HeadingSensor() {
             @Override
             public double headingRad() {
-                return imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+                YawPitchRollAngles angles = imu.getRobotYawPitchRollAngles();
+                // when the read fails, the SDK gives angles of zero with an acquisition time of zero
+                return angles.getAcquisitionTime() == 0 ? Double.NaN : angles.getYaw(AngleUnit.RADIANS);
             }
         };
     }
@@ -153,6 +156,11 @@ public final class Localizers {
      * {@link #velocity}, and moves its device's pose in {@link #writePose(double, double, double)}.
      */
     public abstract static class Base implements Localizer {
+        /** One slow loop counts as at most this long when a pod's travel is added up. */
+        private static final double MAX_LOOP_S = 0.1;
+        /** A heading that steps farther than this (radians) in one loop comes from a gyro that started again. */
+        private static final double HEADING_STEP_RAD = 0.6;
+
         /** {x, y, heading}: inches and radians, heading wrapped to [-pi, pi]. */
         protected final double[] pose = new double[3];
         /** Field-relative {vx, vy, omega}: inches per second and radians per second. */
@@ -161,6 +169,14 @@ public final class Localizers {
         private final VisionCorrection correction;
         private final View view = new View();
         private final PoseWatch watch = new PoseWatch();
+        private final PodWatch pods = pods();
+        private double lastMs = Double.NaN;
+        /** Whether {@code pose[2]} can be trusted; it can stay good when only x and y are lost. */
+        private boolean headingGood;
+        /** True until the first heading after the start or after {@link #setPose}. */
+        private boolean headingSet = true;
+        /** Set by {@link #read} before it throws, when the heading is good all the same; else "not a number". */
+        protected double headingAnyway = Double.NaN;
         private final double[] before = new double[3];
         private KineticOdometry odometry;
         private boolean fresh;
@@ -187,9 +203,39 @@ public final class Localizers {
             return false;
         }
 
-        /** Sends the sensor its settings again, before a lost pose is set: a sensor that lost power forgot them. */
-        protected void sendSettings() {
-            // nothing to send for plain encoders
+        /**
+         * Starts the sensor again, before a lost pose is set: a sensor that lost power forgot its settings, and encoders
+         * count on from where they are now.
+         */
+        protected abstract void startAgain();
+
+        /** What {@link PodWatch} watches here; null when this localizer has checks of its own. */
+        protected PodWatch pods() {
+            return null;
+        }
+
+        /** Tells {@code w} how far each pod should have rolled and did roll in the last {@link #read}. */
+        protected void reportPods(PodWatch w, double[] poseBefore) {
+            // a sensor that keeps the pose itself: its motion in the robot's own directions, and its gyro
+            double turned = DeadWheelMath.wrap(pose[2] - poseBefore[2]);
+            double heading = poseBefore[2] + turned / 2;
+            double dx = pose[0] - poseBefore[0];
+            double dy = pose[1] - poseBefore[1];
+            w.pod(0, w.forward(), dx * Math.cos(heading) + dy * Math.sin(heading));
+            w.pod(1, w.left(), -dx * Math.sin(heading) + dy * Math.cos(heading));
+            w.pod(2, w.turn() * PodWatch.GYRO_RADIUS_IN, turned * PodWatch.GYRO_RADIUS_IN);
+        }
+
+        /** Throws when a wheel's encoder says that it rolled farther since the last good read than a robot can. */
+        protected final void requireRoll(double inches, double nowMs) {
+            if (watch.canRoll(inches, nowMs)) return;
+            throw new IllegalStateException("the encoder counts jumped (did the hub lose power?)");
+        }
+
+        /** Throws when the gyro gives no heading, or one the robot cannot have turned to since the last good read. */
+        protected final void requireTurn(double rad, double nowMs) {
+            if (Double.isNaN(rad)) throw new IllegalStateException("the hub IMU gives no heading");
+            if (!watch.canTurn(rad, nowMs)) throw new IllegalStateException("the hub IMU's heading jumped");
         }
 
         @Override
@@ -199,12 +245,12 @@ public final class Localizers {
 
         @Override
         public boolean headingLost() {
-            return poseLost();
+            return !headingGood;
         }
 
         @Override
-        public void wheelSpeed(double inPerS) {
-            watch.wheelSpeed(inPerS);
+        public void driveMotion(double[] powers, double[] wheels) {
+            if (pods != null) pods.driveMotion(powers, wheels);
         }
 
         @Override
@@ -220,15 +266,20 @@ public final class Localizers {
             corrected = false;
             fresh = true;
             System.arraycopy(pose, 0, before, 0, 3);
+            headingAnyway = Double.NaN;
             try {
                 read(nowMs);
                 String wrong = watch.implausible(before, pose, nowMs, sensorKeepsPose());
                 if (wrong != null) throw new IllegalStateException(wrong);
-                watch.good(nowMs, pose[0] != before[0] || pose[1] != before[1] || pose[2] != before[2]);
+                watch.good(nowMs);
+                watchPods(nowMs);
                 if (watch.lost()) {
+                    judgeHeading(pose[2]);
                     stopVelocity();
                     return;
                 }
+                headingGood = true;
+                headingSet = false;
                 correction.record(pose, nowMs);
                 if (correction.apply(pose, nowMs)) {
                     writePose(pose[0], pose[1], pose[2]);
@@ -238,7 +289,32 @@ public final class Localizers {
                 System.arraycopy(before, 0, pose, 0, 3);
                 watch.bad(nowMs, e.getMessage() == null ? e.toString() : e.getMessage());
                 if (!watch.trusted()) stopVelocity();
+                judgeHeading(headingAnyway);
             }
+        }
+
+        private void watchPods(double nowMs) {
+            double dtS = Double.isNaN(lastMs) ? 0 : Math.max(0, Math.min(MAX_LOOP_S, (nowMs - lastMs) / 1000));
+            lastMs = nowMs;
+            if (pods == null || watch.lost()) return;
+            pods.step(dtS);
+            reportPods(pods, before);
+            String wrong = pods.check();
+            if (wrong == null) return;
+            watch.lose(wrong);
+            if (pods.headingBroken()) headingGood = false;
+        }
+
+        /** Keeps a heading that is still measured while x and y are not; NaN when it is not measured. */
+        private void judgeHeading(double heading) {
+            if (Double.isNaN(heading)) {
+                if (!watch.trusted()) headingGood = false;
+                return;
+            }
+            boolean near = Math.abs(DeadWheelMath.wrap(heading - before[2])) <= HEADING_STEP_RAD;
+            headingGood = near && (headingGood || headingSet);
+            headingSet = false;
+            if (headingGood) pose[2] = heading;
         }
 
         private void stopVelocity() {
@@ -265,9 +341,11 @@ public final class Localizers {
             correction.clearHistory();
             boolean again = !watch.trusted();
             watch.poseSet();
+            headingSet = true;
+            if (pods != null) pods.restart();
             try {
                 if (again) {
-                    sendSettings();
+                    startAgain();
                     fresh = false; // the next pose() reads the sensor, to see whether it answers now
                 }
                 writePose(pose[0], pose[1], pose[2]);

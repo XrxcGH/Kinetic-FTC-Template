@@ -67,7 +67,11 @@ public class PinpointLocalizer extends Localizers.Base {
     }
 
     @Override
-    protected void sendSettings() {
+    protected void startAgain() {
+        sendSettings();
+    }
+
+    private void sendSettings() {
         pinpoint.setOffsets(RobotConstants.Localizer.PINPOINT_X_POD_OFFSET_IN,
                 RobotConstants.Localizer.PINPOINT_Y_POD_OFFSET_IN, DistanceUnit.INCH);
         resolved.applyPinpoint(Resolved.sink(pinpoint));
@@ -78,6 +82,16 @@ public class PinpointLocalizer extends Localizers.Base {
     @Override
     protected boolean sensorKeepsPose() {
         return true;
+    }
+
+    /** Built once; the names are for the Driver Station. */
+    @Override
+    protected PodWatch pods() {
+        return new PodWatch(new String[]{"the Pinpoint's X pod (forward)", "the Pinpoint's Y pod (sideways)",
+                        "the Pinpoint's gyro"},
+                new String[]{"Localizer.PINPOINT_X_DIRECTION", "Localizer.PINPOINT_Y_DIRECTION",
+                        "that the Pinpoint is mounted label up"},
+                new boolean[]{false, false, true});
     }
 
     /** The driver, for anything this class does not cover (for example its yaw scalar). */
@@ -91,6 +105,12 @@ public class PinpointLocalizer extends Localizers.Base {
         // a Pinpoint that is unplugged, restarting, or missing a pod still gives a pose, only a wrong one
         GoBildaPinpointDriver.DeviceStatus s = pinpoint.getDeviceStatus();
         if (s != GoBildaPinpointDriver.DeviceStatus.READY) {
+            // the heading comes from the Pinpoint's own gyro, so a missing pod leaves it right
+            if (s == GoBildaPinpointDriver.DeviceStatus.FAULT_X_POD_NOT_DETECTED
+                    || s == GoBildaPinpointDriver.DeviceStatus.FAULT_Y_POD_NOT_DETECTED
+                    || s == GoBildaPinpointDriver.DeviceStatus.FAULT_NO_PODS_DETECTED) {
+                headingAnyway = DeadWheelMath.wrap(pinpoint.getHeading(AngleUnit.RADIANS));
+            }
             throw new IllegalStateException("the Pinpoint says " + (s == null ? "nothing" : s.name()));
         }
         double x = pinpoint.getPosX(DistanceUnit.INCH);
