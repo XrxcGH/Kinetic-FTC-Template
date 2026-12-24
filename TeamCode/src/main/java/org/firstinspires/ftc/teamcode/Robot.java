@@ -334,12 +334,7 @@ public final class Robot {
         localizer.wheelSpeed(state.mode == RobotState.Mode.AUTO ? drive.wheelSpeed() : 0);
         watchPose();
         if (started) {
-            if (lift != null) lift.update();
-            if (arm != null) arm.update();
-            if (flywheel != null) flywheel.update();
-            if (turret != null) turret.update();
-            if (intake != null) intake.update();
-            if (claw != null) claw.update();
+            superstructure.updateMechanisms();
             superstructure.update();
             watchMechanisms();
         }
@@ -401,12 +396,18 @@ public final class Robot {
         return KineticFrames.isFtc(from) ? headingRad - Math.PI / 2 : headingRad + Math.PI / 2;
     }
 
-    /** At the end of the OpMode: stops the mechanisms, the drive, and the camera, and turns the light off. */
+    /**
+     * At the end of the OpMode: stops the drive, the mechanisms, and the camera, and turns the light off. When stopping
+     * the drive fails, the mechanisms are stopped all the same.
+     */
     public void stop() {
         started = false;
         state.mode = RobotState.Mode.STOPPED;
-        superstructure.idle();
-        drive.stop();
+        try {
+            drive.stop();
+        } finally {
+            superstructure.stop();
+        }
         vision.stop();
         leds.update(KineticCommands.nowS());
     }

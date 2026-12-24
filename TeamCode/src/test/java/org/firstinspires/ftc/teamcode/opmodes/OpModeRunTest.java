@@ -6,15 +6,18 @@ import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import org.firstinspires.ftc.teamcode.ExampleConstants;
+import org.firstinspires.ftc.teamcode.FakeHardwareMap;
 import org.firstinspires.ftc.teamcode.FakePinpoint;
 import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /** AutoMain and TeleOpMain from INIT to STOP on fake devices ({@link OpModeRig}), with the real Robot inside. */
@@ -42,6 +45,7 @@ public class OpModeRunTest {
         Kinetic.setAlliance(null);
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
         PoseHandoff.clear();
+        Lift.forgetZero();
         constants.restore();
     }
 
@@ -109,6 +113,81 @@ public class OpModeRunTest {
             assertFalse("a lost pose is not handed to TeleOp", PoseHandoff.take(KineticCommands.nowS(),
                     new double[3]));
         }
+    }
+
+    /** A lift with one motor and no switch, already at zero, 5 in up: it holds still with a goal of SCORE. */
+    private FakeHardwareMap.Motor lift() {
+        RobotConstants.Mechanisms.Lift.ENABLED = true;
+        RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR = false;
+        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = false;
+        RobotConstants.Mechanisms.Lift.HOME_STALL_S = 0.02;
+        Lift.forgetZero();
+        return rig.hardware.motor(RobotConstants.Hardware.LIFT_LEFT);
+    }
+
+    @Test
+    public void aMechanismWhoseCodeFailsIsSwitchedOffInTheAuto() {
+        auto();
+        FakeHardwareMap.Motor lift = lift();
+        rig.initAndStart();
+        rig.loop(1);
+        assertTrue("homing pushes down", lift.power < 0);
+        lift.throwing = true;
+        rig.loop(1);
+        assertEquals(0, lift.power, 0);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Lift: switched off: its code failed"));
+        untilDriving(); // the auto itself goes on
+        rig.loop(5);
+        assertEquals(0, lift.power, 0);
+    }
+
+    @Test
+    public void anExceptionInTheRobotsCodeStopsTheAuto() {
+        auto();
+        FakeHardwareMap.Motor lift = lift();
+        rig.initAndStart();
+        untilDriving();
+        rig.frontLeft.throwing = true; // the drive's update reads the wheel speeds
+        rig.loop(1);
+        rig.frontLeft.throwing = false;
+        rig.loop(20);
+        assertEquals("the drive stands", 0, rig.drivePower(), 0);
+        assertEquals("the lift stands", 0, lift.power, 0);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("the auto stopped the robot"));
+        rig.stop();
+        assertFalse(PoseHandoff.take(KineticCommands.nowS(), new double[3]));
+    }
+
+    @Test
+    public void teleOpDrivesRunsTheMechanismsAndStops() {
+        rig = new OpModeRig(new TeleOpMain());
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        RobotConstants.Mechanisms.Lift.KG = 0.6;
+        FakeHardwareMap.Motor lift = lift();
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        RobotConstants.Controls.OPERATOR_SCORE = RobotConstants.Button.Y;
+        RobotConstants.Controls.OPERATOR_REHOME = RobotConstants.Button.DPAD_DOWN;
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1; // pushed forward
+        rig.loop(40);
+        assertTrue("all wheels forward", rig.frontLeft.power > 0 && rig.frontRight.power > 0
+                && rig.backLeft.power > 0 && rig.backRight.power > 0);
+        assertSame("left wheels are mirrored", RobotConstants.Drive.FRONT_LEFT_DIRECTION, rig.frontLeft.direction);
+        assertSame(RobotConstants.Drive.FRONT_RIGHT_DIRECTION, rig.frontRight.direction);
+        assertEquals("homed", 0, lift.power, 0);
+
+        rig.operator.y = true;
+        rig.loop(3);
+        assertTrue("score raises the lift", lift.power > 0);
+        rig.operator.y = false;
+        rig.operator.dpad_down = true;
+        rig.loop(2);
+        assertTrue("rehome lowers it", lift.power < 0);
+        rig.loop(1);
+        rig.stop();
+        assertEquals("STOP stops the drive", 0, rig.drivePower(), 0);
+        assertEquals("and the lift", 0, lift.power, 0);
+        rig = null;
     }
 
     @Test

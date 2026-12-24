@@ -5,6 +5,7 @@ import com.kinetic.KineticRoles;
 import com.kinetic.KineticTopic;
 import com.kinetic.auto.KineticCommand;
 import com.kinetic.auto.KineticCommandFactory;
+import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticNamedCommands;
 
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
@@ -40,6 +41,11 @@ import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
  * ({@link #registerNamedCommands()}). A command none of whose mechanisms is enabled does nothing and logs one plain
  * line (once per command), so an auto or a button for a mechanism the robot does not have never crashes.
  *
+ * <p>When something breaks: a mechanism whose code throws an exception is stopped and left off, and the others keep
+ * working ({@link #updateMechanisms()}). A mechanism that is off never reaches its target, so SCORE does not release and
+ * the piece is not dropped at the wrong height. In an auto, the "stow" and "score" commands then finish with a warning
+ * instead of waiting forever, and so they do after {@link #COMMAND_TIMEOUT_S}. {@link #rehome()} tries again.
+ *
  * <p>Held game pieces are known only with an enabled intake that has a sensor ({@code Intake.HAS_SENSOR}): then the
  * count is published as "Superstructure/HeldCount" with the role {@code heldCount}, which the Kinetic app's Practice
  * page reads. Without a sensor nothing is published, rather than a guess. The state is published as
@@ -58,6 +64,13 @@ public final class Superstructure {
     public static final String EJECT = "eject";
     /** Every named command, in the order they are registered. */
     public static final String[] COMMANDS = {INTAKE, SCORE, STOW, EJECT};
+
+    /** In an auto, the stow and score commands finish with a warning after this many seconds. */
+    static final double COMMAND_TIMEOUT_S = 5;
+
+    /** The mechanisms' names, in the order {@link #updateMechanisms()} runs them. */
+    private static final String[] MECHANISMS = {Lift.NAME, Arm.NAME, Flywheel.NAME, Turret.NAME, Intake.NAME,
+            Claw.NAME};
 
     /** The held-piece topic (role {@code heldCount}). */
     public static final String HELD_TOPIC = NAME + "/HeldCount";
@@ -90,6 +103,10 @@ public final class Superstructure {
     private final boolean[] noOpLogged = new boolean[STATES.length];
     private State state = State.IDLE;
     private boolean released;
+    /** True after a score command gave up: a late release would drop the piece while the auto drives on. */
+    private boolean keepPiece;
+    /** Why each mechanism's code failed, in the order of {@link #MECHANISMS}; null while it works. */
+    private final String[] codeProblems = new String[MECHANISMS.length];
     private KineticTopic heldTopic;
     private KineticTopic stateTopic;
     private State publishedState;
@@ -149,8 +166,21 @@ public final class Superstructure {
         }
         state = target;
         released = false;
+        keepPiece = false;
         apply(target);
         return true;
+    }
+
+    /**
+     * Stops everything, then moves the lift and the arm slowly down to their bottom stops to find zero again. It also
+     * switches a mechanism on again after a problem. Keep hands away: the lift and the arm move at once. The turret has
+     * no stop to look for: turn it to face forward and press INIT again.
+     */
+    public void rehome() {
+        for (int i = 0; i < codeProblems.length; i++) codeProblems[i] = null;
+        idle();
+        if (lift != null) lift.rehome();
+        if (arm != null) arm.rehome();
     }
 
     /** True when at least one mechanism {@code target} moves is enabled (IDLE is always true). */
@@ -251,6 +281,80 @@ public final class Superstructure {
     // ------------------------------------------------------------------------------------------------ every loop
 
     /**
+     * Runs every enabled mechanism once. A mechanism whose code throws is stopped at once and stays off until
+     * {@link #rehome()} or the next INIT. Without this, its motor would keep the last power it got.
+     */
+    public void updateMechanisms() {
+        for (int i = 0; i < MECHANISMS.length; i++) {
+            if (codeProblems[i] != null) continue;
+            try {
+                updateMechanism(i);
+            } catch (RuntimeException e) {
+                codeProblems[i] = "switched off: its code failed with " + e;
+                stopSafely(i);
+            }
+        }
+    }
+
+    private void updateMechanism(int i) {
+        switch (i) {
+            case 0:
+                if (lift != null) lift.update();
+                break;
+            case 1:
+                if (arm != null) arm.update();
+                break;
+            case 2:
+                if (flywheel != null) flywheel.update();
+                break;
+            case 3:
+                if (turret != null) turret.update();
+                break;
+            case 4:
+                if (intake != null) intake.update();
+                break;
+            default:
+                if (claw != null) claw.update();
+                break;
+        }
+    }
+
+    /** Stops one mechanism; when even that fails, the others still get their turn. */
+    private void stopSafely(int i) {
+        try {
+            switch (i) {
+                case 0:
+                    if (lift != null) lift.stop();
+                    break;
+                case 1:
+                    if (arm != null) arm.stop();
+                    break;
+                case 2:
+                    if (flywheel != null) flywheel.stop();
+                    break;
+                case 3:
+                    if (turret != null) turret.stop();
+                    break;
+                case 4:
+                    if (intake != null) intake.stop();
+                    break;
+                default:
+                    if (claw != null) claw.stop();
+                    break;
+            }
+        } catch (RuntimeException e) {
+            logWarning(MECHANISMS[i] + " could not be stopped: " + e);
+        }
+    }
+
+    /** At the end of the OpMode: stops every mechanism, also when one of them fails. */
+    public void stop() {
+        state = State.IDLE;
+        released = false;
+        for (int i = 0; i < MECHANISMS.length; i++) stopSafely(i);
+    }
+
+    /**
      * The automatic steps: INTAKE goes to STOW once a piece is held, and SCORE releases once ready. Call it once per
      * loop after the mechanisms' updates (Robot does), so it sees this loop's readings.
      */
@@ -258,7 +362,7 @@ public final class Superstructure {
         if (state == State.INTAKE) {
             if (heldKnown() && intake.hasPiece()) go(State.STOW);
         } else if (state == State.SCORE) {
-            if (!released && ready()) {
+            if (!released && !keepPiece && ready()) {
                 released = true;
                 release();
             }
@@ -307,6 +411,7 @@ public final class Superstructure {
         out = problem(out, Lift.NAME, lift == null ? null : lift.problem());
         out = problem(out, Arm.NAME, arm == null ? null : arm.problem());
         out = problem(out, Turret.NAME, turret == null ? null : turret.problem());
+        for (int i = 0; i < MECHANISMS.length; i++) out = problem(out, MECHANISMS[i], codeProblems[i]);
         return out == null ? "" : out.toString();
     }
 
@@ -358,15 +463,19 @@ public final class Superstructure {
 
     /**
      * A command that goes to {@code target} and finishes when its job is done (the named commands' docs above). A
-     * no-op command finishes at once. Leaving the state early (another command) also finishes it.
+     * no-op command finishes at once. Leaving the state early (another command) also finishes it. SCORE and STOW give up
+     * with a warning when a mechanism they need is switched off, and after {@link #COMMAND_TIMEOUT_S}, so an auto goes
+     * on. INTAKE and EJECT wait for the piece sensor as long as it takes: put a time limit around them in the auto.
      */
     public KineticCommand command(final State target) {
         return new KineticCommand() {
             private boolean ran;
+            private double startS;
 
             @Override
             public void initialize() {
                 ran = go(target);
+                startS = KineticCommands.nowS();
             }
 
             @Override
@@ -376,7 +485,7 @@ public final class Superstructure {
 
             @Override
             public boolean isFinished() {
-                return !ran || done(target);
+                return !ran || done(target) || givesUp(target, KineticCommands.nowS() - startS);
             }
 
             @Override
@@ -384,6 +493,41 @@ public final class Superstructure {
                 // the state stays; the next command changes it
             }
         };
+    }
+
+    /** True when an auto must stop waiting for {@code target}, and says why in the log. */
+    private boolean givesUp(State target, double seconds) {
+        if (target != State.SCORE && target != State.STOW) return false;
+        String why;
+        if (target == State.SCORE && scoreIsBlocked()) why = problem();
+        else if (seconds > COMMAND_TIMEOUT_S) why = "it took longer than " + COMMAND_TIMEOUT_S + " s. " + problem();
+        else return false;
+        keepPiece = true;
+        logWarning("The auto goes on, but the " + (target == State.SCORE ? SCORE : STOW) + " command did not finish: "
+                + why);
+        return true;
+    }
+
+    /** True when a mechanism that SCORE waits for is switched off. */
+    private boolean scoreIsBlocked() {
+        return isOff(0) || isOff(1) || isOff(2) || isOff(3) || isOff(5);
+    }
+
+    /** True when this mechanism (its place in {@link #MECHANISMS}) switched itself off or its code failed. */
+    private boolean isOff(int i) {
+        if (codeProblems[i] != null) return true;
+        if (i == 0) return lift != null && lift.problem() != null;
+        if (i == 1) return arm != null && arm.problem() != null;
+        if (i == 3) return turret != null && turret.problem() != null;
+        return false;
+    }
+
+    private static void logWarning(String line) {
+        try {
+            Kinetic.log("warn", NAME, line);
+        } catch (RuntimeException ignored) {
+            // the log line is a courtesy
+        }
     }
 
     /** True when the job of {@code target} is done, or the superstructure left that state. */
@@ -395,8 +539,9 @@ public final class Superstructure {
             case SCORE:
                 return released && (claw == null || claw.atTarget());
             case STOW:
-                return (lift == null || lift.atTarget()) && (arm == null || arm.atTarget())
-                        && (turret == null || turret.atTarget());
+                // a mechanism that is switched off will not move any more; wait for the others
+                return (lift == null || isOff(0) || lift.atTarget()) && (arm == null || isOff(1) || arm.atTarget())
+                        && (turret == null || isOff(3) || turret.atTarget());
             case EJECT:
                 return !heldKnown() || !intake.hasPiece();
             case IDLE:

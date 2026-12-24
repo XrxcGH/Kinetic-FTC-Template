@@ -73,6 +73,8 @@ public final class FakeHardwareMap {
         public double rawTicks;
         public double rawTicksPerS;
         public double power;
+        /** Every read of the encoder throws. */
+        public boolean throwing;
         public DcMotorSimple.Direction direction = DcMotorSimple.Direction.FORWARD;
 
         private int sign() {
@@ -82,6 +84,9 @@ public final class FakeHardwareMap {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             String name = method.getName();
+            if (throwing && (name.equals("getCurrentPosition") || name.equals("getVelocity"))) {
+                throw new IllegalStateException("broken on purpose");
+            }
             if (name.equals("getCurrentPosition")) return sign() * (int) Math.round(rawTicks);
             if (name.equals("getVelocity") && args == null) return sign() * rawTicksPerS;
             if (name.equals("getPower")) return power;

@@ -65,6 +65,12 @@ For each mechanism you use:
 
 Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mechanisms page needs the robot on blocks, or the mechanism free to move. See [Mechanisms](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/mechanisms.md) for each step.
 
+### Homing: the lift and the arm move down at START
+
+The hub forgets how high the lift is when the robot restarts. So the first time you press START, the lift and the arm move slowly down until they reach their bottom stops. That is zero. Keep hands away when you press START. TeleOp keeps the zero from the Auto, so they do not home twice.
+
+With `HAS_LIMIT_SWITCH`, the switch ends the homing. Without it, homing ends when the mechanism stands still. Homing fails after `HOME_TIMEOUT_S`, or after 1 second when neither the encoder nor the switch answers. The motor then stays off, and the Driver Station shows `Mechanism problem` with the reason.
+
 ### When a mechanism switches itself off
 
 A lift that cannot count its own height is dangerous: it pushes until something stops it. So the lift, the arm, and the turret watch their encoders. When the motor pushes and the encoder stands still, the motor gets no power any more, and the Driver Station shows `Mechanism problem` with the reason. Check, in this order:
@@ -73,7 +79,9 @@ A lift that cannot count its own height is dangerous: it pushes until something 
 2. Whether the mechanism is jammed, or the goal is past its end stop.
 3. The gains. A lift much heavier than `KG` says cannot leave its bottom stop.
 
-It stays off until the next INIT. The lift and the arm then home again.
+It stays off until the next INIT, or until the operator presses rehome (`OPERATOR_REHOME`). The lift and the arm then home again, so they move down. The turret needs a new INIT, with the turret facing forward.
+
+A mechanism whose code throws an exception is switched off the same way. An exception anywhere else in the robot's code stops the whole robot.
 
 A raised lift or arm that is switched off only has the motor brake. The brake slows it, but a heavy one can still come down by itself. Keep hands out from under it.
 

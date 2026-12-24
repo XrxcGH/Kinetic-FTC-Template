@@ -36,11 +36,13 @@ An auto calls the robot's mechanisms through named commands. The template regist
 | Command | Goes to | Finishes when |
 |---|---|---|
 | `intake` | `INTAKE` | A game piece is held, or at once when the intake has no sensor. |
-| `score` | `SCORE` | The game piece is released. |
-| `stow` | `STOW` | The lift, arm, and turret are stowed. |
+| `score` | `SCORE` | The game piece is released, or it gives up (see below). |
+| `stow` | `STOW` | The lift, arm, and turret are stowed, or it gives up (see below). |
 | `eject` | `EJECT` | No game piece is held, or at once when the intake has no sensor. The rollers keep running. |
 
 The commands are the same states the operator's buttons use ([CONTROLS.md](CONTROLS.md#operating)). A command whose mechanisms are all off does nothing, and logs one plain line, so an auto never crashes on a mechanism the robot does not have.
+
+`score` and `stow` give up after 5 seconds, and `score` also gives up at once when a mechanism it needs is switched off. The auto then goes on, the log has a warning, and `score` keeps the piece. `intake` and `eject` wait for the piece sensor as long as it takes, so put a time limit around them in the auto.
 
 To add a command, add its name to `Superstructure.COMMANDS`, register it in `Superstructure.registerNamedCommands()`, and add it to `namedCommands` in `kinetic.project.json`, so the Auto Builder offers it. The unit test `NamedCommandsTest` fails when an auto, a path's event marker, or the project file names a command that is not registered, or when a registered command is missing from the project file.
 

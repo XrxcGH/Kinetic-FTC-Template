@@ -4954,6 +4954,45 @@
         "BACK",
         "START"
       ]
+    },
+    {
+      "id": "Controls.OPERATOR_REHOME",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Controls"
+      ],
+      "member": "OPERATOR_REHOME",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Controls.OPERATOR_REHOME",
+        "kind": "staticField"
+      },
+      "group": "Controls",
+      "label": "Operator: rehome",
+      "valueKind": "enum",
+      "enumType": "Button",
+      "enumValues": [
+        "NONE",
+        "A",
+        "B",
+        "X",
+        "Y",
+        "DPAD_UP",
+        "DPAD_DOWN",
+        "DPAD_LEFT",
+        "DPAD_RIGHT",
+        "LEFT_BUMPER",
+        "RIGHT_BUMPER",
+        "LEFT_TRIGGER",
+        "RIGHT_TRIGGER",
+        "LEFT_STICK_BUTTON",
+        "RIGHT_STICK_BUTTON",
+        "BACK",
+        "START"
+      ]
     }
   ]
 }

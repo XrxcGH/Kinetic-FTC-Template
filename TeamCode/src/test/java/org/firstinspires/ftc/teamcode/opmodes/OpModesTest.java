@@ -230,7 +230,8 @@ public class OpModesTest {
         Set<Button> driverButtons = new HashSet<Button>(Arrays.asList(RobotConstants.Controls.DRIVER_SLOW_MODE,
                 RobotConstants.Controls.DRIVER_RESET_HEADING, RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC));
         for (Button b : new Button[]{RobotConstants.Controls.OPERATOR_INTAKE, RobotConstants.Controls.OPERATOR_EJECT,
-                RobotConstants.Controls.OPERATOR_SCORE, RobotConstants.Controls.OPERATOR_STOW}) {
+                RobotConstants.Controls.OPERATOR_SCORE, RobotConstants.Controls.OPERATOR_STOW,
+                RobotConstants.Controls.OPERATOR_REHOME}) {
             assertFalse(b + " is both a driver and an operator button", driverButtons.contains(b));
         }
 

@@ -35,14 +35,16 @@ final class OpModeRig {
     /** What the Driver Station shows after the last loop. */
     final StringBuilder screen = new StringBuilder();
     private final OpMode opMode;
+    Gamepad driver;
+    Gamepad operator;
 
     OpModeRig(OpMode opMode) {
         this.opMode = opMode;
         hardware.battery(12);
         hardware.imu(RobotConstants.Hardware.IMU);
         opMode.hardwareMap = hardware.map;
-        opMode.gamepad1 = new Gamepad();
-        opMode.gamepad2 = new Gamepad();
+        driver = opMode.gamepad1 = new Gamepad();
+        operator = opMode.gamepad2 = new Gamepad();
         opMode.telemetry = (Telemetry) Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
                 new Class<?>[]{Telemetry.class}, new InvocationHandler() {
                     @Override

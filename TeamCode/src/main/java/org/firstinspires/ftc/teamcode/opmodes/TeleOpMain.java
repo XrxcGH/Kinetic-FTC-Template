@@ -27,8 +27,9 @@ import java.util.Locale;
  *       {@code DRIVER_RESET_HEADING} makes the robot's current heading forward; {@code DRIVER_TOGGLE_FIELD_CENTRIC}
  *       switches between field-centric and robot-centric driving. A tank drive uses the left stick's y only and
  *       always drives robot-centric.</li>
- *   <li>Operator: {@code OPERATOR_INTAKE} intakes, {@code OPERATOR_SCORE} scores, {@code OPERATOR_STOW} stows, and
- *       {@code OPERATOR_EJECT} ejects while held (stow on release).</li>
+ *   <li>Operator: {@code OPERATOR_INTAKE} intakes, {@code OPERATOR_SCORE} scores, {@code OPERATOR_STOW} stows,
+ *       {@code OPERATOR_EJECT} ejects while held (stow on release), and {@code OPERATOR_REHOME} moves the lift and the
+ *       arm down to find zero again.</li>
  * </ul>
  *
  * <p>The drive mode and field "forward" come from the Kinetic library, so the driver's buttons and the app's Drive mode
@@ -156,6 +157,7 @@ public class TeleOpMain extends OpMode {
         if (operator.pressed(RobotConstants.Controls.OPERATOR_INTAKE)) superstructure.intake();
         if (operator.pressed(RobotConstants.Controls.OPERATOR_SCORE)) superstructure.score();
         if (operator.pressed(RobotConstants.Controls.OPERATOR_STOW)) superstructure.stow();
+        if (operator.pressed(RobotConstants.Controls.OPERATOR_REHOME)) superstructure.rehome();
         if (operator.pressed(RobotConstants.Controls.OPERATOR_EJECT)) superstructure.eject();
         if (operator.released(RobotConstants.Controls.OPERATOR_EJECT)
                 && superstructure.state() == Superstructure.State.EJECT) {

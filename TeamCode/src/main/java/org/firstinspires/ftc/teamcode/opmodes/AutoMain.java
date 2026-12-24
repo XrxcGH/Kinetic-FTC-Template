@@ -33,6 +33,8 @@ import java.util.Locale;
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
  *   <li>A sensor that drops out: the localizer's pose becomes "not a number", on which the library stops the drive and
  *       ends the auto with an error. The Driver Station says why. It does not start driving again by itself.</li>
+ *   <li>An exception in the robot's code: the drive and the mechanisms stop and stay off, and the Driver Station shows
+ *       the exception. (An exception in one mechanism's code switches only that mechanism off.)</li>
  *   <li>{@link #onStop()}: saves the pose for TeleOp ({@link PoseHandoff}), then {@link Robot#stop()} after the auto
  *       stops (mechanisms, camera, and light).</li>
  * </ul>
@@ -62,6 +64,8 @@ public class AutoMain extends KineticAutoOpMode {
     private boolean started;
     /** Why the robot could not be built (the hardware problems that stop INIT), shown every INIT loop; else null. */
     private String initProblem;
+    /** The exception that stopped the robot after START, shown every loop; else null. */
+    private String codeProblem;
 
     /**
      * The robot, built the first time the library asks for a part (in init()). When that build failed, later calls
@@ -112,6 +116,22 @@ public class AutoMain extends KineticAutoOpMode {
     @Override
     protected void onUpdate() {
         Robot r = robot();
+        if (codeProblem != null) {
+            telemetry.addLine(codeProblem);
+            return;
+        }
+        try {
+            updateRobot(r);
+        } catch (RuntimeException e) {
+            // the library would only report it and drive on, with every motor at its last power
+            codeProblem = "The robot's code failed, so the auto stopped the robot: " + e;
+            KineticAuto.stop();
+            r.stop();
+            throw e; // the library shows it and writes it to the log
+        }
+    }
+
+    private void updateRobot(Robot r) {
         if (!started) {
             started = true;
             r.start(RobotState.Mode.AUTO);
@@ -131,11 +151,11 @@ public class AutoMain extends KineticAutoOpMode {
     @Override
     protected void onStop() {
         if (robot == null) return;
-        if (started && !robot.localizer().poseLost()) {
+        if (started && codeProblem == null && !robot.localizer().poseLost()) {
             RobotState s = robot.state();
             PoseHandoff.save(s.x, s.y, s.headingRad, KineticCommands.nowS());
         } else {
-            PoseHandoff.clear(); // stopped in INIT, or the pose was lost: no pose for TeleOp
+            PoseHandoff.clear(); // stopped in INIT, or the pose cannot be trusted: no pose for TeleOp
         }
         robot.stop();
     }

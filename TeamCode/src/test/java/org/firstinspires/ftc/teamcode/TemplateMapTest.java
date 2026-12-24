@@ -54,7 +54,7 @@ public class TemplateMapTest {
      * Targets in the shipped map: 183 after T-FTC-21, plus Setup.DRIVE_MOTOR and Controls.OPERATOR_GAMEPAD (lane
      * fb-setup), plus Setup.ODOMETRY_POD (lane fb-derive). Each lane that adds a target raises it.
      */
-    private static final int SHIPPED_TARGETS = 186;
+    private static final int SHIPPED_TARGETS = 187;
 
     private static final Set<String> APPLIES = new HashSet<String>(Arrays.asList("immediate", "nextInit", "rebuild",
             "deploy"));

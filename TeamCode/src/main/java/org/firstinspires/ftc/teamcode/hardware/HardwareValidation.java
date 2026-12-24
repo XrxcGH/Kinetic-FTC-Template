@@ -392,8 +392,10 @@ public final class HardwareValidation {
         if (in.operatorGamepad != 1) return;
         String[] driverNames = {"DRIVER_SLOW_MODE", "DRIVER_RESET_HEADING", "DRIVER_TOGGLE_FIELD_CENTRIC"};
         RobotConstants.Button[] driver = {in.driverSlowMode, in.driverResetHeading, in.driverToggleFieldCentric};
-        String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW"};
-        RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow};
+        String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW",
+                "OPERATOR_REHOME"};
+        RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow,
+                in.operatorRehome};
         for (int i = 0; i < operator.length; i++) {
             if (operator[i] == null || operator[i] == RobotConstants.Button.NONE) continue;
             for (int j = 0; j < driver.length; j++) {

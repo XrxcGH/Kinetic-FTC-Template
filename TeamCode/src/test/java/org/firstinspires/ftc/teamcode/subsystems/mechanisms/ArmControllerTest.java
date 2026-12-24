@@ -93,6 +93,32 @@ public class ArmControllerTest {
     }
 
     @Test
+    public void thePressedSwitchZeroesTheArmAndBlocksDownwardPower() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        io.positionTicks = 120;
+        io.velocityTicks = -200; // still moving, so only the switch can end the homing
+        io.limitPressed = true;
+        Arm arm = new Arm(io);
+        step(arm);
+        assertTrue("homed by the switch", arm.isHomed());
+        io.velocityTicks = 0;
+        io.positionTicks += ticks(40); // the encoder says 40 deg up, but the arm rests on the switch
+        arm.goTo(0);
+        double lowest = 0;
+        for (int i = 0; i < 10; i++) {
+            step(arm);
+            lowest = Math.min(lowest, io.volts);
+        }
+        assertEquals("never down while the switch is pressed", 0, lowest, 0);
+        io.limitPressed = false;
+        for (int i = 0; i < 10; i++) {
+            step(arm);
+            lowest = Math.min(lowest, io.volts);
+        }
+        assertTrue("down again once the arm left the switch", lowest < 0);
+    }
+
+    @Test
     public void inputsAreReadOncePerLoopAndPublished() {
         io.positionTicks = 42;
         io.velocityTicks = -7;
