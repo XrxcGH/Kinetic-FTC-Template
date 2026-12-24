@@ -12,6 +12,8 @@ import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -64,6 +66,18 @@ public class PresetsTest {
     private static Map<String, Object> tiers;
     private static Map<String, Object> chassis;
     private static final Map<String, Map<String, Object>> TARGETS = new HashMap<String, Map<String, Object>>();
+
+    private final ExampleConstants constants = new ExampleConstants();
+
+    @Before
+    public void setUp() {
+        constants.install();
+    }
+
+    @After
+    public void tearDown() {
+        constants.restore();
+    }
 
     @BeforeClass
     public static void readFiles() {

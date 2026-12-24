@@ -142,6 +142,7 @@ public class Flywheel {
     /** The flywheel on any {@link FlywheelIO} (tests use a fake). */
     public Flywheel(FlywheelIO io) {
         if (io == null) throw new IllegalArgumentException("Flywheel needs a FlywheelIO");
+        EncoderWatch.requireTicks("Flywheel.TICKS_PER_REV", RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV);
         this.io = io;
         double gear = RobotConstants.Mechanisms.Flywheel.GEAR_RATIO;
         control = new KineticMechanismControl(NAME, KineticMechanismControl.Type.FLYWHEEL)

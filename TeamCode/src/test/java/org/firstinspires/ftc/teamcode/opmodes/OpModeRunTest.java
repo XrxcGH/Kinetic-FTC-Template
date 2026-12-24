@@ -145,8 +145,10 @@ public class OpModeRunTest {
     public void anExceptionInTheRobotsCodeStopsTheAuto() {
         auto();
         FakeHardwareMap.Motor lift = lift();
+        lift.rawTicksPerS = -1000; // still on its way down, so homing pushes all the time
         rig.initAndStart();
         untilDriving();
+        assertTrue("the lift has power", lift.power < 0);
         rig.frontLeft.throwing = true; // the drive's update reads the wheel speeds
         rig.loop(1);
         rig.frontLeft.throwing = false;
@@ -188,6 +190,57 @@ public class OpModeRunTest {
         assertEquals("STOP stops the drive", 0, rig.drivePower(), 0);
         assertEquals("and the lift", 0, lift.power, 0);
         rig = null;
+    }
+
+    /** A lost pose ends the auto; the flywheel stops, and the raised lift is not dropped. */
+    @Test
+    public void afterALostPoseTheMechanismsHoldStill() {
+        AutoMain auto = auto();
+        FakeHardwareMap.Motor lift = lift();
+        RobotConstants.Mechanisms.Lift.TICKS_PER_IN = 100;
+        RobotConstants.Mechanisms.Lift.KG = 0.6;
+        RobotConstants.Mechanisms.Lift.MIN_IN = 0;
+        RobotConstants.Mechanisms.Lift.MAX_IN = 25;
+        RobotConstants.Mechanisms.Flywheel.ENABLED = true;
+        RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER = false;
+        FakeHardwareMap.Motor flywheel = rig.hardware.motor(RobotConstants.Hardware.FLYWHEEL);
+        rig.initAndStart();
+        untilDriving();
+        for (int i = 0; i < 20; i++) rig.loop(1);
+        assertTrue("homed", auto.builtRobot().lift().isHomed());
+        auto.builtRobot().superstructure().score();
+        for (int i = 0; i < 20; i++) {
+            lift.rawTicks += 50; // the lift rises to 10 in
+            rig.loop(1);
+        }
+        assertTrue("the flywheel spins", flywheel.power > 0);
+        pinpoint.unplugged = true;
+        rig.loop(60);
+        assertEquals("error", KineticAuto.status());
+        assertEquals("the flywheel stops", 0, flywheel.power, 0);
+        assertEquals("the lift stays where it is", 10, auto.builtRobot().lift().goal(), 0.5);
+        assertTrue("and is held against gravity", lift.power > 0);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("hold still"));
+    }
+
+    @Test
+    public void anAutoWaitsForAPinpointThatStillCalibrates() {
+        auto();
+        pinpoint.readyAtNs = System.nanoTime() + 300000000L;
+        rig.initAndStartAtOnce();
+        untilDriving();
+        assertEquals("running", KineticAuto.status());
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("late: it waited for the position sensor"));
+    }
+
+    /** The Pinpoint gives the old pose for up to three more reads after the start pose was set. */
+    @Test
+    public void lateReadsOfTheStartPoseDoNotEndTheAuto() {
+        auto();
+        pinpoint.staleReads = 3;
+        rig.initAndStart();
+        untilDriving();
+        assertEquals("running", KineticAuto.status());
     }
 
     @Test

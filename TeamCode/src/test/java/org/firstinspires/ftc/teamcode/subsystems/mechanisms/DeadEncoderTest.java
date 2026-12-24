@@ -215,6 +215,23 @@ public class DeadEncoderTest {
         assertSwitchedOff(lift);
     }
 
+    /** With a dead encoder and no switch, homing would take any height as zero, so the message says what to do first. */
+    @Test
+    public void withoutASwitchTheMessageSaysToLowerItFirst() {
+        assertFalse(EncoderWatch.message("Lift", true).contains("BEFORE you home it again"));
+        forgetZeros();
+        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = false;
+        real = new Mechanism(RobotConstants.Mechanisms.Lift.TICKS_PER_IN, 0.3, 0.6);
+        real.encoderDead = true;
+        real.position = 10;
+        Lift lift = new Lift(real);
+        run(lift, 1);
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 3);
+        assertEquals("the wrong zero is noticed on the first move", 0, real.volts, 0);
+        assertTrue(lift.problem(), lift.problem().contains("BEFORE you home it again, move it all the way down"));
+    }
+
     @Test
     public void aRepairedLiftWorksAgainAfterRehome() {
         Lift lift = lift(0.3, 0.6);

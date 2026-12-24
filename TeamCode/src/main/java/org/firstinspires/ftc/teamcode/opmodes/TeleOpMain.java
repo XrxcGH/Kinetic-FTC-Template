@@ -174,9 +174,6 @@ public class TeleOpMain extends OpMode {
                     : "the robot's heading at START");
             addInitReport(telemetry, robot);
         }
-        if (!robot.offMechanisms().isEmpty()) {
-            telemetry.addData("Mechanisms off", robot.offMechanisms() + " (see the Kinetic log)");
-        }
         addProblem(telemetry, robot);
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
@@ -191,8 +188,9 @@ public class TeleOpMain extends OpMode {
         telemetry.addData("Vision", robot.vision().status());
     }
 
-    /** The Driver Station line for a mechanism that was switched off while the robot runs (TeleOp and Auto). */
+    /** The Driver Station lines for mechanisms that could not start or were switched off (TeleOp and Auto). */
     static void addProblem(Telemetry telemetry, Robot robot) {
+        if (!robot.offMechanisms().isEmpty()) telemetry.addData("Mechanisms off", robot.offMechanisms());
         String problem = robot.superstructure().problem();
         if (!problem.isEmpty()) telemetry.addData("Mechanism problem", problem);
     }
@@ -213,6 +211,7 @@ public class TeleOpMain extends OpMode {
     static void addInitReport(Telemetry telemetry, Robot robot) {
         SetupReport setup = robot.setup();
         for (int i = 0; i < setup.lineCount(); i++) telemetry.addLine(setup.line(i));
+        for (int i = 0; i < robot.offReasons().size(); i++) telemetry.addLine(robot.offReasons().get(i));
         telemetry.addLine(Robot.DEVICE_STATUS);
         telemetry.addData(robot.deviceStatusLabel(), robot.localizer().status());
     }

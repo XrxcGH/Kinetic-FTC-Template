@@ -27,6 +27,7 @@ import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 import org.firstinspires.ftc.teamcode.util.LedSignals;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -68,6 +69,13 @@ public final class Robot {
     public static final String NAME = "Robot";
     /** The INIT report's last section's title: each device's status, read after the build. */
     public static final String DEVICE_STATUS = "Device status:";
+
+    /**
+     * When START comes before the position sensor is ready, the auto waits for it this long at most (seconds) before the
+     * start pose is set, and once more as long after it. The robot stands still meanwhile. A Pinpoint calibrates for
+     * about a quarter second.
+     */
+    static final double START_WAIT_S = 0.5;
 
     /** One hub's bulk cache (a LynxModule on the robot, a fake in unit tests). */
     public interface Hub {
@@ -140,12 +148,15 @@ public final class Robot {
     private final RobotState state = new RobotState();
     private final Runnable kineticLoop;
     private final String offMechanisms;
+    /** One line for each enabled mechanism that could not start: why, and what to do. */
+    private final List<String> offReasons = new ArrayList<String>();
     private final boolean faultAtInit;
     /** The Auto Builder project's frame, which the localizer's poses are in ("pedro" or "ftc"). */
     private final String poseFrame;
     private boolean started;
     private boolean fixPending;
     private boolean poseWasLost;
+    private double startWaitS;
     private String loggedProblem = "";
 
     // ------------------------------------------------------------------------------------------------ building
@@ -274,13 +285,16 @@ public final class Robot {
      * Logs the one plain line for an enabled mechanism that could not be built (its device is missing) and returns
      * null, so the robot runs without it.
      */
-    private static <T> T mechanismOff(String name, RuntimeException e, StringBuilder off) {
+    private <T> T mechanismOff(String name, RuntimeException e, StringBuilder off) {
         String why = e == null || e.getMessage() == null || e.getMessage().trim().isEmpty()
                 ? "a device it uses is missing from the active configuration"
                 : e.getMessage().trim();
         if (why.endsWith(".")) why = why.substring(0, why.length() - 1);
-        String line = name + " is off: " + why + ". Check its names in RobotConstants.Hardware against the Driver "
-                + "Station's active configuration, or set RobotConstants.Mechanisms." + name + ".ENABLED to false.";
+        String fix = why.startsWith("Mechanisms.") ? "Correct it in RobotConstants" : "Check its names in "
+                + "RobotConstants.Hardware against the Driver Station's active configuration";
+        String line = name + " is off: " + why + ". " + fix + ", or set RobotConstants.Mechanisms." + name
+                + ".ENABLED to false.";
+        offReasons.add(line);
         try {
             Kinetic.log("warn", NAME, line);
         } catch (RuntimeException ignored) {
@@ -456,6 +470,11 @@ public final class Robot {
 
     // ------------------------------------------------------------------------------------------------ parts
 
+    /** How long the auto's start waited for the position sensor, in seconds; 0 when it was ready. */
+    public double startWaitS() {
+        return startWaitS;
+    }
+
     /** The robot's state this loop. */
     public RobotState state() {
         return state;
@@ -531,6 +550,11 @@ public final class Robot {
         return offMechanisms;
     }
 
+    /** One line for each of {@link #offMechanisms()}: why it is off, and what to do. */
+    public List<String> offReasons() {
+        return offReasons;
+    }
+
     /** How many hubs are bulk cached. */
     public int hubCount() {
         return hubs.length;
@@ -542,6 +566,24 @@ public final class Robot {
     }
 
     // ------------------------------------------------------------------------------------------------ internals
+
+    /** Reads the localizer until its pose can be trusted, at most {@link #START_WAIT_S}. Only while nothing moves. */
+    private void waitForSensor() {
+        long begin = System.nanoTime();
+        double waited = 0;
+        while (localizer.poseLost() && waited < START_WAIT_S) {
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt(); // STOP was pressed
+                break;
+            }
+            for (int i = 0; i < hubs.length; i++) hubs[i].clearBulkCache();
+            localizer.update();
+            waited = (System.nanoTime() - begin) / 1e9;
+        }
+        startWaitS += waited;
+    }
 
     /**
      * The pose source the drive (and so the auto runner) uses: the localizer's view for reading, and
@@ -555,7 +597,10 @@ public final class Robot {
 
         @Override
         public void setPose(double x, double y, double headingRad) {
+            boolean starting = state.mode == RobotState.Mode.INIT; // an auto sets its start pose before start()
+            if (starting) waitForSensor();
             Robot.this.setPose(x, y, headingRad);
+            if (starting) waitForSensor();
         }
     }
 

@@ -141,6 +141,7 @@ public final class HardwareValidation {
             if (in.enabled(m)) checkMechanism(m, s, inv, d, in, out);
         }
         checkControls(in, out);
+        checkWheelSpeed(d, in, out);
         if (in.projectDriveKv == 0) {
             out.add(new Problem(Level.INFO, Part.DRIVE, "Drive kV is 0 in kinetic.project.json; the follower uses "
                     + "speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning."));
@@ -212,6 +213,23 @@ public final class HardwareValidation {
                         + " is not. Configure both or neither."));
             }
         }
+    }
+
+    /**
+     * The follower turns a speed into motor power with the project file's top wheel speed. Changing the motor, the gearing,
+     * or the wheel in RobotConstants does not change that file, so an auto would drive too fast or too slowly. A speed
+     * that was measured or typed is the team's own and is left alone.
+     */
+    private static void checkWheelSpeed(Derived d, HardwareSelection.Inputs in, List<Problem> out) {
+        double project = in.projectMaxWheelSpeedIn;
+        double derived = d.maxWheelSpeedIn();
+        String from = in.projectMaxWheelSpeedProvenance;
+        if (!("estimated".equals(from) || "datasheet".equals(from)) || !usable(project) || !usable(derived)) return;
+        if (Math.abs(project - derived) <= TICKS_TOLERANCE * derived) return;
+        out.add(new Problem(Level.WARNING, Part.DRIVE, "Autos would drive too " + (derived > project ? "fast" : "slowly")
+                + ": kinetic.project.json has a top wheel speed of " + num(project) + " in/s, but this motor, gear ratio, "
+                + "and wheel give " + num(derived) + " in/s. In the Auto Builder, open Project settings, then the Robot "
+                + "tab, set the motor speed, gear ratio, and wheel diameter, and deploy. Or run Drive Tuning."));
     }
 
     // ------------------------------------------------------------------------------------------------ odometry

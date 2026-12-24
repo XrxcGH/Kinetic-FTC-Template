@@ -277,7 +277,6 @@ public class RobotConstantsTest {
                         || Catalog.CUSTOM.equals(RobotConstants.Setup.ODOMETRY_POD));
         assertTrue("Controls.OPERATOR_GAMEPAD is 1 or 2: " + RobotConstants.Controls.OPERATOR_GAMEPAD,
                 RobotConstants.Controls.OPERATOR_GAMEPAD == 1 || RobotConstants.Controls.OPERATOR_GAMEPAD == 2);
-        assertFalse("Field.PRESET is set", RobotConstants.Field.PRESET.trim().isEmpty());
         assertNotNull(RobotConstants.Field.ALLIANCE);
         assertNotNull(RobotConstants.Auto.DEFAULT_AUTO);
     }
@@ -302,6 +301,7 @@ public class RobotConstantsTest {
 
     @Test
     public void driveBatteryAndGearingDefaults() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         assertEquals("GEAR_RATIO is motor turns per wheel turn; 1 is direct drive", 1.0,
                 RobotConstants.Drive.GEAR_RATIO, 0);
         String gear = RobotConstants.Drive.class.getField("GEAR_RATIO").getAnnotation(KineticTunable.class)
@@ -328,6 +328,7 @@ public class RobotConstantsTest {
 
     @Test
     public void fusionOdometryTrustMatchesThePoseEstimatorDefaults() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         // KineticPoseEstimator.odometryStdDevs defaults to (1 in, 1 in, 0.05 rad)
         assertEquals(1.0, RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN, 0);
         assertEquals(Math.toDegrees(0.05), RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG, 0.001);
@@ -337,6 +338,7 @@ public class RobotConstantsTest {
 
     @Test
     public void webcamSizeIsASizeMostWebcamsSupport() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         // the VisionPortal's own default, which the SDK's built-in webcam calibrations cover
         assertEquals(640, RobotConstants.Vision.WEBCAM_WIDTH_PX);
         assertEquals(480, RobotConstants.Vision.WEBCAM_HEIGHT_PX);
@@ -350,6 +352,7 @@ public class RobotConstantsTest {
 
     @Test
     public void mechanismsAndVisionAreOffByDefault() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         List<String> names = new ArrayList<String>();
         for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {
             names.add(c.getSimpleName());

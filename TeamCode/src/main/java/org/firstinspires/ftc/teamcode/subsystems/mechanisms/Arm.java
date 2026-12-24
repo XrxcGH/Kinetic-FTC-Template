@@ -181,6 +181,7 @@ public class Arm {
     /** The arm on any {@link ArmIO} (a fake in unit tests, a simulated arm in simulation tests). */
     public Arm(ArmIO io) {
         if (io == null) throw new IllegalArgumentException("Arm needs an ArmIO");
+        EncoderWatch.requireTicks("Arm.TICKS_PER_DEG", RobotConstants.Mechanisms.Arm.TICKS_PER_DEG);
         this.io = io;
         control = new KineticMechanismControl(NAME, KineticMechanismControl.Type.ARM)
                 .units("deg")
@@ -323,7 +324,8 @@ public class Arm {
     private void giveUp() {
         zeroKnown = false;
         control.stop();
-        homing.fail(EncoderWatch.message(NAME));
+        homing.fail(EncoderWatch.message(NAME,
+                RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH));
         send(0);
     }
 

@@ -104,6 +104,25 @@ final class EncoderWatch {
         return Math.abs(error) > tolerance ? Math.signum(error) : 0; // NaN gives 0
     }
 
+    /**
+     * Refuses a ticks setting of 0 or less when the mechanism is built (at INIT), so it stays off. With a negative
+     * number the controller would push away from its goal.
+     */
+    static void requireTicks(String field, double ticks) {
+        if (ticks > 0 && !Double.isInfinite(ticks)) return;
+        throw new IllegalArgumentException("Mechanisms." + field + " is " + ticks + ", and it must be more than 0. To "
+                + "turn a motor around, change its direction constant");
+    }
+
+    /**
+     * As {@link #message(String)}, for a mechanism that homes. Without a limit switch, homing takes the place where the
+     * encoder stands still as zero, and a dead encoder stands still everywhere: at the wrong height, too.
+     */
+    static String message(String constants, boolean limitSwitch) {
+        return limitSwitch ? message(constants) : message(constants) + ". BEFORE you home it again, move it all the way "
+                + "down by hand: without a limit switch, homing cannot tell where the bottom is while the encoder is dead";
+    }
+
     /** The Driver Station's message for a mechanism that was switched off. */
     static String message(String constants) {
         return "switched off: the motor pushed but the encoder did not count. Check the encoder cable, then whether it "

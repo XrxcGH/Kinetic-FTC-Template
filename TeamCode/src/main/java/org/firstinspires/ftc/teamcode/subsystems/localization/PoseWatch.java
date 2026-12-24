@@ -97,14 +97,15 @@ final class PoseWatch {
         reason = why;
     }
 
-    /** The pose was set: after a loss, the next good read near that pose is trusted again. */
+    /**
+     * The pose was set: after a loss, the next good read near that pose is trusted again. The count of bad reads starts
+     * again, because the sensor may give the old pose for a read or two, which looks like a jump.
+     */
     void poseSet() {
         expected = true;
         rolledIn = 0;
-        if (state == State.LOST) {
-            state = State.WAITING;
-            badReads = 0;
-        }
+        badReads = 0;
+        if (state == State.LOST) state = State.WAITING;
     }
 
     boolean trusted() {

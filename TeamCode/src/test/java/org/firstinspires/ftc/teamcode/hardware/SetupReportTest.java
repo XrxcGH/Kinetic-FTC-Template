@@ -75,6 +75,31 @@ public class SetupReportTest {
     }
 
     @Test
+    public void aTopSpeedThatDoesNotFitTheMotorIsAWarning() {
+        HardwareSelection.Inputs in = plain();
+        in.projectMaxWheelSpeedIn = 66.88;
+        in.projectMaxWheelSpeedProvenance = "estimated";
+        assertEquals(0, HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).size());
+
+        in.driveMotor = "gobilda-5203-435"; // changed by hand; the project file still has the 312 rpm speed
+        SetupReport r = report(in, pinpointRobot(), null);
+        r.requireDriveReady();
+        String warning = HardwareFixtures.messages(r.problems(), HardwareValidation.Level.WARNING).get(0);
+        assertTrue(warning, warning.startsWith("Autos would drive too fast: "));
+        assertTrue(warning, warning.contains("66.88 in/s") && warning.contains("93.25 in/s"));
+        assertTrue(r.text(), r.text().contains(warning));
+        in.driveMotor = "gobilda-5203-312";
+        in.driveGearRatio = 2;
+        assertTrue(HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).get(0).startsWith("Autos would drive too slowly: "));
+
+        in.projectMaxWheelSpeedProvenance = "measured"; // the team's own number
+        assertEquals(0, HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).size());
+    }
+
+    @Test
     public void warningsAndInformationArePrintedAndInitGoesOn() {
         HardwareSelection.Inputs in = plain();
         in.projectDriveKv = 0;

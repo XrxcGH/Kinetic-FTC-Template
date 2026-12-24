@@ -2,9 +2,12 @@ package org.firstinspires.ftc.teamcode.subsystems.localization;
 
 import com.kinetic.auto.KineticDrivetrains;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -18,10 +21,23 @@ import static org.junit.Assert.assertTrue;
  * correction.
  */
 public class DeadWheelLocalizerTest {
-    private static final double TPI = Resolved.fromConstants().deadWheelTicksPerIn();
+    private static double ticksPerIn;
     private static final double LEFT_Y = RobotConstants.Localizer.PAR_LEFT_Y_IN;
     private static final double RIGHT_Y = RobotConstants.Localizer.PAR_RIGHT_Y_IN;
     private static final double PERP_X = RobotConstants.Localizer.PERP_X_IN;
+
+    private final ExampleConstants constants = new ExampleConstants();
+
+    @Before
+    public void setUp() {
+        constants.install();
+        ticksPerIn = Resolved.fromConstants().deadWheelTicksPerIn();
+    }
+
+    @After
+    public void tearDown() {
+        constants.restore();
+    }
 
     static final class FakeEncoder implements Localizers.Encoder {
         double ticks, ticksPerS;
@@ -37,7 +53,7 @@ public class DeadWheelLocalizerTest {
         }
 
         void rollInches(double in) {
-            ticks += in * TPI;
+            ticks += in * ticksPerIn;
         }
     }
 
@@ -87,8 +103,8 @@ public class DeadWheelLocalizerTest {
         ThreeDeadWheelLocalizer loc = new ThreeDeadWheelLocalizer(l, r, p, null);
         loc.setPose(0, 0, Math.PI / 2);
         // 10 in/s forward while facing +y
-        l.ticksPerS = 10 * TPI;
-        r.ticksPerS = 10 * TPI;
+        l.ticksPerS = 10 * ticksPerIn;
+        r.ticksPerS = 10 * ticksPerIn;
         loc.update(0);
         assertPose(0, 10, 0, loc.velocity());
     }

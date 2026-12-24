@@ -32,7 +32,8 @@ import java.util.Locale;
  *       hardware problems that stopped INIT.</li>
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
  *   <li>A sensor that drops out: the localizer's pose becomes "not a number", on which the library stops the drive and
- *       ends the auto with an error. The Driver Station says why. It does not start driving again by itself.</li>
+ *       ends the auto with an error. The Driver Station says why. It does not start driving again by itself. The flywheel
+ *       and the intake stop, and a raised lift holds its height ({@link Superstructure#holdStill()}).</li>
  *   <li>An exception in the robot's code: the drive and the mechanisms stop and stay off, and the Driver Station shows
  *       the exception. (An exception in one mechanism's code switches only that mechanism off.)</li>
  *   <li>{@link #onStop()}: saves the pose for TeleOp ({@link PoseHandoff}), then {@link Robot#stop()} after the auto
@@ -50,10 +51,13 @@ import java.util.Locale;
  * ({@link RobotState#alliance} reads it). Without a pick, the auto is {@code DEFAULT_AUTO} (empty: the first auto by
  * name).
  *
+ * <p>When the Auto ends, the Driver Station selects "TeleOp" by itself ({@code preselectTeleOp}, which must be the name in
+ * TeleOpMain's annotation). The drivers still press INIT and START.
+ *
  * <p>Your own INIT or stop work goes in {@link #onInitLoop()} or {@link #onStop()}, the two protected hooks
  * {@link KineticAutoOpMode} calls; keep the calls already there.
  */
-@Autonomous(name = "Auto")
+@Autonomous(name = "Auto", preselectTeleOp = "TeleOp")
 public class AutoMain extends KineticAutoOpMode {
     /** The library's alliance chooser topic (KineticAuto publishes "Auto/Alliance" with these options). */
     static final String ALLIANCE_CHOOSER = "Auto/Alliance";
@@ -64,6 +68,8 @@ public class AutoMain extends KineticAutoOpMode {
     private boolean started;
     /** Why the robot could not be built (the hardware problems that stop INIT), shown every INIT loop; else null. */
     private String initProblem;
+    /** True once the mechanisms were told to hold still because the auto ended with an error. */
+    private boolean holding;
     /** The exception that stopped the robot after START, shown every loop; else null. */
     private String codeProblem;
 
@@ -81,6 +87,11 @@ public class AutoMain extends KineticAutoOpMode {
                 throw e;
             }
         }
+        return robot;
+    }
+
+    /** The robot as built, or null; for the unit tests. */
+    Robot builtRobot() {
         return robot;
     }
 
@@ -107,6 +118,9 @@ public class AutoMain extends KineticAutoOpMode {
     protected void onInitLoop() {
         if (robot != null) {
             robot.update();
+            if (robot.localizer().poseLost()) {
+                telemetry.addLine("WAIT with START: the position sensor is not ready yet. Keep the robot still.");
+            }
             TeleOpMain.addInitReport(telemetry, robot);
         } else if (initProblem != null) {
             telemetry.addLine(initProblem);
@@ -137,13 +151,22 @@ public class AutoMain extends KineticAutoOpMode {
             r.start(RobotState.Mode.AUTO);
         }
         r.update();
+        if (!holding && (r.localizer().poseLost() || KineticAuto.STATUS_ERROR.equals(KineticAuto.status()))) {
+            holding = true;
+            r.superstructure().holdStill();
+        }
+        if (r.startWaitS() > 0.05) {
+            telemetry.addLine(String.format(Locale.US, "The auto started %.1f s late: it waited for the position sensor.",
+                    r.startWaitS()));
+        }
         RobotState s = r.state();
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Superstructure", s.superstructure);
         TeleOpMain.addProblem(telemetry, r);
         if (r.localizer().poseLost()) {
-            telemetry.addLine("The robot does not know where it is, so the auto stopped the drive.");
+            telemetry.addLine("The robot does not know where it is, so the auto stopped the drive. "
+                    + "The mechanisms hold still.");
         }
         telemetry.addData("Localizer", r.localizer().status());
     }

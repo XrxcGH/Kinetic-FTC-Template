@@ -68,12 +68,10 @@ public class TemplateMapTest {
     private static final Set<String> MEANINGS = new HashSet<String>(Arrays.asList("teamNumber", "teamName",
             "robotName"));
     /**
-     * RobotConstants tunables the map leaves out on purpose: Kinetic's writer replaces literals, and Field.PRESET
-     * starts as the library's preset id by name; Auto.DEFAULT_AUTO is free text (an auto's name), which no valueKind
-     * holds.
+     * RobotConstants tunables the map leaves out on purpose: Auto.DEFAULT_AUTO is free text (an auto's name), which no
+     * valueKind holds.
      */
-    private static final Set<String> NOT_IN_MAP = new HashSet<String>(Arrays.asList("Field.PRESET",
-            "Auto.DEFAULT_AUTO"));
+    private static final Set<String> NOT_IN_MAP = new HashSet<String>(Arrays.asList("Auto.DEFAULT_AUTO"));
 
     private static Map<String, Object> manifest;
     private static List<Map<String, Object>> targets;
@@ -402,19 +400,26 @@ public class TemplateMapTest {
     }
 
     @Test
+    public void theProjectHasADrivetrainTheCodeCanDrive() {
+        Object drivetrain = TemplateAssets.obj(project.get("robot")).get("drivetrain");
+        assertTrue("robot.drivetrain " + drivetrain + " is one of " + DRIVETRAINS, DRIVETRAINS.contains(drivetrain));
+    }
+
+    /** In a team's project, INIT warns when these two do not agree (HardwareValidation). */
+    @Test
     public void theProjectAndRobotConstantsAgreeOnTheDrive() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, Object> robot = TemplateAssets.obj(project.get("robot"));
         assertEquals("wheel diameter", RobotConstants.Drive.WHEEL_DIAMETER_IN, num(robot.get("wheelDiameterIn")), EPS);
         Map<String, Object> motor = TemplateAssets.obj(robot.get("motor"));
         assertEquals("gear ratio", RobotConstants.Drive.GEAR_RATIO, num(motor.get("gearRatio")), EPS);
-        assertTrue("robot.drivetrain " + robot.get("drivetrain") + " is one of " + DRIVETRAINS,
-                DRIVETRAINS.contains(robot.get("drivetrain")));
     }
 
     // ------------------------------------------------------------------------------------------------ hardware
 
     @Test
     public void everyHardwareValueIsARobotConstantsHardwareName() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, String> names = hardwareNames();
         Map<String, Object> hardware = TemplateAssets.obj(manifest.get("hardware"));
         for (Map.Entry<String, Object> e : hardware.entrySet()) {

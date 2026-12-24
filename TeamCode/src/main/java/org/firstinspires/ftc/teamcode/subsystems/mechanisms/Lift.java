@@ -176,6 +176,7 @@ public class Lift {
     /** The lift on any {@link LiftIO} (tests use a fake). */
     public Lift(LiftIO io) {
         if (io == null) throw new IllegalArgumentException("Lift needs a LiftIO");
+        EncoderWatch.requireTicks("Lift.TICKS_PER_IN", RobotConstants.Mechanisms.Lift.TICKS_PER_IN);
         this.io = io;
         control = new KineticMechanismControl(NAME, KineticMechanismControl.Type.LIFT)
                 .units("in")
@@ -313,7 +314,8 @@ public class Lift {
     private void giveUp() {
         zeroKnown = false;
         control.stop();
-        homing.fail(EncoderWatch.message(NAME));
+        homing.fail(EncoderWatch.message(NAME,
+                RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH));
         send(0);
     }
 

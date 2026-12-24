@@ -138,6 +138,7 @@ public class Turret {
     /** The turret on any {@link TurretIO} (tests use a fake). Zero is set here when none was carried over. */
     public Turret(TurretIO io) {
         if (io == null) throw new IllegalArgumentException("Turret needs a TurretIO");
+        EncoderWatch.requireTicks("Turret.TICKS_PER_DEG", RobotConstants.Mechanisms.Turret.TICKS_PER_DEG);
         this.io = io;
         control = new KineticMechanismControl(NAME, KineticMechanismControl.Type.TURRET)
                 .units("deg")

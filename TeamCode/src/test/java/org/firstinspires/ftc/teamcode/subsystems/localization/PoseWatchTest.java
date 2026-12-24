@@ -43,6 +43,19 @@ public class PoseWatchTest {
         assertTrue("the count starts again", watch.trusted());
     }
 
+    /** The pose is set while the sensor works: two late reads of the old pose, in slow loops, after an earlier glitch. */
+    @Test
+    public void lateReadsAfterThePoseWasSetAreNotALoss() {
+        good(5, true);
+        for (int i = 0; i < 2; i++) watch.bad(now += 50, "a glitch just before");
+        watch.poseSet();
+        for (int i = 0; i < 2; i++) watch.bad(now += 50, "the old pose");
+        assertTrue(watch.trusted());
+        watch.good(now += 50, true);
+        assertTrue(watch.trusted());
+        assertNull(watch.reason());
+    }
+
     @Test
     public void oneSlowLoopIsNotALoss() {
         good(5, true);

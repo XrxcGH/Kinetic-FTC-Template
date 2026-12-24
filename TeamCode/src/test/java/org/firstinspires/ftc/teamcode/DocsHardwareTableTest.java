@@ -16,11 +16,12 @@ import java.util.regex.Pattern;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * docs/HARDWARE.md agrees with the code: its configuration names table is {@code RobotConstants.Hardware} (same
- * constants, same names), and its drive motor and odometry pod tables are {@link Catalog}'s rows. Change both
- * together, or this fails.
+ * constants, same names; the shipped template only, so a team can rename its devices), and its drive motor and odometry
+ * pod tables are {@link Catalog}'s rows.
  */
 public class DocsHardwareTableTest {
     private static String hardwareDoc() {
@@ -40,6 +41,7 @@ public class DocsHardwareTableTest {
 
     @Test
     public void configurationNamesTableEqualsRobotConstantsHardware() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, String> doc = DocsTables.rows(DocsTables.section(hardwareDoc(), "Configuration names"));
         Map<String, String> code = hardwareConstants();
         assertEquals("Constants in the table against RobotConstants.Hardware",

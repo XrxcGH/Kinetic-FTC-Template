@@ -41,22 +41,14 @@ import static org.junit.Assert.fail;
  * stays off, and the robot still runs; plus RobotState and the lights it drives.
  */
 public class RobotBuildTest {
-    private final boolean[] saved = new boolean[8];
+    private final ExampleConstants constants = new ExampleConstants();
     private final List<String> lines = new ArrayList<String>();
     private FakeRobotParts parts;
     private double now = 100;
 
     @Before
     public void setUp() {
-        saved[0] = RobotConstants.Mechanisms.Lift.ENABLED;
-        saved[1] = RobotConstants.Mechanisms.Arm.ENABLED;
-        saved[2] = RobotConstants.Mechanisms.Flywheel.ENABLED;
-        saved[3] = RobotConstants.Mechanisms.Turret.ENABLED;
-        saved[4] = RobotConstants.Mechanisms.Intake.ENABLED;
-        saved[5] = RobotConstants.Mechanisms.Claw.ENABLED;
-        saved[6] = RobotConstants.Vision.ENABLED;
-        saved[7] = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
-        enableAll(false);
+        constants.install();
         KineticCommands.setClock(new KineticClock() {
             @Override
             public double nowS() {
@@ -79,14 +71,7 @@ public class RobotBuildTest {
         Kinetic.setAlliance(null);
         KineticCore.get().setLogSink(null);
         KineticCommands.setClock(null);
-        RobotConstants.Mechanisms.Lift.ENABLED = saved[0];
-        RobotConstants.Mechanisms.Arm.ENABLED = saved[1];
-        RobotConstants.Mechanisms.Flywheel.ENABLED = saved[2];
-        RobotConstants.Mechanisms.Turret.ENABLED = saved[3];
-        RobotConstants.Mechanisms.Intake.ENABLED = saved[4];
-        RobotConstants.Mechanisms.Claw.ENABLED = saved[5];
-        RobotConstants.Vision.ENABLED = saved[6];
-        RobotConstants.Mechanisms.Intake.HAS_SENSOR = saved[7];
+        constants.restore();
         Lift.forgetZero();
         Arm.forgetZero();
         Turret.forgetZero();
@@ -107,9 +92,7 @@ public class RobotBuildTest {
     }
 
     @Test
-    public void theDefaultsBuildNoMechanism() {
-        assertFalse("the template ships with every mechanism off", saved[0] || saved[1] || saved[2] || saved[3]
-                || saved[4] || saved[5]);
+    public void withEveryMechanismOffNoneIsBuilt() {
         Robot r = new Robot(parts);
         assertTrue("a disabled mechanism is never built", parts.built.isEmpty());
         assertNull(r.lift());
@@ -214,7 +197,8 @@ public class RobotBuildTest {
         } catch (IllegalStateException e) {
             String m = e.getMessage();
             assertTrue(m, m.matches("(?s)\\d+ hardware problems stop INIT:\n.*"));
-            for (String name : new String[]{"frontLeft", "frontRight", "backLeft", "backRight"}) {
+            for (String name : new String[]{RobotConstants.Hardware.FRONT_LEFT, RobotConstants.Hardware.FRONT_RIGHT,
+                    RobotConstants.Hardware.BACK_LEFT, RobotConstants.Hardware.BACK_RIGHT}) {
                 assertTrue(m, m.contains("no motor named \"" + name + "\""));
             }
             assertEquals("the same list is logged", Arrays.asList("error: " + m), setupLog);
@@ -273,6 +257,28 @@ public class RobotBuildTest {
         assertSame(LedSignals.Signal.FAULT, r.leds().shown());
         assertTrue("the claw still works", r.superstructure().eject());
         assertEquals("still one line", 1, lines.size());
+    }
+
+    /** With ticks of 0 or less, a mechanism would push away from its goal. */
+    @Test
+    public void aMechanismWithImpossibleTicksStaysOffAndSaysWhy() {
+        for (double ticks : new double[]{0, -114.4, Double.NaN}) {
+            lines.clear();
+            enableAll(true);
+            RobotConstants.Mechanisms.Lift.TICKS_PER_IN = ticks;
+            RobotConstants.Mechanisms.Arm.TICKS_PER_DEG = ticks;
+            RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV = ticks;
+            RobotConstants.Mechanisms.Turret.TICKS_PER_DEG = ticks;
+            Robot r = new Robot(parts);
+            assertEquals("Lift, Arm, Flywheel, Turret", r.offMechanisms());
+            assertNull(r.lift());
+            assertNotNull("the others work", r.intake());
+            assertEquals(4, r.offReasons().size());
+            String why = r.offReasons().get(0);
+            assertTrue(why, why.startsWith("Lift is off: Mechanisms.Lift.TICKS_PER_IN is " + ticks));
+            assertTrue(why, why.contains("Correct it in RobotConstants"));
+            assertTrue(r.fault());
+        }
     }
 
     @Test

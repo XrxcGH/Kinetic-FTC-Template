@@ -18,6 +18,12 @@ public final class FakePinpoint extends FakeI2c {
     public float headingRad;
     public float xVelMm;
     public float yVelMm;
+    /** The Pinpoint calibrates (no pose) until this time on the System.nanoTime() clock. */
+    public long readyAtNs = Long.MIN_VALUE;
+    /** After the pose is set, this many reads still give the old pose. */
+    public int staleReads;
+    private int staleLeft;
+    private final float[] old = new float[3];
     /** What the robot code sent: the pod offsets, the pod resolution, and the last encoder direction commands. */
     public float xPodOffsetMm = Float.NaN;
     public float yPodOffsetMm = Float.NaN;
@@ -45,7 +51,11 @@ public final class FakePinpoint extends FakeI2c {
         ByteBuffer b = ByteBuffer.allocate(Math.max(40, count)).order(ByteOrder.LITTLE_ENDIAN);
         if (register == 2) b.putInt(firmware);
         if (register == 18) {
-            b.putInt(status).putInt(500).putInt(0).putInt(0).putFloat(xMm).putFloat(yMm).putFloat(headingRad)
+            boolean stale = staleLeft > 0;
+            if (stale) staleLeft--;
+            boolean calibrating = readyAtNs != Long.MIN_VALUE && System.nanoTime() - readyAtNs < 0;
+            b.putInt(calibrating ? CALIBRATING : status).putInt(500).putInt(0).putInt(0)
+                    .putFloat(stale ? old[0] : xMm).putFloat(stale ? old[1] : yMm).putFloat(stale ? old[2] : headingRad)
                     .putFloat(xVelMm).putFloat(yVelMm).putFloat(0);
         }
         byte[] out = new byte[count];
@@ -61,6 +71,10 @@ public final class FakePinpoint extends FakeI2c {
             if ((control & 2) != 0) pose(0, 0, 0);
             if ((control & 0x3c) != 0) directions |= control;
         } else if (register == 8) {
+            old[0] = xMm;
+            old[1] = yMm;
+            old[2] = headingRad;
+            staleLeft = staleReads;
             xMm = b.getFloat(0);
         } else if (register == 9) {
             yMm = b.getFloat(0);

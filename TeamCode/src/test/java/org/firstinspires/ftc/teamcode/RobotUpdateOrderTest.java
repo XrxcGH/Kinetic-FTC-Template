@@ -30,6 +30,7 @@ import static org.junit.Assert.assertTrue;
 public class RobotUpdateOrderTest {
     private static final String LOOP = "kinetic.loop";
 
+    private final ExampleConstants constants = new ExampleConstants();
     private boolean flywheelEnabled;
     private boolean intakeEnabled;
     private boolean visionEnabled;
@@ -39,6 +40,7 @@ public class RobotUpdateOrderTest {
 
     @Before
     public void setUp() {
+        constants.install();
         flywheelEnabled = RobotConstants.Mechanisms.Flywheel.ENABLED;
         intakeEnabled = RobotConstants.Mechanisms.Intake.ENABLED;
         visionEnabled = RobotConstants.Vision.ENABLED;
@@ -66,6 +68,7 @@ public class RobotUpdateOrderTest {
         Lift.forgetZero();
         Arm.forgetZero();
         Turret.forgetZero();
+        constants.restore();
     }
 
     private Robot robot() {

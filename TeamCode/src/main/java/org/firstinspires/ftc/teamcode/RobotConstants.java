@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.KineticRoles;
 import com.kinetic.KineticTunable;
-import com.kinetic.auto.KineticProject;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 /**
@@ -40,8 +39,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  * by hand) and redeploy.
  *
  * <p>Rules for this file: one field per line, a plain literal on the right (the app's writer replaces literals), and no
- * {@code final} on a tunable field (javac copies a final value into the code, so it could not be tuned). The one
- * exception to plain literals is {@link Field#PRESET}, which starts as the library's default preset id by name.
+ * {@code final} on a tunable field (javac copies a final value into the code, so it could not be tuned).
  */
 @KineticTunable(label = "Robot constants", description = "Every value the team changes, in one file.")
 public final class RobotConstants {
@@ -866,18 +864,11 @@ public final class RobotConstants {
     // ------------------------------------------------------------------------------------------------ Field
 
     /** The field and the default alliance. */
-    @KineticTunable(label = "Field", description = "The field preset and the default alliance.")
+    @KineticTunable(label = "Field", description = "The default alliance.")
     public static final class Field {
         private Field() {
         }
 
-        /**
-         * The Kinetic library's default field preset (KineticProject.DEFAULT_FIELD_PRESET), the same one the Auto
-         * Builder starts a new project with. Replace it with the id of the preset your autos use.
-         */
-        @KineticTunable(label = "Field preset", whileRunning = false,
-                description = "The id of the field preset the robot's field drawings use.")
-        public static String PRESET = KineticProject.DEFAULT_FIELD_PRESET;
         /**
          * The alliance when nobody picks one: the auto runs for it (KineticAuto.Options.defaultAlliance), and the robot
          * uses it until the match-wide alliance is known (Kinetic.alliance(): a pick in INIT, the app's alliance chip,

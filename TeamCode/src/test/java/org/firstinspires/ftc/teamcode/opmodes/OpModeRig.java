@@ -58,6 +58,12 @@ final class OpModeRig {
                 });
     }
 
+    /** INIT, and START at once: the drivers were in a hurry. */
+    void initAndStartAtOnce() {
+        opMode.init();
+        opMode.start();
+    }
+
     /** INIT, some INIT loops, and START. */
     void initAndStart() {
         opMode.init();

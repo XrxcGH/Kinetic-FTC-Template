@@ -347,6 +347,27 @@ public final class Superstructure {
         }
     }
 
+    /**
+     * The auto ended with an error: nothing may go on by itself. The flywheel and the intake stop, and no piece is
+     * released. The lift, the arm, and the turret hold the place where they are now (without power, a raised lift could
+     * come down), and the claw keeps its piece. A lift or arm that does not know its zero gets no power.
+     */
+    public void holdStill() {
+        state = State.IDLE;
+        released = false;
+        if (flywheel != null) flywheel.stop();
+        if (intake != null) intake.stop();
+        if (lift != null) {
+            if (lift.isHomed()) lift.goTo(lift.position());
+            else lift.stop();
+        }
+        if (arm != null) {
+            if (arm.isHomed()) arm.goTo(arm.position());
+            else arm.stop();
+        }
+        if (turret != null && turret.problem() == null) turret.aim(turret.position());
+    }
+
     /** At the end of the OpMode: stops every mechanism, also when one of them fails. */
     public void stop() {
         state = State.IDLE;

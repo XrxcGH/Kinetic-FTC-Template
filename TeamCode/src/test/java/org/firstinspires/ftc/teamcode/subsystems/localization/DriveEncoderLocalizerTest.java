@@ -8,11 +8,13 @@ import com.kinetic.auto.KineticProject;
 import com.kinetic.core.Json;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.FakeHardwareMap;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.TemplateAssets;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Map;
@@ -27,8 +29,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class DriveEncoderLocalizerTest {
     /** Wheel travel per tick, worked out by hand: the wheel's circumference over the ticks of one wheel turn. */
-    private static final double IN_PER_TICK = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
-            / (Resolved.fromConstants().driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
+    private static double inPerTick;
     private static final double TRACK = 14, WHEELBASE = 13, STRAFE = 1.25;
     private static final double LOOP_MS = 20;
 
@@ -62,7 +63,7 @@ public class DriveEncoderLocalizerTest {
         }
 
         void roll(double in) {
-            if (!unplugged) ticks += in / IN_PER_TICK;
+            if (!unplugged) ticks += in / inPerTick;
         }
     }
 
@@ -129,9 +130,19 @@ public class DriveEncoderLocalizerTest {
         assertEquals("heading", h, p[2], 1e-6);
     }
 
+    private final ExampleConstants constants = new ExampleConstants();
+
+    @Before
+    public void setUp() {
+        constants.install();
+        inPerTick = Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN
+                / (Resolved.fromConstants().driveTicksPerRev() * RobotConstants.Drive.GEAR_RATIO);
+    }
+
     @After
     public void resetTheRunner() {
         KineticAuto.reset();
+        constants.restore();
     }
 
     // ------------------------------------------------------------------------------------------------ motion
@@ -189,7 +200,7 @@ public class DriveEncoderLocalizerTest {
     public void velocityIsFieldRelative() {
         Bot b = new Bot("mecanum", 4, null);
         b.loc.setPose(0, 0, Math.PI / 2);
-        for (FakeWheel w : b.wheels) w.ticksPerS = 10 / IN_PER_TICK;
+        for (FakeWheel w : b.wheels) w.ticksPerS = 10 / inPerTick;
         b.loop();
         assertPose(0, 10, 0, b.loc.velocity());
     }
@@ -237,13 +248,13 @@ public class DriveEncoderLocalizerTest {
             fl.rawTicks = 1000;
             fr.rawTicks = -1000;
             loc.update(20);
-            assertPose(1000 * IN_PER_TICK, 0, 0, loc.pose());
+            assertPose(1000 * inPerTick, 0, 0, loc.pose());
             // the drive is built after the localizer and then sets the motor's direction
             fr.direction = DcMotorSimple.Direction.REVERSE;
             fl.rawTicks = 1500;
             fr.rawTicks = -1500;
             loc.update(40);
-            assertPose(1500 * IN_PER_TICK, 0, 0, loc.pose());
+            assertPose(1500 * inPerTick, 0, 0, loc.pose());
         } finally {
             RobotConstants.Drive.FRONT_LEFT_DIRECTION = left;
             RobotConstants.Drive.FRONT_RIGHT_DIRECTION = right;
