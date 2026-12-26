@@ -67,10 +67,6 @@ public final class LedSignals {
         HAS_GAME_PIECE(40, Color.GREEN, Mode.SOLID, 0),
         /** A mechanism reached its target (at speed, at angle, or aligned). */
         AT_TARGET(50, Color.GREEN, Mode.BLINK, 0.25),
-        /** Endgame has started. */
-        ENDGAME(60, Color.VIOLET, Mode.BLINK, 0.5),
-        /** The battery is low. */
-        LOW_BATTERY(70, Color.ORANGE, Mode.BLINK, 1.0),
         /** A device is missing or a subsystem failed. */
         FAULT(80, Color.RED, Mode.BLINK, 0.2);
 

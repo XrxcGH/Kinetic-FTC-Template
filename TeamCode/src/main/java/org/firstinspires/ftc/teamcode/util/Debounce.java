@@ -17,6 +17,8 @@ import com.kinetic.auto.KineticClock;
  *
  * <p>Call {@link #calculate(boolean)} once per loop. The time may be changed at any time (for example from a tunable in
  * RobotConstants). One instance per signal; not thread safe. No allocation per call.
+ *
+ * <p>The template itself does not use it. It is here for your own code.
  */
 public final class Debounce {
     /** Which changes wait for the debounce time. */

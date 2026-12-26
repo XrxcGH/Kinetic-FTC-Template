@@ -51,10 +51,9 @@ public class TemplateMapTest {
     private static final String PROJECT_FILE = "kinetic.project.json";
     private static final double EPS = 1e-9;
     /**
-     * Targets in the shipped map: 183 after T-FTC-21, plus Setup.DRIVE_MOTOR and Controls.OPERATOR_GAMEPAD (lane
-     * fb-setup), plus Setup.ODOMETRY_POD (lane fb-derive). Each lane that adds a target raises it.
+     * Targets in the shipped map. A new tunable in RobotConstants needs a target too, so this number then goes up.
      */
-    private static final int SHIPPED_TARGETS = 187;
+    private static final int SHIPPED_TARGETS = 188;
 
     private static final Set<String> APPLIES = new HashSet<String>(Arrays.asList("immediate", "nextInit", "rebuild",
             "deploy"));
@@ -150,7 +149,7 @@ public class TemplateMapTest {
         assertEquals(SHIPPED_TARGETS, targets.size());
     }
 
-    /** Setup.DRIVE_MOTOR's enumValues copy Kinetic's catalog ids, then sdk and custom (KR 24); it shows always. */
+    /** Setup.DRIVE_MOTOR's enumValues copy Kinetic's catalog ids, then sdk and custom; it shows always. */
     @Test
     public void theDriveMotorTargetListsTheCatalogIds() {
         Map<String, Object> t = target("Setup.DRIVE_MOTOR");
@@ -177,7 +176,7 @@ public class TemplateMapTest {
 
     /**
      * Setup.ODOMETRY_POD lists the SDK's two goBILDA pods, then custom; it is a selector a team must choose (check
-     * "set", TEMPLATE-SPEC Amendment FB-L6) and shows for the localizers that use a pod.
+     * "set") and shows for the localizers that use a pod.
      */
     @Test
     public void theOdometryPodTargetListsTheSdkPods() {
@@ -194,7 +193,7 @@ public class TemplateMapTest {
                 strings(TemplateAssets.obj(t.get("when")).get("localizer")));
     }
 
-    /** The drive and odometry ticks fields take 0, which means "derive" (TEMPLATE-SPEC Amendment FB-L6). */
+    /** The drive and odometry ticks fields take 0, which means "derive". */
     @Test
     public void theDerivableDriveAndOdometryTicksAllowZero() {
         for (String id : new String[]{"Drive.TICKS_PER_REV", "Localizer.PINPOINT_POD_TICKS_PER_MM",

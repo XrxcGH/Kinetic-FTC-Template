@@ -68,6 +68,10 @@ final class OpModeRig {
     void initAndStart() {
         init();
         initLoop(10);
+        start();
+    }
+
+    void start() {
         opMode.start();
     }
 

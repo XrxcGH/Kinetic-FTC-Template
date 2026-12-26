@@ -25,7 +25,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The override rule (design 2.6): a non-zero ticks field wins and says typed, 0 resolves to derived, ticks more than 5%
+ * The override rule: a non-zero ticks field wins and says typed, 0 resolves to derived, ticks more than 5%
  * apart print both, kV seeds are information with no threshold, a measured project value beats the datasheet value
  * and an estimated one does not, and the Pinpoint rule (the SDK enum only while the field is 0 and the pod is a
  * goBILDA id; otherwise the field in mm, so a measured 19.95 reaches the Pinpoint).
@@ -155,9 +155,9 @@ public class OverrideRuleTest {
     }
 
     /**
-     * The shipped robot resolves to today's numbers (design 8.2, shipped-default regressions): the drive and odometry
+     * The shipped robot resolves to today's numbers: the drive and odometry
      * ticks fields ship as 0 and derive from the example selections, gobilda-5203-312 and gobilda-4bar; the four
-     * mechanism fields still ship typed (lane fb-mech moves them) and resolve to themselves. The Pinpoint now takes the
+     * mechanism fields still ship typed and resolve to themselves. The Pinpoint now takes the
      * SDK's own 4-bar setting, the same float the field sent in mm before.
      */
     @Test
@@ -183,7 +183,7 @@ public class OverrideRuleTest {
                     + r.deadWheelTicksPerIn(), HardwareFixtures.near(505.316944406, r.deadWheelTicksPerIn(), 1e-6));
             assertEquals("Lift.TICKS_PER_IN stays typed", 114.4, r.liftTicksPerIn(), 0);
             assertEquals("Arm.TICKS_PER_DEG stays typed", 3.96, r.armTicksPerDeg(), 0);
-            assertEquals("Turret.TICKS_PER_DEG stays typed until fb-mech", 3.0, r.turretTicksPerDeg(), 0);
+            assertEquals("Turret.TICKS_PER_DEG stays typed", 3.0, r.turretTicksPerDeg(), 0);
             assertEquals("Flywheel.TICKS_PER_REV stays typed", 28.0, r.flywheelTicksPerRev(), 0);
             Resolved.Value[] v = r.values();
             for (int i = 0; i < v.length; i++) {

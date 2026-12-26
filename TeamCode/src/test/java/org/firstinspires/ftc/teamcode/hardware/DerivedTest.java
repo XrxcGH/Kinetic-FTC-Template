@@ -19,7 +19,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Derived values against known numbers (design 8.2), at a relative tolerance of 1e-3 unless a case says otherwise:
+ * Derived values against known numbers, at a relative tolerance of 1e-3 unless a case says otherwise:
  * shipped literals are rounded, so an absolute tolerance would fail for 505.3169 against 505.3. The pods are compared
  * as float, because the SDK holds them as float.
  */
@@ -40,6 +40,16 @@ public class DerivedTest {
 
     private static Derived derive(HardwareSelection.Inputs in, Inventory inv) {
         return Derived.of(HardwareSelection.resolve(in, inv), inv);
+    }
+
+    /** The shipped constants, with the motors the shipped mechanism numbers were worked out for. */
+    private static HardwareSelection.Inputs withExampleMotors() {
+        HardwareSelection.Inputs in = HardwareFixtures.shipped();
+        in.liftMotor = HardwareSelection.Inputs.DEFAULT_LIFT_MOTOR;
+        in.armMotor = HardwareSelection.Inputs.DEFAULT_ARM_MOTOR;
+        in.flywheelMotor = HardwareSelection.Inputs.DEFAULT_FLYWHEEL_MOTOR;
+        in.turretMotor = HardwareSelection.Inputs.DEFAULT_TURRET_MOTOR;
+        return in;
     }
 
     private static HardwareSelection.Inputs drive(String motor, double wheelIn) {
@@ -146,7 +156,7 @@ public class DerivedTest {
         HardwareSelection.Inputs in = plain();
         Derived fourBar = derive(in);
         assertEquals(19.89436789f, (float) fourBar.pinpointPodTicksPerMm(), 0f);
-        // DRIVE-TUNING-SPEC:252's pod presets, double literals.
+        // Drive Tuning's pod presets
         near("4-bar ticks/in", 505.316944406, fourBar.deadWheelTicksPerIn(), 1e-6);
         in.pod = "gobilda-swingarm";
         Derived swingarm = derive(in);
@@ -180,12 +190,12 @@ public class DerivedTest {
     /**
      * The shipped example selections reproduce the ticks the template typed before 0 meant derive, which are rounded:
      * Drive.TICKS_PER_REV 537.7, PINPOINT_POD_TICKS_PER_MM 19.89436789, and DEAD_WHEEL_TICKS_PER_IN 505.3, each now
-     * shipped as 0 (lane fb-derive); the mechanism fields are still typed, so they are compared with the fields.
+     * shipped as 0; the mechanism fields are still typed, so they are compared with the fields.
      */
     @Test
     public void shippedDefaultsReproduceTodaysTypedTicks() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
-        HardwareSelection.Inputs in = HardwareFixtures.shipped();
+        HardwareSelection.Inputs in = withExampleMotors();
         in.liftSpoolDiameterIn = 1.496; // the 38 mm example spool that the shipped 114.4 assumes
         Derived d = derive(in);
         near("Drive.TICKS_PER_REV (was typed 537.7)", 537.7, d.driveTicksPerRev());
@@ -198,14 +208,13 @@ public class DerivedTest {
     }
 
     /**
-     * The turret's shipped 3.0 ticks per degree matches no hardware. With the new example pick, gobilda-5203-117 and
-     * gear ratio 1, it derives 3.959 (its +/-90 deg limits then map to +/-356 counts instead of +/-270) once lane
-     * fb-mech ships the field as 0. Until then the typed 3.0 is what the turret uses.
+     * The turret's shipped 3.0 ticks per degree is a placeholder that matches no hardware: gobilda-5203-117 with gear
+     * ratio 1 has 3.959. So a team measures it.
      */
     @Test
     public void turretTicksChangeFromThePlaceholder3ToTheNewExamplePick() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
-        Derived d = derive(HardwareFixtures.shipped());
+        Derived d = derive(withExampleMotors());
         near("Turret ticks/deg", 3.959, d.turretTicksPerDeg());
         assertEquals(3.0, RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0);
         near("+90 deg in counts", 356.3, 90 * d.turretTicksPerDeg());
@@ -215,7 +224,7 @@ public class DerivedTest {
     @Test
     public void kvSeedsAreInfoAndTheKvFieldsAreUnchanged() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
-        HardwareSelection.Inputs in = HardwareFixtures.shipped();
+        HardwareSelection.Inputs in = withExampleMotors();
         in.liftSpoolDiameterIn = 1.496;
         Derived d = derive(in);
         near("Lift seed", 0.491, d.liftKvSeed());

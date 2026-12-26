@@ -18,8 +18,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The INIT report's Setup section and the INIT stop (design 2.3 rule 2, 2.6, and 2.7; KR 26): its lines for a passing
- * robot, and, through the report, the validation rows of lane fb-setup: tank but holonomic (permanent), the xdrive
+ * The INIT report's Setup section and the INIT stop: its lines for a passing
+ * robot, and, through the report, more validation rows: tank but holonomic (permanent), the xdrive
  * warnings, the sdk refusals, and heading needed. A drive or localizer error stops INIT with the whole list; a warning
  * or information line is printed and INIT goes on.
  */
@@ -97,6 +97,47 @@ public class SetupReportTest {
         in.projectMaxWheelSpeedProvenance = "measured"; // the team's own number
         assertEquals(0, HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
                 HardwareValidation.Level.WARNING).size());
+    }
+
+    /** The shipped mechanism numbers belong to example motors, so INIT must not compare a team's numbers with them. */
+    @Test
+    public void aTeamsMechanismNumbersAreNotComparedWithTheExampleMotors() {
+        HardwareSelection.Inputs in = HardwareSelection.Inputs.fromConstants(null);
+        in.liftEnabled = in.armEnabled = in.flywheelEnabled = in.turretEnabled = true;
+        in.liftTicksPerIn = 60;
+        in.armTicksPerDeg = 7;
+        in.flywheelTicksPerRev = 103.8;
+        in.turretTicksPerDeg = 12;
+        for (HardwareValidation.Problem p : report(in, pinpointRobot(), null).problems()) {
+            assertFalse(p.message, p.level != HardwareValidation.Level.ERROR && p.message.contains("Mechanisms."));
+        }
+        in.armTicksPerDeg = 0;
+        assertTrue(HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.ERROR).contains(
+                "Mechanisms.Arm.TICKS_PER_DEG is 0: measure it and type it. Arm stays off."));
+    }
+
+    @Test
+    public void aMissingProjectFileIsAWarning() {
+        HardwareSelection.Inputs in = plain();
+        in.projectMissing = true;
+        String text = report(in, pinpointRobot(), null).text();
+        assertTrue(text, text.contains("kinetic.project.json is not on the robot"));
+        assertTrue(text, text.contains("the code drives as mecanum"));
+        assertFalse(text, report(plain(), pinpointRobot(), null).text().contains("is not on the robot"));
+    }
+
+    @Test
+    public void aTankIsNotToldToMeasureNumbersItDoesNotUse() {
+        for (double kv : new double[]{0, 0.2}) {
+            HardwareSelection.Inputs in = plain();
+            in.drivetrain = "tank";
+            in.holonomic = false;
+            in.projectDriveKv = kv;
+            String text = report(in, pinpointRobot(), null).text();
+            assertTrue(text, text.contains("It does not use kS, kV, and kA"));
+            assertFalse(text, text.contains("Drive kV is 0"));
+        }
     }
 
     /** Without a real top speed the check for a dead odometry wheel is off, so INIT must say so. */

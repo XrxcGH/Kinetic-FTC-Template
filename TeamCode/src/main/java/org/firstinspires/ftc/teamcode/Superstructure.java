@@ -15,6 +15,8 @@ import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 
+import java.util.Locale;
+
 /**
  * One state machine for every mechanism, so the drivers and the autos ask for a job ("intake", "score") instead of
  * moving each mechanism themselves. It works with whichever example mechanisms are enabled: a mechanism Robot did not
@@ -44,7 +46,9 @@ import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
  * <p>When something breaks: a mechanism whose code throws an exception is stopped and left off, and the others keep
  * working ({@link #updateMechanisms()}). A mechanism that is off never reaches its target, so SCORE does not release and
  * the piece is not dropped at the wrong height. In an auto, the "stow" and "score" commands then finish with a warning
- * instead of waiting forever, and so they do after {@link #COMMAND_TIMEOUT_S}. {@link #rehome()} tries again.
+ * instead of waiting forever, and so does every command after
+ * {@code RobotConstants.Auto.COMMAND_TIMEOUT_S}, for example an intake that missed its piece. {@link #rehome()} tries
+ * again.
  *
  * <p>Held game pieces are known only with an enabled intake that has a sensor ({@code Intake.HAS_SENSOR}): then the
  * count is published as "Superstructure/HeldCount" with the role {@code heldCount}, which the Kinetic app's Practice
@@ -64,9 +68,6 @@ public final class Superstructure {
     public static final String EJECT = "eject";
     /** Every named command, in the order they are registered. */
     public static final String[] COMMANDS = {INTAKE, SCORE, STOW, EJECT};
-
-    /** In an auto, the stow and score commands finish with a warning after this many seconds. */
-    static final double COMMAND_TIMEOUT_S = 5;
 
     /** The mechanisms' names, in the order {@link #updateMechanisms()} runs them. */
     private static final String[] MECHANISMS = {Lift.NAME, Arm.NAME, Flywheel.NAME, Turret.NAME, Intake.NAME,
@@ -103,6 +104,7 @@ public final class Superstructure {
     private final boolean[] noOpLogged = new boolean[STATES.length];
     private State state = State.IDLE;
     private boolean released;
+    private boolean noReleaseLogged;
     /** True after a score command gave up: a late release would drop the piece while the auto drives on. */
     private boolean keepPiece;
     /** Why each mechanism's code failed, in the order of {@link #MECHANISMS}; null while it works. */
@@ -248,9 +250,18 @@ public final class Superstructure {
         }
     }
 
-    /** Lets go of the piece once SCORE is ready: the claw opens. Put your game's release here (a feeder, a kicker). */
+    /**
+     * Lets go of the piece once SCORE is ready: the claw opens. A robot without a claw keeps its piece until you put your
+     * game's release here, such as a feeder or a kicker.
+     */
     private void release() {
-        if (claw != null) claw.set(Claw.Setpoint.OPEN);
+        if (claw != null) {
+            claw.set(Claw.Setpoint.OPEN);
+        } else if (!noReleaseLogged) {
+            noReleaseLogged = true;
+            logWarning("SCORE is ready, but nothing lets go of the piece, because there is no claw. Put your own release in "
+                    + "Superstructure.release().");
+        }
     }
 
     private void logNoOp(State target) {
@@ -485,8 +496,8 @@ public final class Superstructure {
     /**
      * A command that goes to {@code target} and finishes when its job is done (the named commands' docs above). A
      * no-op command finishes at once. Leaving the state early (another command) also finishes it. SCORE and STOW give up
-     * with a warning when a mechanism they need is switched off, and after {@link #COMMAND_TIMEOUT_S}, so an auto goes
-     * on. INTAKE and EJECT wait for the piece sensor as long as it takes: put a time limit around them in the auto.
+     * with a warning when a mechanism they need is switched off, and every command after a time limit, so an auto goes
+     * on. After {@code RobotConstants.Auto.COMMAND_TIMEOUT_S}, INTAKE and EJECT give up too; the rollers keep running.
      */
     public KineticCommand command(final State target) {
         return new KineticCommand() {
@@ -518,13 +529,14 @@ public final class Superstructure {
 
     /** True when an auto must stop waiting for {@code target}, and says why in the log. */
     private boolean givesUp(State target, double seconds) {
-        if (target != State.SCORE && target != State.STOW) return false;
         String why;
         if (target == State.SCORE && scoreIsBlocked()) why = problem();
-        else if (seconds > COMMAND_TIMEOUT_S) why = "it took longer than " + COMMAND_TIMEOUT_S + " s. " + problem();
+        else if (seconds > RobotConstants.Auto.COMMAND_TIMEOUT_S) {
+            why = "it took longer than " + RobotConstants.Auto.COMMAND_TIMEOUT_S + " s. " + problem();
+        }
         else return false;
-        keepPiece = true;
-        logWarning("The auto goes on, but the " + (target == State.SCORE ? SCORE : STOW) + " command did not finish: "
+        if (target == State.SCORE) keepPiece = true;
+        logWarning("The auto goes on, but the " + target.name().toLowerCase(Locale.US) + " command did not finish: "
                 + why);
         return true;
     }

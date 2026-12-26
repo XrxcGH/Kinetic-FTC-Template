@@ -23,7 +23,7 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
  * <p>{@code Robot.HardwareParts} builds the drive here ({@link #drive(HardwareMap, HardwareSelection, Resolved,
  * KineticDrivetrains.PoseSource)}), by the project's {@code robot.drivetrain}, and the localizer
  * ({@link #localizer(HardwareMap, HardwareSelection, Resolved)}); each takes the setup's {@link Resolved} ticks. The
- * other axes move here in later lanes; until then the robot builds them as it does today.
+ * Robot itself builds the other parts.
  */
 public final class Backends {
     /** The class that drives the wheels. */

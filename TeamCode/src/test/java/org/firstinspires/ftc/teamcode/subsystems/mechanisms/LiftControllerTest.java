@@ -240,7 +240,7 @@ public class LiftControllerTest {
         assertEquals("never down while the switch is pressed", 0, io.power, EPS);
         lift.goTo(Lift.Setpoint.SCORE); // the profile first slows its downward move, then heads up
         for (int i = 0; i < 40; i++) {
-            if (io.power > 0) io.positionTicks += 4; // the lift follows; standing still would switch it off
+            if (io.power > 0) io.positionTicks += ticks(0.035); // the lift follows; standing still would switch it off
             step(lift);
             assertTrue("never down while the switch is pressed", io.power >= 0);
         }

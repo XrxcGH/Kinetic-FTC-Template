@@ -16,7 +16,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The resolved selection as {@code Setup/<target id>} topics (TEMPLATE-SPEC Amendment FB-L6): one per selector with a
+ * The resolved selection as {@code Setup/<target id>} topics: one per selector with a
  * constant (its resolved id, never {@code auto}) and one per derivable ticks field (its resolved number), all sent
  * once, and a ticks topic sent again only when its value changes.
  */

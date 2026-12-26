@@ -181,7 +181,7 @@ public final class Catalog {
         UNSPECIFIED,
         /**
          * goBILDA 5201 series: the SDK links a series page, and nothing in it says the line had one ratio. Refused
-         * until that is confirmed (design 11.1, S1).
+         * until that is confirmed.
          */
         UNSETTLED,
         /** A type this template does not know (a team's own {@code @MotorType}, or a newer SDK's): refused. */
@@ -191,7 +191,7 @@ public final class Catalog {
     private static final Map<String, SdkTrust> TRUST = new HashMap<String, SdkTrust>();
 
     static {
-        // The SDK types with one gearbox each (FTC SDK 12.0.0, com/qualcomm/hardware/motors, design 1.6).
+        // The SDK types with one gearbox each (FTC SDK 12.0.0, com/qualcomm/hardware/motors).
         Class<?>[] exact = {RevRobotics20HdHexMotor.class, RevRobotics40HdHexMotor.class,
                 RevRoboticsCoreHexMotor.class, NeveRest20Gearmotor.class, NeveRest40Gearmotor.class,
                 NeveRest60Gearmotor.class, NeveRest3_7GearmotorV1.class, StudicaMaverickMotor.class, TetrixMotor.class,

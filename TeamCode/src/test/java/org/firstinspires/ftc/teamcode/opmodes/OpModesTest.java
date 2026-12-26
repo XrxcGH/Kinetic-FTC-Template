@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.TemplateAssets;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
 import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
@@ -127,6 +128,24 @@ public class OpModesTest {
         assertNotNull(check);
         assertEquals("Vision check", check.name());
         assertEquals("Diagnostics", check.group());
+    }
+
+    @Test
+    public void aDefaultAutoThatIsNotOnTheRobotIsNamed() {
+        String[] autos = {"Drive", "Square"};
+        assertEquals(null, AutoMain.defaultAutoProblem("", autos));
+        assertEquals(null, AutoMain.defaultAutoProblem("Square", autos));
+        String problem = AutoMain.defaultAutoProblem("Sqare", autos);
+        assertTrue(problem, problem.contains("\"Sqare\"") && problem.contains("ANOTHER AUTO"));
+        assertNotNull(AutoMain.defaultAutoProblem("Drive", null));
+    }
+
+    /** Fails after a typing mistake in DEFAULT_AUTO, or after an auto was renamed. */
+    @Test
+    public void theDefaultAutoIsInTheProject() {
+        String auto = RobotConstants.Auto.DEFAULT_AUTO;
+        assertTrue("Auto.DEFAULT_AUTO is \"" + auto + "\", but there is no autos/" + auto + ".kauto", auto.isEmpty()
+                || TemplateAssets.asset("autos/" + auto + ".kauto").isFile());
     }
 
     @Test

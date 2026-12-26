@@ -32,7 +32,7 @@ import static org.junit.Assert.fail;
 
 /**
  * HardwareValidation: the exact error list for the shipped constants on an empty configuration in each phase, a clean
- * pass with the default configuration names, and one case per validation row this lane implements (design 2.7).
+ * pass with the default configuration names, and one case per validation row.
  */
 public class HardwareValidationTest {
     private static final Inventory.MotorType REV_20 = Inventory.MotorType.ofSdkClass(RevRobotics20HdHexMotor.class);
@@ -55,8 +55,8 @@ public class HardwareValidationTest {
     // ------------------------------------------------------------------------------------------------ phases
 
     /**
-     * Before FB-T4 (Localizer.TYPE is pinpoint): the shipped constants on an empty configuration report the four drive
-     * motors and the Pinpoint, and nothing else. Lane fb-auto flips the default to auto; this case then sets pinpoint.
+     * The shipped constants on an empty configuration report the four drive
+     * motors and the Pinpoint, and nothing else.
      */
     @Test
     public void shippedConstantsOnAnEmptyConfigurationBeforeFbT4() {
@@ -68,7 +68,7 @@ public class HardwareValidationTest {
         assertEquals(expected, messages(check(shipped(), Inventory.empty()), Level.ERROR));
     }
 
-    /** After FB-T4 (Localizer.TYPE auto, which falls through to driveEncoders): the drive motors and the hub IMU. */
+    /** Localizer.TYPE auto falls through to driveEncoders: the drive motors and the hub IMU. */
     @Test
     public void shippedConstantsOnAnEmptyConfigurationAfterFbT4() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
@@ -160,7 +160,7 @@ public class HardwareValidationTest {
         List<String> teleOpOnly = Collections.singletonList("xdrive: TeleOp only until Kinetic's X-drive follower "
                 + "kinematics ship; autos plan as mecanum.");
         assertEquals(teleOpOnly, messages(check(in, inv), Level.WARNING));
-        // MecanumDrive measures an X-drive with its own radius and wheel angle (KR 6), so driveEncoders adds nothing
+        // MecanumDrive measures an X-drive with its own radius and wheel angle, so driveEncoders adds nothing
         in.odometry = "driveEncoders";
         assertEquals(teleOpOnly, messages(check(in, inv), Level.WARNING));
     }
@@ -417,7 +417,7 @@ public class HardwareValidationTest {
     }
 
     /**
-     * User answer U5: the shipped cruise (25 in/s) stays, and INIT warns that it is above what the power cap allows:
+     * The shipped cruise (25 in/s) stays, and INIT warns that it is above what the power cap allows:
      * the derived free speed (312 rpm on the 1.496 in example spool, 24.44 in/s) x MAX_POWER 0.8 = 19.55 in/s.
      */
     @Test

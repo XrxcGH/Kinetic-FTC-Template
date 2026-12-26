@@ -11,7 +11,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 /**
- * The claw servo's INIT report line (design 2.7, KR 30): the pulse range from {@code getPwmRange()}, with the
+ * The claw servo's INIT report line: the pulse range from {@code getPwmRange()}, with the
  * configuration type inferred from it, printed only while {@code Claw.ENABLED} and only for a {@link PwmControl}.
  */
 public class ClawReportTest {

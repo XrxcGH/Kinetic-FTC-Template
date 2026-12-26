@@ -17,6 +17,8 @@ import java.util.Locale;
  * <p>Poses are {x, y, heading}: x and y in inches in the project's frame, heading in degrees unless a method says
  * radians. Use {@link #fromProject(KineticProject)} (or {@link #fromAutoProject()} on the robot) so a TeleOp target,
  * a starting pose, or a vision landmark flips exactly as the autos do.
+ *
+ * <p>The template itself does not use it. It is here for your own code.
  */
 public final class AllianceFlip {
     private final String flip;

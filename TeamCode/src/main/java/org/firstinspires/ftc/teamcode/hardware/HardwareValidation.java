@@ -22,16 +22,13 @@ import java.util.List;
  * <p>Two INIT report rows are not here, because they read a device: the claw servo's pulse range
  * ({@code Claw.pwmRangeReport}, in {@link SetupReport}) and each device's status (after the build, in the OpModes).
  * The gamepad collision check is a warning on the controls: with {@code Controls.OPERATOR_GAMEPAD = 1} the operator's
- * buttons are on the driver's gamepad, so each operator button the driver also uses is named. Rows that need a
- * constant or a reader from a later lane are not here yet: the kV seed range refusal and the example-hardware warning
- * for an enabled arm or turret. The lift's reachable-speed warning needs the derived free speed, so it shows once the
- * lift's spool diameter is given (lane fb-mech adds that field).
+ * buttons are on the driver's gamepad, so each operator button the driver also uses is named. The
+ * rows that compare a mechanism's numbers with its motor need to know the motor, which RobotConstants does not name.
  */
 public final class HardwareValidation {
     /**
-     * Kinetic's existing cross-check threshold for ticks against theory ({@code THEORY_TOLERANCE},
-     * {@code app/src/tuning/drive/push.ts:31-32}; DRIVE-TUNING-SPEC:248). Used for ticks only; kV seeds print with no
-     * threshold.
+     * Typed ticks may differ this much from the derived ones, the same share as in Kinetic's Drive Tuning. Used for ticks
+     * only; kV seeds print with no threshold.
      */
     static final double TICKS_TOLERANCE = 0.05;
     /** Significant digits in a number printed in a message. */
@@ -142,7 +139,14 @@ public final class HardwareValidation {
         }
         checkControls(in, out);
         checkWheelSpeed(d, in, out);
-        if (in.projectDriveKv == 0) {
+        if (in.projectMissing) {
+            out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json is not on the robot, so your drivetrain, "
+                    + "robot size, and gains are NOT in use: the code drives as " + in.drivetrain + ". Save the project in "
+                    + "the Auto Builder, check that the file is in TeamCode/src/main/assets/kinetic, and deploy."));
+        } else if (s.drivetrain().value == HardwareSelection.Drivetrain.TANK) {
+            out.add(new Problem(Level.INFO, Part.DRIVE, "A tank drive follows autos with speed / top wheel speed. It does "
+                    + "not use kS, kV, and kA, so the top speed test of Drive Tuning is the one that matters."));
+        } else if (in.projectDriveKv == 0) {
             out.add(new Problem(Level.INFO, Part.DRIVE, "Drive kV is 0 in kinetic.project.json; the follower uses "
                     + "speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning."));
         }
@@ -473,7 +477,7 @@ public final class HardwareValidation {
         }
         if (typed == 0 && !usable(derived)) {
             String why = motor.value.kind == HardwareSelection.MotorChoice.Kind.CUSTOM
-                    ? motor.constant + " = custom: type " + field + "."
+                    ? field + " is 0: measure it and type it."
                     : field + " is 0 and cannot be derived" + (m == HardwareSelection.Mechanism.LIFT
                     && !(in.liftSpoolDiameterIn > 0) ? " without the spool diameter" : "") + ": type it.";
             out.add(new Problem(Level.ERROR, part, why + " " + m.label + " stays off."));
@@ -512,7 +516,7 @@ public final class HardwareValidation {
                     + "; the target cannot be reached."));
         }
         if (m == HardwareSelection.Mechanism.LIFT && usable(d.liftFreeSpeedInPerS()) && in.liftMaxPower > 0) {
-            // Reachable cruise: the derived free speed at the power cap (user answer U5: keep the typed cruise, warn)
+            // Reachable cruise: the derived free speed at the power cap (the typed speed stays; this only warns)
             double reachable = d.liftFreeSpeedInPerS() * in.liftMaxPower;
             if (in.liftMaxVelocity > reachable) {
                 out.add(new Problem(Level.WARNING, part, "Mechanisms.Lift.MAX_VELOCITY " + num(in.liftMaxVelocity)

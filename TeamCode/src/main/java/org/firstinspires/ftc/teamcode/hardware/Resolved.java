@@ -14,8 +14,8 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * <p>The seven derivable fields: {@code Drive.TICKS_PER_REV}, {@code Localizer.PINPOINT_POD_TICKS_PER_MM},
  * {@code Localizer.DEAD_WHEEL_TICKS_PER_IN}, {@code Lift.TICKS_PER_IN}, {@code Arm.TICKS_PER_DEG},
  * {@code Turret.TICKS_PER_DEG}, and {@code Flywheel.TICKS_PER_REV}. The drive and odometry three ship as 0 and resolve
- * from {@code Setup.DRIVE_MOTOR} and {@code Setup.ODOMETRY_POD}; the four mechanism fields still ship typed (lane
- * fb-mech moves them to 0), so this class returns their typed values unchanged.
+ * from {@code Setup.DRIVE_MOTOR} and {@code Setup.ODOMETRY_POD}; the four mechanism fields ship typed, so this
+ * class returns their typed values unchanged.
  */
 public final class Resolved {
     /** Where a resolved value came from, highest precedence first. */

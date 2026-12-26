@@ -56,6 +56,11 @@ public class TeleOpMain extends OpMode {
     /** The pose the Auto handed over, {x, y, headingRad}, when {@link #handedOff}. */
     private final double[] handoff = new double[3];
     private boolean handedOff;
+    /** True once the Auto's pose was set during INIT. */
+    private boolean poseSet;
+    /** True while field-centric forward follows the field, not a heading the driver chose. */
+    private boolean forwardIsField;
+    private double turnAtReset;
     private Kinetic.DriveMode mode = Kinetic.DriveMode.ROBOT;
 
     @Override
@@ -68,12 +73,22 @@ public class TeleOpMain extends OpMode {
         addTelemetry();
     }
 
+    /** The robot as built, or null; for the unit tests. */
+    Robot builtRobot() {
+        return robot;
+    }
+
     @Override
     public void init_loop() {
         driver.update();
         operator.update();
         robot.update();
         zeroTurret(operator, robot);
+        if (handedOff && !poseSet && !robot.localizer().poseLost()) {
+            // set now, not at START, so the localizer counts a robot that is moved during INIT
+            robot.setPose(handoff[0], handoff[1], handoff[2]);
+            poseSet = true;
+        }
         mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
     }
@@ -82,7 +97,9 @@ public class TeleOpMain extends OpMode {
     public void start() {
         driver.reset();
         operator.reset();
-        startPose(robot, handedOff, handoff);
+        if (!poseSet) startPose(robot, handedOff, handoff);
+        forwardIsField = handedOff;
+        turnAtReset = robot.visionTurnRad();
         robot.start(RobotState.Mode.TELEOP);
     }
 
@@ -92,8 +109,9 @@ public class TeleOpMain extends OpMode {
         operator.update();
         robot.update();
         findPoseAgain(driver, robot);
-        mode = drive(driver, robot.drive(), robot.localizer().headingLost(), robot.driveHeadingRad(), gamepad1.left_stick_x,
-                gamepad1.left_stick_y, gamepad1.right_stick_x);
+        mode = drive(driver, robot.drive(), robot.localizer().headingLost(),
+                robot.driveHeadingRad() - visionTurnSinceReset(), gamepad1.left_stick_x, gamepad1.left_stick_y,
+                gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
         addTelemetry();
     }
@@ -101,6 +119,19 @@ public class TeleOpMain extends OpMode {
     @Override
     public void stop() {
         if (robot != null) robot.stop();
+    }
+
+    /**
+     * When the driver chose forward (START without an Auto, or the reset-heading button), a camera fix that turns the pose
+     * must not turn "forward" with it: this is how far the fixes turned it since. When forward follows the field (the
+     * pose came from the Auto), a fix makes it better, so it is 0.
+     */
+    private double visionTurnSinceReset() {
+        if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) {
+            forwardIsField = false;
+            turnAtReset = robot.visionTurnRad();
+        }
+        return forwardIsField ? 0 : robot.visionTurnRad() - turnAtReset;
     }
 
     /**
@@ -181,7 +212,8 @@ public class TeleOpMain extends OpMode {
         RobotState s = robot.state();
         if (s.mode == RobotState.Mode.INIT) {
             telemetry.addData("Status", "Ready. Press START to drive.");
-            telemetry.addData("Forward", handedOff ? "away from the alliance's wall (pose from the Auto)"
+            telemetry.addData("Forward", handedOff ? "away from the alliance's wall (pose from the Auto; do not lift the "
+                    + "robot now)"
                     : "the robot's heading at START");
             addInitReport(telemetry, robot);
         }

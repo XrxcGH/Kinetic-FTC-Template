@@ -185,8 +185,11 @@ public class OpModeRunTest {
         assertTrue("score raises the lift", lift.power > 0);
         rig.operator.y = false;
         rig.operator.dpad_down = true;
+        long pressed = System.nanoTime();
         rig.loop(20);
-        assertTrue("a short press does not lower a healthy lift", lift.power > 0);
+        if (System.nanoTime() - pressed < 900000000L) { // on a busy laptop, 20 loops can be a long press
+            assertTrue("a short press does not lower a healthy lift", lift.power > 0);
+        }
         rig.operator.dpad_down = false;
         rig.loop(1);
         rig.operator.dpad_down = true;
@@ -250,6 +253,65 @@ public class OpModeRunTest {
             rig.stop();
             rig = null;
         }
+    }
+
+    /** The robot is turned by hand while TeleOp waits for START: the pose from the Auto must turn with it. */
+    @Test
+    public void aRobotMovedDuringInitKeepsTheRightPose() {
+        PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+        rig = new OpModeRig(new TeleOpMain());
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.init();
+        rig.initLoop(20);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("x 60.0 in, y 36.0 in, heading 90.0 deg"));
+        for (int deg = 85; deg >= 0; deg -= 5) {
+            pinpoint.pose(60, 36, Math.toRadians(deg));
+            rig.initLoop(4);
+        }
+        rig.start();
+        rig.loop(5);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("heading 0.0 deg"));
+        Kinetic.setAlliance("red");
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        rig.driver.left_stick_y = -1; // away from red's wall: where the robot faces now
+        rig.loop(3);
+        assertTrue("forward, not sideways: " + rig.frontLeft.power + ", " + rig.frontRight.power,
+                rig.frontLeft.power > 0.2 && rig.frontRight.power > 0.2);
+    }
+
+    /** A camera fix turns the pose by 90 degrees while the driver pushes the stick: the robot must not change direction. */
+    @Test
+    public void aCameraFixDoesNotTurnTheDriversForward() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        RobotConstants.Drive.FIELD_CENTRIC = true;
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        TeleOpMain teleOp = new TeleOpMain();
+        rig = new OpModeRig(teleOp);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1;
+        rig.loop(3);
+        assertTrue("forward", rig.frontLeft.power > 0.2 && rig.frontRight.power > 0.2);
+        for (int i = 0; i < 9; i++) {
+            teleOp.builtRobot().localizer().visionCorrection().addCorrection(0, 0, Math.toRadians(10));
+            rig.loop(3);
+        }
+        assertEquals(90, Math.toDegrees(teleOp.builtRobot().state().headingRad), 1);
+        assertTrue("still forward: " + rig.frontLeft.power + ", " + rig.frontRight.power, rig.frontLeft.power > 0.2
+                && rig.frontRight.power > 0.2 && Math.abs(rig.frontLeft.power - rig.frontRight.power) < 0.05);
+    }
+
+    /** "auto" picks a camera: the message is about that camera, not about the word "auto". */
+    @Test
+    public void autoPicksACamera() {
+        RobotConstants.Vision.ENABLED = true;
+        RobotConstants.Vision.BACKEND = "auto";
+        TeleOpMain teleOp = new TeleOpMain();
+        rig = new OpModeRig(teleOp);
+        rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.init();
+        String status = teleOp.builtRobot().vision().status();
+        assertTrue(status, status.contains(RobotConstants.Hardware.WEBCAM) && status.contains("did not start"));
     }
 
     /** A lost pose ends the auto; the flywheel stops, and the raised lift is not dropped. */

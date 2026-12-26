@@ -17,8 +17,7 @@ import java.util.List;
  *
  * <p>Built from {@link Inputs}, a plain copy of the selector values and typed fields, so tests pass any combination.
  * {@link Inputs#fromConstants(KineticProject)} reads today's {@code RobotConstants} and project; a selector constant
- * that later lanes add (for example {@code Setup.LEDS}) starts at the template's shipped example id here, which
- * reproduces today's typed values. An unknown id parses to a null value, which {@link HardwareValidation} reports with
+ * that does not exist (the light and the mechanisms' motors) has a fixed value here. An unknown id parses to a null value, which {@link HardwareValidation} reports with
  * the list of valid ids; parsing never throws.
  *
  * <p>The resolved selection is never written back into {@code RobotConstants}.
@@ -214,15 +213,20 @@ public final class HardwareSelection {
         public static final String DEFAULT_DRIVE_MOTOR = "gobilda-5203-312";
         /** {@code Setup.ODOMETRY_POD}'s shipped value, for inputs not read from it; reproduces today's pod ticks. */
         public static final String DEFAULT_POD = "gobilda-4bar";
-        /** The light selector's default (lane fb-leds adds {@code Setup.LEDS}). */
+        /** The light has no constant: it is the device named {@code Hardware.LED}, whatever its type is. */
         public static final String DEFAULT_LEDS = AUTO;
-        /** The example mechanisms' motors (lane fb-mech adds each {@code MOTOR}); the turret's is a new example. */
+        /**
+         * The mechanisms' motors have no constant, so {@link #fromConstants} says {@code custom} (nothing is derived from
+         * the motor). These are the example motors for inputs that are set by hand, as the unit tests do.
+         */
         public static final String DEFAULT_LIFT_MOTOR = "gobilda-5203-312";
         public static final String DEFAULT_ARM_MOTOR = "gobilda-5203-117";
         public static final String DEFAULT_FLYWHEEL_MOTOR = "gobilda-5203-6000";
         public static final String DEFAULT_TURRET_MOTOR = "gobilda-5203-117";
 
         // Project (kinetic.project.json)
+        /** True when the robot has no such file, so the library's defaults are in use. */
+        public boolean projectMissing;
         public String drivetrain = Drivetrain.MECANUM.id;
         public boolean holonomic = true;
         /** {@code robot.maxWheelSpeedIn}, in/s; "not a number" when no project was read. */
@@ -290,10 +294,8 @@ public final class HardwareSelection {
 
         /**
          * Today's values: {@code RobotConstants} as it is now (saved tunables already applied, {@code Setup}
-         * included), the project's drivetrain facts (the library's defaults when {@code project} is null), and the
-         * shipped example ids for selector constants that later lanes add. The lift's spool diameter, and the lift,
-         * arm, and turret gear ratios, have no field yet (lane fb-mech adds them): the spool stays 0 (not given) and
-         * the ratios 1.
+         * included), and the project's drivetrain facts (the library's defaults when {@code project} is null). The
+         * template does not know which motors a team's mechanisms have, so their ticks are always the typed ones.
          */
         public static Inputs fromConstants(KineticProject project) {
             KineticProject p = project != null ? project : KineticProject.defaults();
@@ -318,6 +320,10 @@ public final class HardwareSelection {
             in.imuLogoFacing = RobotConstants.Localizer.IMU_LOGO_FACING;
             in.imuUsbFacing = RobotConstants.Localizer.IMU_USB_FACING;
 
+            in.liftMotor = Catalog.CUSTOM;
+            in.armMotor = Catalog.CUSTOM;
+            in.flywheelMotor = Catalog.CUSTOM;
+            in.turretMotor = Catalog.CUSTOM;
             in.liftEnabled = RobotConstants.Mechanisms.Lift.ENABLED;
             in.liftTicksPerIn = RobotConstants.Mechanisms.Lift.TICKS_PER_IN;
             in.liftKv = RobotConstants.Mechanisms.Lift.KV;
@@ -457,7 +463,7 @@ public final class HardwareSelection {
         if (!AUTO.equals(raw)) {
             return new Choice<Odometry>(constant, raw, parseOdometry(raw), Source.TYPED, valid);
         }
-        // Detection order (design 2.7): a Pinpoint, an OTOS, three dead-wheel encoders, two plus an IMU, then the
+        // Detection order: a Pinpoint, an OTOS, three dead-wheel encoders, two plus an IMU, then the
         // drive encoders, which need nothing more than the drive motors and the hub IMU.
         Odometry found = null;
         if (!inv.pinpoints().isEmpty()) {

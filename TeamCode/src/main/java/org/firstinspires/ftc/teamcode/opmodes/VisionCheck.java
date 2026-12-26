@@ -9,13 +9,17 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
 import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionIO;
+import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 
 import java.util.Locale;
 
 /**
  * Checks the AprilTag camera on the Driver Station: the camera's status, the tags it sees, the robot pose it measures,
- * and the fused pose next to the odometry pose. Point the camera at a tag and compare. Nothing moves: the drive and the
- * mechanisms stay still for the whole OpMode.
+ * and the fused pose next to the odometry pose, all in the same field frame. Nothing moves: the drive and the mechanisms
+ * stay still for the whole OpMode.
+ *
+ * <p>How to check: measure where the robot stands on the field and compare it with the vision pose. The odometry starts
+ * at 0, so press A on gamepad 1 to set it to the vision pose. Then push the robot by hand and compare the two again.
  *
  * <p>This is the template's only check OpMode. For the rest of the robot, Kinetic has its own: {@link #ROBOT_CHECK}
  * names where.
@@ -27,10 +31,13 @@ public class VisionCheck extends OpMode {
             + "app, and test each device with the Device Tester.";
 
     private Robot robot;
+    private GamepadEdges buttons;
+    private final double[] seen = new double[3];
 
     @Override
     public void init() {
         robot = Robot.create(hardwareMap);
+        buttons = new GamepadEdges(gamepad1);
     }
 
     @Override
@@ -52,6 +59,9 @@ public class VisionCheck extends OpMode {
 
     private void show() {
         Vision vision = robot.vision();
+        boolean pose = vision.poseLikeOdometry(seen);
+        buttons.update();
+        if (pose && buttons.pressed(RobotConstants.Button.A)) robot.setPose(seen[0], seen[1], seen[2]);
         if (!vision.enabled()) {
             telemetry.addData("Camera", RobotConstants.Vision.ENABLED ? vision.status()
                     : "off: set RobotConstants.Vision.ENABLED to true to check it");
@@ -61,13 +71,14 @@ public class VisionCheck extends OpMode {
         VisionIO.Inputs in = vision.inputs();
         telemetry.addData("Camera", vision.backend() + ", " + vision.status());
         telemetry.addData("Tags seen", tags(in));
-        telemetry.addData("Vision pose", in.valid && in.hasPose
-                ? pose(in.x, in.y, in.headingRad) + " (" + in.frame + " frame, " + in.poseTagCount + " tags)"
+        telemetry.addData("Vision pose", pose ? pose(seen[0], seen[1], seen[2]) + " (" + in.poseTagCount + " tags)"
                 : "none");
         KineticPoseEstimator estimator = vision.estimator();
         if (estimator != null) telemetry.addData("Fused pose", pose(estimator.x(), estimator.y(), estimator.heading()));
         RobotState s = robot.state();
         telemetry.addData("Odometry pose", pose(s.x, s.y, s.headingRad));
+        telemetry.addLine("Press A on gamepad 1 to set the odometry pose to the vision pose. Then push the robot by hand "
+                + "and compare them.");
         int decision = vision.lastDecision();
         telemetry.addData("Last camera pose", decision < 0 ? "none yet" : KineticPoseEstimator.reasonName(decision));
         telemetry.addData("Pose fusion", RobotConstants.Vision.FUSION_ENABLED

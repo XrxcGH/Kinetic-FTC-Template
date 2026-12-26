@@ -70,6 +70,8 @@ public class AutoMain extends KineticAutoOpMode {
     private boolean started;
     /** Why the robot could not be built (the hardware problems that stop INIT), shown every INIT loop; else null. */
     private String initProblem;
+    /** Why the auto to run without a pick is not the one the team named; else null. */
+    private String defaultAutoProblem;
     /** True once the mechanisms were told to hold still because the auto ended with an error. */
     private boolean holding;
     /** The exception that stopped the robot after START, shown every loop; else null. */
@@ -113,7 +115,9 @@ public class AutoMain extends KineticAutoOpMode {
         options.allianceChooser = true;
         options.defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
         options.defaultAlliance = RobotConstants.Field.ALLIANCE == RobotConstants.Alliance.BLUE ? "blue" : "red";
-        seedChoosers(options.chooserTopic, ALLIANCE_CHOOSER, KineticAuto.autos(), KineticAuto.project().allianceFlip);
+        String[] autos = KineticAuto.autos();
+        defaultAutoProblem = defaultAutoProblem(RobotConstants.Auto.DEFAULT_AUTO, autos);
+        seedChoosers(options.chooserTopic, ALLIANCE_CHOOSER, autos, KineticAuto.project().allianceFlip);
     }
 
     @Override
@@ -127,6 +131,7 @@ public class AutoMain extends KineticAutoOpMode {
             if (robot.localizer().poseLost()) {
                 telemetry.addLine("WAIT with START: the position sensor is not ready yet. Keep the robot still.");
             }
+            if (defaultAutoProblem != null) telemetry.addLine(defaultAutoProblem);
             TeleOpMain.addInitReport(telemetry, robot);
         } else if (initProblem != null) {
             telemetry.addLine(initProblem);
@@ -208,6 +213,13 @@ public class AutoMain extends KineticAutoOpMode {
                     : RobotConstants.Field.ALLIANCE == RobotConstants.Alliance.BLUE;
             Kinetic.chooser(allianceChooser, ALLIANCES, blue ? ALLIANCES[1] : ALLIANCES[0]);
         }
+    }
+
+    /** The warning for a default auto that is not on the robot; null when it is there, or when none is named. */
+    static String defaultAutoProblem(String auto, String[] autos) {
+        if (auto == null || auto.isEmpty() || contains(autos, auto)) return null;
+        return "WARNING: Auto.DEFAULT_AUTO is \"" + auto + "\", but no auto on the robot has that name, so ANOTHER AUTO "
+                + "runs. Read the Auto line, and pick the right one.";
     }
 
     private static boolean contains(String[] names, String name) {

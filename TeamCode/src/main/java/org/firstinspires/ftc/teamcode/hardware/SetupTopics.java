@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * The resolved selection as Kinetic topics, so the app reads what {@code auto} and a ticks field of 0 run as, and
- * keeps the last resolution when the robot is off (TEMPLATE-SPEC Amendment FB-L6). One topic per selector and one per
+ * keeps the last resolution when the robot is off . One topic per selector and one per
  * derivable ticks field, each named {@code Setup/<target id>}:
  * <ul>
  *   <li>a selector's resolved id, never {@code auto} (for example {@code Setup/Localizer.TYPE} = "pinpoint"); a

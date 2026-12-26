@@ -6,6 +6,8 @@ import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticFrames;
 import com.kinetic.auto.KineticProject;
+import com.kinetic.core.AutoFiles;
+import com.kinetic.core.KineticCore;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
@@ -18,6 +20,7 @@ import org.firstinspires.ftc.teamcode.hardware.SetupTopics;
 import org.firstinspires.ftc.teamcode.subsystems.Leds;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizer;
+import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Claw;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Flywheel;
@@ -412,6 +415,15 @@ public final class Robot {
         return headingInFrame(state.headingRad, poseFrame, kineticFrame());
     }
 
+    /**
+     * How far camera fixes turned the pose since INIT, in radians. The robot did not turn then, so a "forward" that the
+     * driver chose must not turn either (TeleOpMain takes this off the heading).
+     */
+    public double visionTurnRad() {
+        VisionCorrection correction = localizer.visionCorrection();
+        return correction == null ? 0 : correction.turnedRad();
+    }
+
     /** A heading in radians moved from one field frame to another: the FTC frame's is the Pedro frame's plus 90 deg. */
     static double headingInFrame(double headingRad, String from, String to) {
         if (KineticFrames.sameFrame(from, to)) return headingRad;
@@ -475,11 +487,11 @@ public final class Robot {
 
     /**
      * True when an enabled mechanism or camera could not start, a mechanism was switched off, the camera stopped
-     * answering, or the localizer's pose is not trusted.
+     * answering for a second, or the localizer's pose is not trusted.
      */
     public boolean fault() {
         return faultAtInit || localizer.poseLost() || !superstructure.problem().isEmpty()
-                || "ERROR".equals(vision.status());
+                || vision.failed();
     }
 
     // ------------------------------------------------------------------------------------------------ parts
@@ -639,11 +651,13 @@ public final class Robot {
             try {
                 project = KineticAuto.project();
             } catch (RuntimeException e) {
-                project = null; // the library's defaults; the Auto reports a missing project itself
+                project = null; // the library's defaults
             }
             Inventory inventory = Inventory.of(hardwareMap);
-            HardwareSelection selection = HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(project),
-                    inventory);
+            HardwareSelection.Inputs inputs = HardwareSelection.Inputs.fromConstants(project);
+            // the library says nothing when the file is missing, so the INIT report does
+            inputs.projectMissing = new AutoFiles(KineticCore.get()).read(AutoFiles.PROJECT_FILE) == null;
+            HardwareSelection selection = HardwareSelection.resolve(inputs, inventory);
             String claw = RobotConstants.Mechanisms.Claw.ENABLED
                     ? Claw.pwmRangeReport(hardwareMap.tryGet(Servo.class, RobotConstants.Hardware.CLAW)) : null;
             setup = SetupReport.build(selection, inventory, claw);
@@ -684,7 +698,8 @@ public final class Robot {
 
         @Override
         public Vision vision(Localizer localizer) {
-            return Vision.create(hardwareMap, localizer);
+            HardwareSelection.Choice<HardwareSelection.VisionBackend> backend = setup().selection().vision();
+            return Vision.create(hardwareMap, backend.known() ? backend.value.id : backend.raw, localizer);
         }
 
         @Override

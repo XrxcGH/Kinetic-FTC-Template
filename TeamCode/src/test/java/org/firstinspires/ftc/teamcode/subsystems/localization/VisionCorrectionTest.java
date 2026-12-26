@@ -145,6 +145,21 @@ public class VisionCorrectionTest {
     }
 
     @Test
+    public void itAddsUpHowFarItTurnedThePose() {
+        VisionCorrection c = on();
+        double[] pose = still(c);
+        c.addCorrection(1, 2, 0.3);
+        assertTrue(c.apply(pose, 100));
+        c.addCorrection(0, 0, -0.1);
+        assertTrue(c.apply(pose, 110));
+        assertEquals(0.2, c.turnedRad(), EPS);
+        c.addCorrection(0, 0, 1);
+        c.clearHistory(); // the pose was set: this correction is never applied
+        assertFalse(c.apply(pose, 120));
+        assertEquals(0.2, c.turnedRad(), EPS);
+    }
+
+    @Test
     public void onlyTheNewestResultIsKept() {
         VisionCorrection c = on();
         double[] pose = still(c);

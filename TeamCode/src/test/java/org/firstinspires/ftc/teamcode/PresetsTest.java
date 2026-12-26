@@ -32,8 +32,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The kit presets in kinetic.template.json, which Kinetic's New project dialog applies once, as literals (design 2.8,
- * user answer U1; addendum 3.3):
+ * The kit presets in kinetic.template.json, which Kinetic's New project dialog applies once, as literals:
  * <ul>
  *   <li>{@code tiers} holds {@code starter}, {@code standard}, and {@code advanced}; each writes only the sensing
  *       selectors (never the chassis or the drive motor), and each value is one of its target's {@code enumValues};</li>
@@ -54,10 +53,10 @@ public class PresetsTest {
     private static final String DRIVETRAIN = "robot.drivetrain";
     private static final String DRIVE_MOTOR = "Setup.DRIVE_MOTOR";
     private static final String LOCALIZER = "Localizer.TYPE";
-    /** What a tier may write: the sensing selectors (Setup.LEDS joins with lane fb-leds). */
+    /** What a tier may write: the sensing selectors. */
     private static final Set<String> TIER_KEYS = new HashSet<String>(Arrays.asList("Localizer.TYPE",
             "Vision.BACKEND"));
-    /** What a chassis preset may write (addendum 3.3): ids only. */
+    /** What a chassis preset may write: ids only. */
     private static final Set<String> CHASSIS_KEYS = new HashSet<String>(Arrays.asList(DRIVETRAIN, DRIVE_MOTOR,
             LOCALIZER));
     /** A number standing alone (not part of a word such as "3A"). */

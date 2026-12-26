@@ -1,6 +1,8 @@
 package org.firstinspires.ftc.teamcode.subsystems.vision;
 
 import com.kinetic.KineticPoseEstimator;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticFrames;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.Topic;
@@ -139,6 +141,68 @@ public class VisionTest {
         assertEquals(0.0, localizer.pose()[0], 0);
         assertEquals(0.0, vision.estimator().x(), EPS);
         assertEquals("read once per loop", 12, camera.reads);
+    }
+
+    /** Turns the pose a robot has in the project's frame into what a perfect camera reports, and back. */
+    @Test
+    public void aPerfectCameraPoseMovesNothing() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        vision = new Vision(camera, Vision.WEBCAM, localizer).frame("pedro");
+        localizer.setPose(60, 12, Math.PI / 2);
+        vision.resetPose(60, 12, Math.PI / 2);
+        odometryOnly(0, 100);
+        double[] ftc = KineticFrames.convertPoint("pedro", "ftc", KineticAuto.project().fieldSizeIn, 60, 12);
+        double heading = Math.toRadians(KineticFrames.convertRotation("pedro", "ftc", 90));
+        for (int i = 0; i < 20; i++) {
+            long ms = 110 + 20 * i;
+            camera.see(ftc[0], ftc[1], heading, (ms - 10) * MS, 40, 3, 4);
+            loop(ms);
+            assertEquals(KineticPoseEstimator.ACCEPTED, vision.lastDecision());
+        }
+        assertEquals(60, localizer.pose()[0], 0.01);
+        assertEquals(12, localizer.pose()[1], 0.01);
+        double[] seen = new double[3];
+        assertTrue(vision.poseLikeOdometry(seen));
+        assertEquals(60, seen[0], EPS);
+        assertEquals(12, seen[1], EPS);
+        assertEquals(Math.PI / 2, seen[2], EPS);
+    }
+
+    @Test
+    public void aPoseOutsideTheFieldIsRefused() {
+        double half = KineticAuto.project().fieldSizeIn / 2;
+        localizer.setPose(half, 0, 0);
+        vision.resetPose(half, 0, 0);
+        odometryOnly(0, 100);
+        camera.see(half + 3, 0, 0, 100 * MS, 40, 3, 4);
+        loop(110);
+        assertEquals("near the wall", KineticPoseEstimator.ACCEPTED, vision.lastDecision());
+        camera.see(half + 9, 0, 0, 120 * MS, 40, 3, 4);
+        loop(130);
+        assertEquals(KineticPoseEstimator.OUT_OF_FIELD, vision.lastDecision());
+    }
+
+    @Test
+    public void aSilentCameraFailsAfterASecondAndSeesNothing() {
+        for (String status : new String[]{"STALE", "DISCONNECTED", "STOPPED"}) {
+            camera = new FakeVisionIO();
+            vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
+            odometryOnly(0, 100);
+            camera.see(10, 10, 0, 100 * MS, 40, 3);
+            loop(110);
+            assertTrue(vision.hasTarget() && vision.hasPose());
+            camera.status = status;
+            loop(120);
+            assertFalse(status, vision.hasTarget() || vision.hasPose());
+            assertFalse("a short gap is no fault", vision.failed());
+            loop(1100);
+            assertFalse(vision.failed());
+            loop(1130);
+            assertTrue(status, vision.failed());
+            camera.status = "OK";
+            loop(1140);
+            assertFalse(vision.failed());
+        }
     }
 
     @Test
@@ -321,8 +385,10 @@ public class VisionTest {
         try {
             v = Vision.create(built, localizer);
             assertFalse(v.enabled());
-            assertEquals("Vision is off: no webcam named \"" + RobotConstants.Hardware.WEBCAM
-                    + "\" in the active configuration (RobotConstants.Hardware.WEBCAM).", v.status());
+            assertTrue(v.status(), v.status().startsWith("Vision is off: the webcam \"" + RobotConstants.Hardware.WEBCAM
+                    + "\" did not start (Unable to find a hardware device"));
+            assertTrue(v.status(), v.status().endsWith("). Check its cable, and its name in the active configuration "
+                    + "(RobotConstants.Hardware.WEBCAM)."));
             assertEquals("one plain line", 1, lines.size());
             assertEquals("warn: " + v.status(), lines.get(0));
             RobotConstants.Vision.BACKEND = Vision.LIMELIGHT;

@@ -17,7 +17,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The gamepad binding collision row (design 2.7 and 8.3): with {@code Controls.OPERATOR_GAMEPAD = 1} the operator's
+ * The gamepad binding collision row: with {@code Controls.OPERATOR_GAMEPAD = 1} the operator's
  * buttons share the driver's gamepad, so an operator button the driver also uses is a warning, named in the setup
  * report. The shipped bindings do not collide (driver: right trigger, back, left stick button; operator: right
  * bumper, left bumper, Y, A).

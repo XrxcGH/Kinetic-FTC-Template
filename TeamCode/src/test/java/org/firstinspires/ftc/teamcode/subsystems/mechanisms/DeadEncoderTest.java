@@ -298,6 +298,18 @@ public class DeadEncoderTest {
         assertTrue(lift.problem(), lift.problem().contains("counts the wrong way"));
         assertTrue("at " + real.position, real.position < 5);
 
+        real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+        RobotConstants.Mechanisms.Arm.KG = 0; // the arm here weighs nothing
+        Arm arm = new Arm(real);
+        run(arm, 1);
+        assertTrue(arm.isHomed());
+        real.encoderBackward = true;
+        arm.goTo(90);
+        run(arm, 2);
+        assertEquals(0, real.volts, 0);
+        assertTrue(arm.problem(), arm.problem().contains("counts the wrong way"));
+        assertTrue("it moved to " + real.position, real.position < 45);
+
         real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.01, 0);
         real.position = 500;
         real.encoderBackward = true;

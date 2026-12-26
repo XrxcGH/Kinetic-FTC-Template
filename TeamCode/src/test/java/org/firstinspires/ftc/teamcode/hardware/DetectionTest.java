@@ -14,7 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 /**
- * HardwareSelection's detection under {@code auto} (design 2.7's orders: by SDK type first, then name), an explicit id
+ * HardwareSelection's detection under {@code auto} (by SDK type first, then name), an explicit id
  * winning over detection, and Backends' choice of IO class for each selection, including today's shipped choice.
  */
 public class DetectionTest {

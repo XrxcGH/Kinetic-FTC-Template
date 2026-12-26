@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *
  * <p>Contents (nested classes, in order) and who reads them:
  * <ul>
- *   <li>{@link Team}: team number, team name, and robot name (the README checklist and telemetry).</li>
+ *   <li>{@link Team}: team number, team name, and robot name (for people and for the Kinetic app; no robot code reads them).</li>
  *   <li>{@link Setup}: which hardware the robot has, one constant per choice (hardware/, and the INIT report).</li>
  *   <li>{@link Hardware}: every Robot Controller configuration name, by role (every subsystem; matches
  *       docs/HARDWARE.md).</li>
@@ -21,10 +21,11 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *       (subsystems/mechanisms, Robot, and Superstructure).</li>
  *   <li>{@link Vision}: camera backend, pipeline, camera position on the robot, and pose fusion
  *       (subsystems/vision and subsystems/localization).</li>
- *   <li>{@link Field}: the field preset and the default alliance (Robot, RobotState, and opmodes/AutoMain).</li>
- *   <li>{@link Controls}: deadbands and the driver and operator buttons (opmodes/TeleOp; matches
+ *   <li>{@link Field}: the default alliance (Robot, RobotState, and opmodes/AutoMain).</li>
+ *   <li>{@link Controls}: deadbands and the driver and operator buttons (opmodes/TeleOpMain; matches
  *       docs/CONTROLS.md).</li>
- *   <li>{@link Auto}: the auto to run when nobody picks one (opmodes/AutoMain).</li>
+ *   <li>{@link Auto}: the auto to run when nobody picks one, and the commands' time limit (opmodes/AutoMain and
+ *       Superstructure).</li>
  * </ul>
  *
  * <p>Not here: the Kinetic follower's gains and constraints, robot size, track width, wheelbase, max wheel speed, and
@@ -175,7 +176,7 @@ public final class RobotConstants {
     // ------------------------------------------------------------------------------------------------ Drive
 
     /**
-     * Mecanum drive hardware facts, battery reading, and TeleOp speeds. Follower gains, constraints, and robot size are
+     * Drive hardware facts for every drivetrain, battery reading, and TeleOp speeds. Follower gains, constraints, and robot size are
      * in kinetic.project.json, not here.
      */
     @KineticTunable(label = "Drive",
@@ -215,10 +216,12 @@ public final class RobotConstants {
 
         // Battery (volts-mode feedforward in kinetic.project.json divides by the filtered battery voltage)
         @KineticTunable(label = "Battery filter", units = "share", min = 0.01, max = 1, step = 0.01,
-                description = "How much of each new battery reading the filtered voltage takes; 1 uses each reading.")
+                description = "How much of each new battery reading the filtered voltage takes; 1 uses each reading. "
+                        + "Mecanum and X-drive only.")
         public static double BATTERY_FILTER = 0.1;
         @KineticTunable(label = "Battery read spacing", units = "loops", min = 1, max = 50, step = 1,
-                description = "The drive reads the battery once every this many loops (each read costs bus time).")
+                description = "The drive reads the battery once every this many loops (each read costs bus time). "
+                        + "Mecanum and X-drive only.")
         public static int BATTERY_EVERY_LOOPS = 5;
 
         // TeleOp
@@ -250,7 +253,7 @@ public final class RobotConstants {
 
         @KineticTunable(label = "Localizer type", whileRunning = false,
                 description = "One of pinpoint, otos, deadWheels3, deadWheels2 (two dead wheels and the IMU), or "
-                        + "driveEncoders (no sensor: the drive motors and the IMU).")
+                        + "driveEncoders (no sensor: the drive motors and the IMU). auto takes what is configured.")
         public static String TYPE = "pinpoint";
 
         // goBILDA Pinpoint (offsets in the Pinpoint's convention: x pod left of center is positive, y pod forward of
@@ -627,7 +630,8 @@ public final class RobotConstants {
 
             // Setpoints
             @KineticTunable(label = "Flywheel idle speed", units = "rpm", min = 0, max = 10000, step = 10,
-                    role = KineticRoles.SETPOINT, description = "Wheel speed between shots.")
+                    role = KineticRoles.SETPOINT,
+                    description = "Nothing uses it yet: spin Setpoint.IDLE in Superstructure to use it.")
             public static double IDLE_RPM = 1000.0;
             @KineticTunable(label = "Flywheel shot speed", units = "rpm", min = 0, max = 10000, step = 10,
                     role = KineticRoles.SETPOINT, description = "Wheel speed for a shot.")
@@ -807,7 +811,8 @@ public final class RobotConstants {
                 description = "True: Robot starts the camera at INIT; false: vision is left out.")
         public static boolean ENABLED = false;
         @KineticTunable(label = "Vision backend", whileRunning = false,
-                description = "Either limelight (a Limelight 3A) or webcam (a USB webcam and the SDK AprilTag code).")
+                description = "One of limelight (a Limelight 3A) webcam (a USB webcam and the SDK "
+                        + "AprilTag code), or auto (the one that is in the configuration).")
         public static String BACKEND = "webcam";
         @KineticTunable(label = "Limelight pipeline", units = "index", min = 0, max = 9, step = 1, whileRunning = false,
                 description = "The Limelight pipeline to run (an AprilTag pipeline).")
@@ -945,5 +950,8 @@ public final class RobotConstants {
         @KineticTunable(label = "Default auto",
                 description = "The Auto Builder auto to run when nobody picks one; empty runs the first auto.")
         public static String DEFAULT_AUTO = "";
+        @KineticTunable(label = "Command time limit", units = "s", min = 0.5, max = 30, step = 0.5,
+                description = "In an auto, the intake, score, stow, and eject commands stop waiting after this long.")
+        public static double COMMAND_TIMEOUT_S = 5.0;
     }
 }

@@ -4993,6 +4993,29 @@
         "BACK",
         "START"
       ]
+    },
+    {
+      "id": "Auto.COMMAND_TIMEOUT_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Auto"
+      ],
+      "member": "COMMAND_TIMEOUT_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Auto.COMMAND_TIMEOUT_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.5,
+        "max": 30
+      },
+      "group": "Auto",
+      "label": "Command time limit",
+      "valueKind": "number"
     }
   ]
 }

@@ -9,8 +9,10 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * ({@link #stillFits}). While it runs, the count cannot jump farther than the mechanism can move ({@link #check}). When
  * the count does not fit, the zero is not used any more: the Lift and the Arm home again, and the Turret stays off.
  *
- * <p>What it cannot see: a count that starts again while it was near 0 anyway, or a move by hand smaller than the slack.
- * The zero is then wrong by no more than the slack. No hardware here, so unit tests check every case.
+ * <p>What it cannot see: a count that starts again while it was near 0 anyway, or a move by hand smaller than the slack
+ * between two OpModes. While an OpMode runs, "near 0" is a quarter of the slack plus the way it can move in one loop: for
+ * the example lift 1 inch with loops of 20 ms, and 3 inches with slow loops of 100 ms. The zero is then wrong by that
+ * much, until the bottom switch corrects it. No hardware here, so unit tests check every case.
  */
 final class SavedZero {
     /** What the newest count says. */
@@ -28,6 +30,8 @@ final class SavedZero {
     static final double NEAR_ZERO_TICKS = 3;
     /** Then the mechanism must be this much closer to where it was (a part of the slack). */
     static final double NEAR_ZERO_SHARE = 0.25;
+    /** And it may have moved this part of the allowed way: about the speed it is told to move at. */
+    static final double NEAR_ZERO_SPEED_SHARE = 1 / 3.0;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.5;
 
@@ -37,6 +41,8 @@ final class SavedZero {
     /** When the last good count was read in this OpMode; "not a number" before the first. */
     private double lastS = Double.NaN;
     private int misfits;
+    /** How long the loop was in which the count stopped fitting. */
+    private double loopS;
 
     boolean known() {
         return known;
@@ -73,10 +79,22 @@ final class SavedZero {
         return Math.abs(ticks - lastTicks) <= slack; // "not a number" does not fit
     }
 
-    /** Every loop: the count, and how fast the mechanism can move at most (ticks per second). */
+    /**
+     * Every loop: the count, and how fast the mechanism can move at most (ticks per second; three times the speed it is
+     * told to move at). A count that does not fit gets no more room while time goes by, or a wrong count would become
+     * possible by waiting.
+     */
     Check check(double nowS, double ticks, double slackTicks, double maxTicksPerS) {
-        boolean fits = Double.isNaN(lastS) ? stillFits(ticks, slackTicks) : Math.abs(ticks - lastTicks)
-                <= slackTicks + maxTicksPerS * Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
+        if (misfits == 0) loopS = Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
+        boolean fits;
+        if (Double.isNaN(lastS)) {
+            fits = stillFits(ticks, slackTicks);
+        } else if (Math.abs(ticks) <= NEAR_ZERO_TICKS) {
+            fits = Math.abs(ticks - lastTicks) <= slackTicks * NEAR_ZERO_SHARE
+                    + maxTicksPerS * NEAR_ZERO_SPEED_SHARE * loopS;
+        } else {
+            fits = Math.abs(ticks - lastTicks) <= slackTicks + maxTicksPerS * loopS;
+        }
         if (fits) {
             lastTicks = ticks;
             lastS = nowS;

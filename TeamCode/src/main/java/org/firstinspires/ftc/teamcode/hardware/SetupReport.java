@@ -131,7 +131,7 @@ public final class SetupReport {
 
     // ------------------------------------------------------------------------------------------------ lines
 
-    /** The parts whose problems the report shows (the mechanisms' wait for their motor selectors). */
+    /** The parts whose problems the report shows (a mechanism's reason shows on the Mechanisms off line). */
     private static boolean shown(HardwareValidation.Part part) {
         return part == HardwareValidation.Part.DRIVE || part == HardwareValidation.Part.ODOMETRY
                 || part == HardwareValidation.Part.VISION || part == HardwareValidation.Part.CONTROLS;

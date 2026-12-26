@@ -39,6 +39,14 @@ public final class ExampleConstants {
         RobotConstants.Localizer.TYPE = "pinpoint";
         RobotConstants.Localizer.PINPOINT_POD_TICKS_PER_MM = 0;
         RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = 0;
+        RobotConstants.Localizer.PINPOINT_X_DIRECTION = RobotConstants.EncoderDirection.FORWARD;
+        RobotConstants.Localizer.PINPOINT_Y_DIRECTION = RobotConstants.EncoderDirection.FORWARD;
+        RobotConstants.Localizer.PAR_LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+        RobotConstants.Localizer.PAR_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+        RobotConstants.Localizer.PERP_DIRECTION = DcMotorSimple.Direction.FORWARD;
+        RobotConstants.Localizer.PAR_LEFT_Y_IN = 6;
+        RobotConstants.Localizer.PAR_RIGHT_Y_IN = -6;
+        RobotConstants.Localizer.PERP_X_IN = -4;
         RobotConstants.Mechanisms.Lift.ENABLED = false;
         RobotConstants.Mechanisms.Arm.ENABLED = false;
         RobotConstants.Mechanisms.Flywheel.ENABLED = false;

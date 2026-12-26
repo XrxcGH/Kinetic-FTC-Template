@@ -78,6 +78,7 @@ public final class VisionCorrection {
 
     private Result last = Result.NONE;
     private int applied;
+    private double turnedRad;
 
     /** A correction that reads {@code RobotConstants.Vision} on every update, so tuning takes effect at once. */
     public VisionCorrection() {
@@ -245,6 +246,7 @@ public final class VisionCorrection {
 
     /** Moves the pose and its history by (dx, dy, dh). */
     private void shift(double[] pose, double dx, double dy, double dh) {
+        turnedRad += dh;
         pose[0] += dx;
         pose[1] += dy;
         pose[2] = DeadWheelMath.wrap(pose[2] + dh);
@@ -275,6 +277,11 @@ public final class VisionCorrection {
     /** How many results and corrections were applied since this correction was made. */
     public int appliedCount() {
         return applied;
+    }
+
+    /** How far all corrections together turned the pose, in radians (counterclockwise). The robot itself did not turn. */
+    public double turnedRad() {
+        return turnedRad;
     }
 
     private double visionXyStdDevIn() {

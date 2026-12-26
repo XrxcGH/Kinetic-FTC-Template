@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.auto.KineticCommand;
 import com.kinetic.auto.KineticCommands;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.LogSink;
 
 import org.firstinspires.ftc.teamcode.Superstructure.State;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Claw;
@@ -150,10 +152,47 @@ public class SuperstructureFaultTest {
         run(s.command(State.STOW));
         liftIO.ticksPerSecAtFullPower = 400; // moves, but far too slowly
         double took = run(s.command(State.SCORE));
-        assertEquals(Superstructure.COMMAND_TIMEOUT_S, took, 0.1);
+        assertEquals(RobotConstants.Auto.COMMAND_TIMEOUT_S, took, 0.1);
         liftIO.ticksPerSecAtFullPower = 12000;
         for (int i = 0; i < 200; i++) step();
         assertFalse("too late: the auto drives on", s.released());
+    }
+
+    @Test
+    public void scoreWithoutAClawSaysOnceThatNothingLetsGo() {
+        final int[] lines = {0};
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                if (msg.contains("nothing lets go of the piece")) lines[0]++;
+            }
+        });
+        try {
+            run(s.command(State.SCORE));
+            assertEquals("the claw lets go", 0, lines[0]);
+            s = new Superstructure(new Lift(liftIO), null, null, null, new Intake(intakeIO), null);
+            for (int i = 0; i < 2; i++) {
+                run(s.command(State.STOW));
+                run(s.command(State.SCORE));
+            }
+            assertEquals(1, lines[0]);
+        } finally {
+            KineticCore.get().setLogSink(null);
+        }
+    }
+
+    /** The robot missed the piece, or the sensor came loose: the auto must go on. */
+    @Test
+    public void intakeAndEjectGiveUpToo() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        RobotConstants.Auto.COMMAND_TIMEOUT_S = 2;
+        intakeIO.distanceCm = 50; // no piece comes
+        step();
+        assertEquals(2, run(s.command(State.INTAKE)), 0.1);
+        assertTrue("the rollers keep running", intakeIO.power > 0);
+        intakeIO.distanceCm = 0; // the piece is stuck
+        step();
+        assertEquals(2, run(s.command(State.EJECT)), 0.1);
     }
 
     @Test

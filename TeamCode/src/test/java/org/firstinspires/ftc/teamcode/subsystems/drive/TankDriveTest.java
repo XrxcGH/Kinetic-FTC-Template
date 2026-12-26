@@ -19,7 +19,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * TankDrive on a fake DriveIO (design 8.3): arcade mixing with MecanumDrive's deadband, speed caps, slow mode, and
+ * TankDrive on a fake DriveIO: arcade mixing with MecanumDrive's deadband, speed caps, slow mode, and
  * desaturation; the strafe input and field-centric are ignored; the two-motor and four-motor pairs get the same powers
  * per side; autos go through Kinetic's tank adapter; and the Drive/ topics are published.
  */

@@ -140,7 +140,7 @@ public class RobotBuildTest {
         assertTrue(r.drive() instanceof MecanumDrive);
     }
 
-    /** A tank robot (design 8.3): the one project setting picks TankDrive, with or without the back pair. */
+    /** A tank robot: the one project setting picks TankDrive, with or without the back pair. */
     @Test
     public void aTankProjectBuildsTheTankDrive() {
         parts.project = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"tank\"}}");
@@ -168,7 +168,7 @@ public class RobotBuildTest {
         assertFalse("two motors: no back pair", ((TankDrive) r2.drive()).hasBackPair());
     }
 
-    /** An X-drive robot (design 8.3) builds MecanumDrive, with the TeleOp-only warning. */
+    /** An X-drive robot builds MecanumDrive, with the TeleOp-only warning. */
     @Test
     public void anXDriveProjectBuildsTheMecanumDrive() {
         parts.project = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"xdrive\"}}");
@@ -207,7 +207,7 @@ public class RobotBuildTest {
         assertTrue("no part was built", parts.built.isEmpty());
         assertTrue("no hub or sensor was touched", parts.events.isEmpty());
 
-        // the resolution is published before INIT stops, so the app still learns it (TEMPLATE-SPEC FB-L6)
+        // the resolution is published before INIT stops, so the app still learns it
         Topic type = KineticCore.get().topics().get("Setup/Localizer.TYPE");
         assertNotNull("Setup/Localizer.TYPE is published", type);
         assertEquals(RobotConstants.Localizer.TYPE, type.value());

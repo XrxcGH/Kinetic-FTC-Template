@@ -10,6 +10,8 @@ final class FakeVisionIO implements VisionIO {
     boolean stopped;
     double lastHeadingDeg = Double.NaN;
     RuntimeException failure;
+    /** A status word the camera reports instead of its own, or null. */
+    String status;
 
     private boolean staged;
     private boolean sees;
@@ -60,6 +62,7 @@ final class FakeVisionIO implements VisionIO {
         if (failure != null) throw failure;
         inputs.connected = true;
         inputs.pipeline = 0;
+        if (status != null) inputs.status = status;
         if (!staged) {
             inputs.fresh = false;
             return;
