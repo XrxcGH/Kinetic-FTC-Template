@@ -17,8 +17,8 @@ import java.util.List;
  *
  * <p>Built from {@link Inputs}, a plain copy of the selector values and typed fields, so tests pass any combination.
  * {@link Inputs#fromConstants(KineticProject)} reads today's {@code RobotConstants} and project; a selector constant
- * that does not exist (the light and the mechanisms' motors) has a fixed value here. An unknown id parses to a null value, which {@link HardwareValidation} reports with
- * the list of valid ids; parsing never throws.
+ * that does not exist (the light and the mechanisms' motors) has a fixed value here. An unknown id parses to a
+ * null value, which {@link HardwareValidation} reports with the list of valid ids; parsing never throws.
  *
  * <p>The resolved selection is never written back into {@code RobotConstants}.
  */

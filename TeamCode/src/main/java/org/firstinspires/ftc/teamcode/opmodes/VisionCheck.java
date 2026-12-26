@@ -36,8 +36,13 @@ public class VisionCheck extends OpMode {
 
     @Override
     public void init() {
-        robot = Robot.create(hardwareMap);
+        robot = createRobot();
         buttons = new GamepadEdges(gamepad1);
+    }
+
+    /** The robot this OpMode checks; the unit test uses one with a fake camera. */
+    protected Robot createRobot() {
+        return Robot.create(hardwareMap);
     }
 
     @Override

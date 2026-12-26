@@ -869,7 +869,8 @@
         "otos",
         "deadWheels3",
         "deadWheels2",
-        "driveEncoders"
+        "driveEncoders",
+        "auto"
       ],
       "check": "set"
     },
@@ -4232,7 +4233,8 @@
       "valueKind": "enum",
       "enumValues": [
         "limelight",
-        "webcam"
+        "webcam",
+        "auto"
       ],
       "check": "set"
     },

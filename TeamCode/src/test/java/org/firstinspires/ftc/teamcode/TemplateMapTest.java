@@ -4,6 +4,8 @@ import com.kinetic.KineticTunable;
 import com.kinetic.auto.KineticRobotConfig;
 
 import org.firstinspires.ftc.teamcode.hardware.Catalog;
+import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -191,6 +193,18 @@ public class TemplateMapTest {
         assertEquals("nextInit", t.get("applies"));
         assertEquals(Arrays.asList("pinpoint", "deadWheels3", "deadWheels2"),
                 strings(TemplateAssets.obj(t.get("when")).get("localizer")));
+    }
+
+    /** The app offers every localizer and camera id that the code accepts, and no other. */
+    @Test
+    public void theLocalizerAndCameraTargetsListWhatTheCodeAccepts() {
+        HardwareSelection s = HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(null), Inventory.empty());
+        List<String> localizers = strings(target("Localizer.TYPE").get("enumValues"));
+        List<String> cameras = strings(target("Vision.BACKEND").get("enumValues"));
+        assertEquals(new HashSet<String>(s.odometry().validIds), new HashSet<String>(localizers));
+        assertEquals("no id twice", s.odometry().validIds.size(), localizers.size());
+        assertEquals(new HashSet<String>(s.vision().validIds), new HashSet<String>(cameras));
+        assertEquals("no id twice", s.vision().validIds.size(), cameras.size());
     }
 
     /** The drive and odometry ticks fields take 0, which means "derive". */

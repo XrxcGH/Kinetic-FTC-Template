@@ -373,6 +373,8 @@ final class FakeRobotParts implements Robot.Parts {
     final class FakeCamera implements VisionIO {
         static final String EVEN = "NO_TAGS";
         static final String ODD = "OK";
+        /** The robot pose the camera measures, {x, y, heading} in the FTC frame; null: no tag in view. */
+        double[] sees;
         int reads;
         boolean stopped;
         boolean failing;
@@ -390,6 +392,14 @@ final class FakeRobotParts implements Robot.Parts {
             inputs.connected = true;
             inputs.fresh = true;
             inputs.status = reads % 2 == 0 ? EVEN : ODD;
+            if (sees == null) return;
+            inputs.addTag(3);
+            inputs.valid = inputs.hasPose = true;
+            inputs.poseTagCount = 1;
+            inputs.frame = "ftc";
+            inputs.x = sees[0];
+            inputs.y = sees[1];
+            inputs.headingRad = sees[2];
         }
 
         @Override

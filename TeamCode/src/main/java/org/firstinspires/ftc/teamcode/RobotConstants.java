@@ -9,7 +9,8 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  *
  * <p>Contents (nested classes, in order) and who reads them:
  * <ul>
- *   <li>{@link Team}: team number, team name, and robot name (for people and for the Kinetic app; no robot code reads them).</li>
+ *   <li>{@link Team}: team number, team name, and robot name (for people and for the Kinetic app; no robot code reads
+ *       them).</li>
  *   <li>{@link Setup}: which hardware the robot has, one constant per choice (hardware/, and the INIT report).</li>
  *   <li>{@link Hardware}: every Robot Controller configuration name, by role (every subsystem; matches
  *       docs/HARDWARE.md).</li>
@@ -176,8 +177,8 @@ public final class RobotConstants {
     // ------------------------------------------------------------------------------------------------ Drive
 
     /**
-     * Drive hardware facts for every drivetrain, battery reading, and TeleOp speeds. Follower gains, constraints, and robot size are
-     * in kinetic.project.json, not here.
+     * Drive hardware facts for every drivetrain, battery reading, and TeleOp speeds. Follower gains, constraints, and
+     * robot size are in kinetic.project.json, not here.
      */
     @KineticTunable(label = "Drive",
             description = "Drive motor directions, wheel and gearing facts, battery reading, and TeleOp speeds.")
@@ -811,7 +812,7 @@ public final class RobotConstants {
                 description = "True: Robot starts the camera at INIT; false: vision is left out.")
         public static boolean ENABLED = false;
         @KineticTunable(label = "Vision backend", whileRunning = false,
-                description = "One of limelight (a Limelight 3A) webcam (a USB webcam and the SDK "
+                description = "One of limelight (a Limelight 3A), webcam (a USB webcam and the SDK "
                         + "AprilTag code), or auto (the one that is in the configuration).")
         public static String BACKEND = "webcam";
         @KineticTunable(label = "Limelight pipeline", units = "index", min = 0, max = 9, step = 1, whileRunning = false,
