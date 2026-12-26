@@ -120,6 +120,7 @@ public class OpModesTest {
         Autonomous auto = AutoMain.class.getAnnotation(Autonomous.class);
         assertNotNull(auto);
         assertEquals("Auto", auto.name());
+        assertEquals("the Driver Station selects it after the Auto", teleOp.name(), auto.preselectTeleOp());
         assertTrue("runs Auto Builder autos", KineticAutoOpMode.class.isAssignableFrom(AutoMain.class));
 
         TeleOp check = VisionCheck.class.getAnnotation(TeleOp.class);

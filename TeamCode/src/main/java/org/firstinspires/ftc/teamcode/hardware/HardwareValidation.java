@@ -223,6 +223,14 @@ public final class HardwareValidation {
     private static void checkWheelSpeed(Derived d, HardwareSelection.Inputs in, List<Problem> out) {
         double project = in.projectMaxWheelSpeedIn;
         double derived = d.maxWheelSpeedIn();
+        // both the follower and the check for a dead odometry wheel (PodWatch) need this number
+        if (project < (usable(derived) ? Math.max(SLOWEST_TOP_SPEED_IN, derived / 3) : SLOWEST_TOP_SPEED_IN)) {
+            out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json has a top wheel speed of " + num(project)
+                    + " in/s, which is far too low" + (usable(derived) ? " (this motor, gear ratio, and wheel give "
+                    + num(derived) + " in/s)" : "") + ". Autos cannot drive well with it, and they do not notice an odometry "
+                    + "wheel that stops counting. Set it in the Auto Builder, Project settings, Robot tab, and deploy."));
+            return;
+        }
         String from = in.projectMaxWheelSpeedProvenance;
         if (!("estimated".equals(from) || "datasheet".equals(from)) || !usable(project) || !usable(derived)) return;
         if (Math.abs(project - derived) <= TICKS_TOLERANCE * derived) return;
@@ -624,6 +632,9 @@ public final class HardwareValidation {
         }
         return out;
     }
+
+    /** No FTC drive has a lower top wheel speed than this (in/s). */
+    private static final double SLOWEST_TOP_SPEED_IN = 20;
 
     private static boolean usable(double v) {
         return v > 0 && !Double.isInfinite(v);

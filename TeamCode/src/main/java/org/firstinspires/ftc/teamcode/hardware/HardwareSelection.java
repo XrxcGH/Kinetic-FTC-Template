@@ -225,8 +225,8 @@ public final class HardwareSelection {
         // Project (kinetic.project.json)
         public String drivetrain = Drivetrain.MECANUM.id;
         public boolean holonomic = true;
-        /** {@code robot.maxWheelSpeedIn}, in/s. */
-        public double projectMaxWheelSpeedIn;
+        /** {@code robot.maxWheelSpeedIn}, in/s; "not a number" when no project was read. */
+        public double projectMaxWheelSpeedIn = Double.NaN;
         /** The provenance tag of {@code robot.maxWheelSpeedIn} ("measured", "datasheet", "typed", "estimated"), or null. */
         public String projectMaxWheelSpeedProvenance;
         /** {@code controller.feedforward.kV}; 0 means the follower uses speed / maxWheelSpeed. */

@@ -73,6 +73,7 @@ public class TeleOpMain extends OpMode {
         driver.update();
         operator.update();
         robot.update();
+        zeroTurret(operator, robot);
         mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
     }
@@ -168,6 +169,13 @@ public class TeleOpMain extends OpMode {
         }
     }
 
+    /** During INIT, the rehome button (held) makes the turret's angle now 0 degrees. Nothing moves. */
+    static void zeroTurret(GamepadEdges operator, Robot robot) {
+        if (robot.turret() != null && operator.longPressed(RobotConstants.Controls.OPERATOR_REHOME, REHOME_HOLD_S)) {
+            robot.turret().zeroHere();
+        }
+    }
+
     /** The Driver Station lines, sent every loop (telemetry clears after each loop, so a one-time line vanishes). */
     private void addTelemetry() {
         RobotState s = robot.state();
@@ -209,7 +217,7 @@ public class TeleOpMain extends OpMode {
 
     /**
      * The INIT report on the Driver Station (TeleOp and Auto both send it each INIT loop): the Setup section, built
-     * once ({@link Robot#setup()}), then the device status section, read now. It builds no strings; it only sends them.
+     * once ({@link Robot#setup()}), then the device status section and the turret's angle, read now.
      */
     static void addInitReport(Telemetry telemetry, Robot robot) {
         SetupReport setup = robot.setup();
@@ -217,5 +225,10 @@ public class TeleOpMain extends OpMode {
         for (int i = 0; i < robot.offReasons().size(); i++) telemetry.addLine(robot.offReasons().get(i));
         telemetry.addLine(Robot.DEVICE_STATUS);
         telemetry.addData(robot.deviceStatusLabel(), robot.localizer().status());
+        if (robot.turret() == null) return;
+        double angle = robot.turret().readAngle();
+        telemetry.addData("Turret", robot.turret().problem() != null ? robot.turret().problem()
+                : String.format(Locale.US, "%.0f deg from forward. Wrong? Turn it to face forward and hold %s on the "
+                + "operator's gamepad for 1 second.", angle, RobotConstants.Controls.OPERATOR_REHOME));
     }
 }

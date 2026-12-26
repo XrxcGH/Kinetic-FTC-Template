@@ -38,6 +38,8 @@ public class DeadEncoderTest {
         double volts;
         double encoder;
         boolean encoderDead;
+        boolean encoderBackward;
+        boolean switchStuck;
         boolean switchBroken;
         boolean jammed;
 
@@ -55,7 +57,7 @@ public class DeadEncoderTest {
             double before = position;
             position = Math.max(0, Math.min(max, position + speed * DT));
             if (position == 0 || position == max) speed = 0;
-            if (!encoderDead) encoder += (position - before) * ticksPerUnit;
+            if (!encoderDead) encoder += (encoderBackward ? -1 : 1) * (position - before) * ticksPerUnit;
         }
 
         @Override
@@ -65,12 +67,12 @@ public class DeadEncoderTest {
 
         @Override
         public double velocityTicksPerSec() {
-            return encoderDead ? 0 : speed * ticksPerUnit;
+            return encoderDead ? 0 : (encoderBackward ? -1 : 1) * speed * ticksPerUnit;
         }
 
         @Override
         public boolean limitPressed() {
-            return position <= 0 && !switchBroken;
+            return switchStuck || position <= 0 && !switchBroken;
         }
 
         @Override
@@ -142,6 +144,14 @@ public class DeadEncoderTest {
         for (double t = 0; t < seconds; t += DT) {
             clock.advance(DT);
             arm.update();
+            real.step();
+        }
+    }
+
+    private void run(Turret turret, double seconds) {
+        for (double t = 0; t < seconds; t += DT) {
+            clock.advance(DT);
+            turret.update();
             real.step();
         }
     }
@@ -277,6 +287,209 @@ public class DeadEncoderTest {
         assertEquals(0, real.volts, 0);
         assertNotNull(turret.problem());
         assertFalse(turret.atTarget());
+    }
+
+    @Test
+    public void encodersThatCountBackwardAreNamedEarly() {
+        Lift lift = lift(0.3, 0.6);
+        real.encoderBackward = true;
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 1);
+        assertTrue(lift.problem(), lift.problem().contains("counts the wrong way"));
+        assertTrue("at " + real.position, real.position < 5);
+
+        real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.01, 0);
+        real.position = 500;
+        real.encoderBackward = true;
+        Turret turret = new Turret(real);
+        turret.aim(60);
+        run(turret, 2);
+        assertEquals(0, real.volts, 0);
+        assertTrue(turret.problem(), turret.problem().contains("counts the wrong way"));
+        assertTrue("it turned to " + (real.position - 500), real.position < 540);
+    }
+
+    /** A driver's stick has no goal, so the watch looks at a hard push only. */
+    @Test
+    public void aTurretTurnedByAStickIsWatchedToo() {
+        for (int fault = 0; fault < 3; fault++) {
+            forgetZeros();
+            real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.05, 0);
+            real.position = 500;
+            real.encoderDead = fault == 1;
+            real.encoderBackward = fault == 2;
+            Turret turret = new Turret(real);
+            turret.manual(0.5);
+            run(turret, 0.6);
+            if (fault == 0) assertNull(turret.problem());
+            else assertNotNull("fault " + fault, turret.problem());
+        }
+        forgetZeros();
+        real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.05, 0);
+        real.friction = 2;
+        Turret turret = new Turret(real);
+        turret.manual(0.1); // too little to move it
+        run(turret, 10);
+        assertNull(turret.problem());
+    }
+
+    // ------------------------------------------------------------------------------------------------ counts from 0
+
+    /** The hub lost power or the robot was restarted while the lift was up: the old zero is 22 in wrong. */
+    @Test
+    public void aLiftWhoseCountsStartedAgainHomesBeforeItMoves() {
+        for (int when = 0; when < 3; when++) {
+            Lift lift = lift(0.3, 0.6);
+            lift.goTo(Lift.Setpoint.SCORE);
+            run(lift, 5);
+            assertEquals(22, real.position, 1);
+            if (when == 0) {
+                real.encoder = 0;
+                lift = new Lift(real);
+                assertFalse("the old zero is not used", lift.isHomed());
+            } else if (when == 1) {
+                lift = new Lift(real);
+                real.encoder = 0; // after INIT, before START
+            } else {
+                real.encoder = 0; // in the middle of the OpMode
+            }
+            lift.goTo(Lift.Setpoint.SCORE);
+            double highest = 0;
+            for (int i = 0; i < 1500; i++) {
+                run(lift, DT);
+                highest = Math.max(highest, real.position);
+            }
+            assertNull(lift.problem());
+            assertTrue("case " + when + ": it went up to " + highest, highest < 23.5);
+            assertEquals("case " + when + ": it found zero and went on", 22, real.position, 1);
+            forgetZeros();
+        }
+    }
+
+    @Test
+    public void oneFailedReadDoesNotSendTheLiftDown() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 5);
+        double count = real.encoder;
+        real.encoder = 0; // the SDK gives 0 when a read fails
+        run(lift, 2 * DT);
+        real.encoder = count;
+        run(lift, 1);
+        assertTrue(lift.isHomed());
+        assertEquals(22, real.position, 1.5);
+    }
+
+    @Test
+    public void aRestingLiftKeepsItsZeroAndASwitchCorrectsAWrongOne() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 5);
+        lift = new Lift(real);
+        assertTrue("it did not move between the OpModes", lift.isHomed());
+        real.encoder += 1.5 * real.ticksPerUnit; // a belt slipped a little
+        lift.goTo(0);
+        run(lift, 6);
+        assertEquals("resting on the switch", 0, real.position, 0.01);
+        assertEquals("the switch corrected it", 0, lift.position(), 0.05);
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 6);
+        assertEquals(22, real.position, 1);
+    }
+
+    /** A switch that always reads pressed ends homing at any height; the lift must not climb from there. */
+    @Test
+    public void aSwitchThatStaysPressedSwitchesTheLiftOff() {
+        real = new Mechanism(RobotConstants.Mechanisms.Lift.TICKS_PER_IN, 0.3, 0.6);
+        real.position = 10;
+        real.switchStuck = true;
+        Lift lift = new Lift(real);
+        lift.goTo(Lift.Setpoint.SCORE);
+        double highest = 0;
+        for (int i = 0; i < 300; i++) {
+            run(lift, DT);
+            highest = Math.max(highest, real.position);
+        }
+        assertTrue("it went to " + highest, highest < 14);
+        assertEquals(0, real.volts, 0);
+        assertTrue(lift.problem(), lift.problem().contains("limit switch stays pressed"));
+    }
+
+    @Test
+    public void anImpossibleHeightIsNotDrivenFrom() {
+        Lift lift = lift(0.3, 0.6);
+        for (int i = 0; i < 40; i++) { // the count creeps away in small steps, so no single step looks wrong
+            real.encoder -= real.ticksPerUnit / 2;
+            real.switchBroken = true;
+            run(lift, DT);
+        }
+        assertFalse(lift.isHomed());
+    }
+
+    @Test
+    public void afterAnAutoErrorALiftWithoutZeroStaysOff() {
+        real = new Mechanism(RobotConstants.Mechanisms.Lift.TICKS_PER_IN, 0.3, 0.6);
+        real.position = 10;
+        Lift lift = new Lift(real);
+        run(lift, 0.1);
+        assertTrue("homing", real.volts < 0);
+        lift.holdStill();
+        run(lift, 1);
+        assertEquals(0, real.volts, 0);
+        lift.rehome();
+        run(lift, 0.1);
+        assertTrue(real.volts < 0);
+    }
+
+    @Test
+    public void aTurretWhoseCountsDoNotFitStaysOffUntilTheNextInit() {
+        real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.01, 0);
+        real.position = 500;
+        Turret turret = new Turret(real);
+        turret.aim(60);
+        run(turret, 3);
+        assertEquals(560, real.position, 2);
+
+        real.encoder = 0; // the robot was restarted
+        turret = new Turret(real);
+        turret.aim(80);
+        run(turret, 1);
+        assertEquals("it does not turn from a wrong angle", 560, real.position, 2);
+        assertTrue(turret.problem(), turret.problem().contains("face forward"));
+
+        real.position = 500; // somebody turned it forward and pressed INIT again
+        turret = new Turret(real);
+        assertNull(turret.problem());
+        assertEquals(0, turret.readAngle(), 0.5);
+
+        real.encoder += 5 * real.ticksPerUnit;
+        assertEquals("INIT shows a small error", 5, turret.readAngle(), 0.5);
+        turret.zeroHere();
+        assertEquals(0, turret.readAngle(), 0.5);
+        real.encoder = 40 * real.ticksPerUnit;
+        for (int i = 0; i < 5; i++) {
+            clock.advance(1); // a hand turns it during INIT: the count is right
+            turret.readAngle();
+        }
+        assertNull(turret.problem());
+    }
+
+    @Test
+    public void anArmWhoseCountsStartedAgainHomes() {
+        real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+        RobotConstants.Mechanisms.Arm.KG = 0; // the arm here weighs nothing
+        Arm arm = new Arm(real);
+        run(arm, 1);
+        arm.goTo(90);
+        run(arm, 4);
+        assertEquals(90, real.position, 4);
+        assertTrue(new Arm(real).isHomed());
+        real.encoder = 0;
+        arm = new Arm(real);
+        assertFalse(arm.isHomed());
+        arm.goTo(90);
+        run(arm, 12);
+        assertEquals(90, real.position, 4);
     }
 
     // ------------------------------------------------------------------------------------------------ homing

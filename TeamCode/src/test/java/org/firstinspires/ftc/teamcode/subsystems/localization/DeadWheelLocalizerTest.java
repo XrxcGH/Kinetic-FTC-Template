@@ -109,6 +109,47 @@ public class DeadWheelLocalizerTest {
         assertPose(0, 10, 0, loc.velocity());
     }
 
+    /** Three and two dead wheels at 70 in/s, while reads fail for 100, 150, and 200 ms (slow loops). */
+    @Test
+    public void aGlitchAtFullSpeedLosesNothing() {
+        for (int gap = 100; gap <= 200; gap += 50) {
+            for (int type = 0; type < 2; type++) {
+                final boolean[] failing = new boolean[1];
+                final double[] rolled = new double[1];
+                final double perIn = ticksPerIn;
+                Localizers.Encoder wheel = new Localizers.Encoder() {
+                    @Override
+                    public double position() {
+                        if (failing[0]) throw new IllegalStateException("no reply");
+                        return rolled[0] * perIn;
+                    }
+
+                    @Override
+                    public double velocity() {
+                        return 0;
+                    }
+                };
+                FakeEncoder side = new FakeEncoder();
+                Localizers.Base loc = type == 0 ? new ThreeDeadWheelLocalizer(wheel, wheel, side, null)
+                        : new TwoDeadWheelLocalizer(wheel, side, new FakeImu(), null);
+                double ms = 1000;
+                for (int i = 0; i < 20; i++) {
+                    rolled[0] += 1.4;
+                    loc.update(ms += 20);
+                }
+                failing[0] = true;
+                loc.update(ms + gap / 3.0);
+                loc.update(ms + gap * 2 / 3.0);
+                failing[0] = false;
+                rolled[0] += 0.07 * gap;
+                loc.update(ms + gap);
+                assertEquals(gap + " ms, type " + type, false, loc.poseLost());
+                assertEquals("nothing is missing", 19 * 1.4 + 0.07 * gap, loc.pose()[0], 1e-6);
+                assertEquals("READY after the glitch", false, loc.status().startsWith("error"));
+            }
+        }
+    }
+
     @Test
     public void twoWheelsTrackWithTheImu() {
         FakeEncoder par = new FakeEncoder(), perp = new FakeEncoder();

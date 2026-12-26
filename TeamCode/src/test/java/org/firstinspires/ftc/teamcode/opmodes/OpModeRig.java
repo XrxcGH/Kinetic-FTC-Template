@@ -66,12 +66,20 @@ final class OpModeRig {
 
     /** INIT, some INIT loops, and START. */
     void initAndStart() {
+        init();
+        initLoop(10);
+        opMode.start();
+    }
+
+    void init() {
         opMode.init();
-        for (int i = 0; i < 10; i++) {
+    }
+
+    void initLoop(int loops) {
+        for (int i = 0; i < loops; i++) {
             pause();
             opMode.init_loop();
         }
-        opMode.start();
     }
 
     void loop(int loops) {

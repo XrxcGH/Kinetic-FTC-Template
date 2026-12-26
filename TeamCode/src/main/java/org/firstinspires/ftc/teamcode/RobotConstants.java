@@ -649,7 +649,8 @@ public final class RobotConstants {
                     description = "Flip it if the turret turns clockwise (seen from above) on positive power.")
             public static DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD;
 
-            // Geometry (MEASURE; the turret must face forward at INIT, which is 0 degrees)
+            // Geometry (MEASURE). The turret must face forward at the first INIT after the robot starts: that is 0 degrees.
+            // Later INITs keep that zero. INIT shows the angle; hold OPERATOR_REHOME for 1 second there to set it again.
             @KineticTunable(label = "Turret ticks per degree", units = "ticks/deg", min = 0.1, max = 100, step = 0.01,
                     whileRunning = false, description = "Encoder ticks per degree of turret rotation.")
             public static double TICKS_PER_DEG = 3.0;

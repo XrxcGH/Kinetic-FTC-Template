@@ -18,6 +18,9 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  *   <li>A slow mechanism. It still counts a few ticks, and that is enough.</li>
  * </ul>
  *
+ * <p>It also notices an encoder that counts backward: the motor pushes toward the goal, and the count moves away from it.
+ * That is judged only until the encoder counted the right way once, because later it may be a heavy load that sinks.
+ *
  * <p>It cannot tell a dead encoder from a mechanism that is jammed, or from gains that are much too weak. The motor should
  * stop for the first two, and the message names all three. A push below {@link #PUSH_VOLTS} is not noticed once the
  * encoder has counted, because it may only be a heavy load.
@@ -38,10 +41,21 @@ final class EncoderWatch {
     static final double MIN_PUSH_S = 0.25;
     /** This many volts more than the gravity volts always count, whatever it last moved with. */
     static final double HARD_PUSH_VOLTS = 3.0;
+    /** An encoder that counted this far against the motor's push is backward; this far with it, and it is right. */
+    static final double BACKWARD_TICKS = 30;
+    static final double RIGHT_WAY_TICKS = 10;
+    /** Only a push of this many volts more than the load is judged. */
+    static final double BACKWARD_PUSH_VOLTS = 1.0;
+    /** A driver's stick has no goal: only a push this hard is watched, because a small one may not move it. */
+    static final double STICK_VOLTS = 3.0;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.1;
 
     private boolean counted;
+    private boolean rightWay;
+    private boolean backward;
+    private double withPush;
+    private double ticksBefore = Double.NaN;
     private double lastTicks = Double.NaN;
     private double lastMoveVolts;
     private double lastS = Double.NaN;
@@ -54,6 +68,10 @@ final class EncoderWatch {
      */
     void restart(boolean counted) {
         this.counted = counted;
+        rightWay = counted;
+        backward = false;
+        withPush = 0;
+        ticksBefore = Double.NaN;
         lastTicks = Double.NaN;
         lastMoveVolts = 0;
         lastS = Double.NaN;
@@ -80,6 +98,7 @@ final class EncoderWatch {
         double dt = Double.isNaN(lastS) ? 0 : Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
         lastS = nowS;
         if (Double.isNaN(lastTicks)) lastTicks = ticks;
+        if (countsBackward(ticks, direction, direction * (volts - gravityVolts))) return true;
         boolean moved = Math.abs(ticks - lastTicks) >= MOVED_TICKS;
         if (moved) counted = true;
         if (moved || direction == 0) {
@@ -98,6 +117,20 @@ final class EncoderWatch {
         return pushed >= PUSH_VOLT_SECONDS && pushS >= MIN_PUSH_S;
     }
 
+    private boolean countsBackward(double ticks, double direction, double push) {
+        double step = Double.isNaN(ticksBefore) ? 0 : ticks - ticksBefore;
+        ticksBefore = ticks;
+        withPush = push >= BACKWARD_PUSH_VOLTS ? withPush + step * direction : 0;
+        if (withPush >= RIGHT_WAY_TICKS) rightWay = true;
+        backward = !rightWay && withPush <= -BACKWARD_TICKS;
+        return backward;
+    }
+
+    /** The direction for {@link #stuck} while a driver's stick turns the mechanism, so there is no goal. */
+    static double stickDirection(double volts) {
+        return Math.abs(volts) >= STICK_VOLTS ? Math.signum(volts) : 0;
+    }
+
     /** 1, -1, or 0 for {@link #stuck}: where the goal is, seen from the position. A goal of NaN means none. */
     static double direction(double goal, double position, double tolerance) {
         double error = goal - position;
@@ -112,6 +145,17 @@ final class EncoderWatch {
         if (ticks > 0 && !Double.isInfinite(ticks)) return;
         throw new IllegalArgumentException("Mechanisms." + field + " is " + ticks + ", and it must be more than 0. To "
                 + "turn a motor around, change its direction constant");
+    }
+
+    /** What {@link #stuck} found, for the Driver Station; {@code homesOnStall} is a mechanism that homes without a switch. */
+    String problem(String constants, boolean homesOnStall) {
+        return backward ? backwardMessage(constants) : message(constants, !homesOnStall);
+    }
+
+    static String backwardMessage(String constants) {
+        return "switched off: the encoder counts the wrong way. Check that the motor's two power wires are not swapped, "
+                + "then the encoder. Mechanisms." + constants + ".DIRECTION alone cannot repair it: it turns the motor and "
+                + "its encoder around together";
     }
 
     /**

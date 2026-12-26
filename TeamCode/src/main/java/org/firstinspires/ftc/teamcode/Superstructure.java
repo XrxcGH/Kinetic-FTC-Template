@@ -181,6 +181,7 @@ public final class Superstructure {
         idle();
         if (lift != null) lift.rehome();
         if (arm != null) arm.rehome();
+        if (flywheel != null) flywheel.tryAgain();
     }
 
     /** True when at least one mechanism {@code target} moves is enabled (IDLE is always true). */
@@ -358,12 +359,10 @@ public final class Superstructure {
         if (flywheel != null) flywheel.stop();
         if (intake != null) intake.stop();
         if (lift != null) {
-            if (lift.isHomed()) lift.goTo(lift.position());
-            else lift.stop();
+            lift.holdStill();
         }
         if (arm != null) {
-            if (arm.isHomed()) arm.goTo(arm.position());
-            else arm.stop();
+            arm.holdStill();
         }
         if (turret != null && turret.problem() == null) turret.aim(turret.position());
     }
@@ -432,6 +431,7 @@ public final class Superstructure {
         out = problem(out, Lift.NAME, lift == null ? null : lift.problem());
         out = problem(out, Arm.NAME, arm == null ? null : arm.problem());
         out = problem(out, Turret.NAME, turret == null ? null : turret.problem());
+        out = problem(out, Flywheel.NAME, flywheel == null ? null : flywheel.problem());
         for (int i = 0; i < MECHANISMS.length; i++) out = problem(out, MECHANISMS[i], codeProblems[i]);
         return out == null ? "" : out.toString();
     }
@@ -539,6 +539,7 @@ public final class Superstructure {
         if (codeProblems[i] != null) return true;
         if (i == 0) return lift != null && lift.problem() != null;
         if (i == 1) return arm != null && arm.problem() != null;
+        if (i == 2) return flywheel != null && flywheel.problem() != null;
         if (i == 3) return turret != null && turret.problem() != null;
         return false;
     }

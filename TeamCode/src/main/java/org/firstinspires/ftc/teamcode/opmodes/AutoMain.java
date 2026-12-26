@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
+import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 import org.firstinspires.ftc.teamcode.Superstructure;
 
 import java.util.Locale;
@@ -65,6 +66,7 @@ public class AutoMain extends KineticAutoOpMode {
     static final String[] ALLIANCES = {"Red", "Blue"};
 
     private Robot robot;
+    private GamepadEdges operator;
     private boolean started;
     /** Why the robot could not be built (the hardware problems that stop INIT), shown every INIT loop; else null. */
     private String initProblem;
@@ -117,7 +119,11 @@ public class AutoMain extends KineticAutoOpMode {
     @Override
     protected void onInitLoop() {
         if (robot != null) {
+            // gamepad 1 picks the auto, so the turret's button is on gamepad 2 here, also when one person operates
+            if (operator == null) operator = new GamepadEdges(gamepad2);
             robot.update();
+            operator.update();
+            TeleOpMain.zeroTurret(operator, robot);
             if (robot.localizer().poseLost()) {
                 telemetry.addLine("WAIT with START: the position sensor is not ready yet. Keep the robot still.");
             }

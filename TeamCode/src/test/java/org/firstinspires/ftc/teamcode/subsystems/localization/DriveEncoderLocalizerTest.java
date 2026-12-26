@@ -137,6 +137,35 @@ public class DriveEncoderLocalizerTest {
 
     private final ExampleConstants constants = new ExampleConstants();
 
+    @Test
+    public void aGlitchAtFullSpeedLosesNothing() {
+        for (int gap = 100; gap <= 200; gap += 50) {
+            Bot bot = new Bot("mecanum", 4, null);
+            for (int i = 0; i < 20; i++) bot.move(1.4, 0, 0);
+            double at = bot.loc.pose()[0];
+            double heading = bot.imu.heading;
+            bot.imu.heading = Double.NaN;
+            bot.loc.update(bot.ms + gap / 3.0);
+            bot.loc.update(bot.ms + gap * 2 / 3.0);
+            bot.imu.heading = heading;
+            for (FakeWheel w : bot.wheels) w.roll(0.07 * gap);
+            bot.loc.update(bot.ms + gap);
+            assertFalse(gap + " ms", bot.loc.poseLost());
+            assertEquals("nothing is missing", at + 0.07 * gap, bot.loc.pose()[0], 1e-6);
+        }
+    }
+
+    @Test
+    public void aHubImuThatGivesNoHeadingLosesThePose() {
+        Bot bot = new Bot("mecanum", 4, null);
+        for (int i = 0; i < 20; i++) bot.move(1, 0, 0);
+        bot.imu.heading = Double.NaN;
+        for (int i = 0; i < 20; i++) bot.loop();
+        assertTrue(bot.loc.poseLost());
+        assertTrue(bot.loc.headingLost());
+        assertTrue(bot.loc.status(), bot.loc.status().contains("hub IMU gives no heading"));
+    }
+
     @Before
     public void setUp() {
         constants.install();

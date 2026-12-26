@@ -4,6 +4,7 @@ import com.kinetic.Kinetic;
 import com.kinetic.KineticMechanismControl;
 import com.kinetic.KineticMechanismView;
 import com.kinetic.auto.KineticCommand;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -34,6 +35,9 @@ import org.firstinspires.ftc.teamcode.util.Units;
  * <p>At speed: {@link #atSpeed()} is true once the ramp reached the target and the wheel is within
  * {@code TOLERANCE_RPM} of it. {@link #stop()} lets the wheel coast down (the motors FLOAT at zero power, so they
  * never brake against the wheel's momentum).
+ *
+ * <p>Safety: when the motors push but the wheel's encoder does not count, or counts backward, the flywheel is switched off,
+ * and {@link #problem()} says why.
  *
  * <p>Publishes "Flywheel/..." through the controller and the drawing "Flywheel/State" ({@link KineticMechanismView}).
  * The hardware is behind {@link FlywheelIO}, so unit tests drive this class with a fake.
@@ -73,7 +77,6 @@ public class Flywheel {
         private final DcMotorEx motor;
         private final DcMotorEx follower;
         private final MechanismBattery battery;
-        private double lastPower = Double.NaN;
 
         /** Finds and sets up the flywheel's motors from RobotConstants. */
         public FlywheelIOHardware(HardwareMap hardwareMap) {
@@ -110,8 +113,7 @@ public class Flywheel {
 
         @Override
         public void setPower(double power) {
-            if (power == lastPower) return; // each write costs bus time
-            lastPower = power;
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             motor.setPower(power);
             if (follower != null) follower.setPower(power);
         }
@@ -133,6 +135,17 @@ public class Flywheel {
     private Setpoint setpoint;
     private double targetRpm = Double.NaN;
     private double power;
+    /** The motor pushes and the wheel does not turn the right way since this time (seconds), at this speed then. */
+    private double pushSinceS = Double.NaN;
+    private double pushRpm;
+    /** Why the flywheel is switched off; null when all is well. */
+    private String problem;
+
+    /** A dead or backward encoder is noticed after a push of at least this many volts for this long (seconds). */
+    static final double PUSH_VOLTS = 1.5;
+    static final double PUSH_S = 0.6;
+    /** A slower wheel (RPM) stands still. */
+    static final double TURNS_RPM = 50;
 
     /** The flywheel on the robot (Robot builds it only when {@code Flywheel.ENABLED} is true). */
     public Flywheel(HardwareMap hardwareMap) {
@@ -224,9 +237,41 @@ public class Flywheel {
         control.tolerance(perSecond(RobotConstants.Mechanisms.Flywheel.TOLERANCE_RPM));
         double rpm = targetRpm();
         if (!Double.isNaN(rpm)) control.velocity(perSecond(rpm));
-        send(control.update(io.positionTicks(), io.velocityTicksPerSec(), io.batteryVolts()));
+        double p = control.update(io.positionTicks(), io.velocityTicksPerSec(), io.batteryVolts());
+        if (problem == null) problem = findProblem(KineticCommands.nowS(), control.appliedVolts());
+        send(problem == null ? p : 0);
         wheel.speed(rpm()).targetSpeed(rpm);
         view.send();
+    }
+
+    /**
+     * Without speed, the controller pushes harder and harder: a wheel with a dead or backward encoder would end far above
+     * its speed limit. So the wheel must turn the way the motor pushes. A wheel that still runs down from the other
+     * direction gets slower, and that is fine.
+     */
+    private String findProblem(double nowS, double volts) {
+        double speed = rpm() * Math.signum(volts);
+        boolean runsDown = speed < -TURNS_RPM && speed > pushRpm + 1;
+        if (!(Math.abs(volts) >= PUSH_VOLTS) || speed >= TURNS_RPM || Double.isNaN(pushSinceS) || runsDown) {
+            pushSinceS = Math.abs(volts) >= PUSH_VOLTS && speed < TURNS_RPM ? nowS : Double.NaN;
+            pushRpm = speed;
+            return null;
+        }
+        pushRpm = Math.min(pushRpm, speed);
+        if (nowS - pushSinceS < PUSH_S) return null;
+        return speed <= -TURNS_RPM ? EncoderWatch.backwardMessage(NAME) : EncoderWatch.message(NAME);
+    }
+
+    /** Why the flywheel is switched off, in plain words for the Driver Station; null when all is well. */
+    public String problem() {
+        return problem;
+    }
+
+    /** Switches the flywheel on again after a problem; it spins at the next {@link #spin}. */
+    public void tryAgain() {
+        problem = null;
+        pushSinceS = Double.NaN;
+        stop();
     }
 
     /** The speed target in RPM after the ±MAX_RPM clamp, or NaN when stopped. */
@@ -259,7 +304,7 @@ public class Flywheel {
 
     /** True when the ramp reached the target and the wheel is within {@code TOLERANCE_RPM} of it. */
     public boolean atSpeed() {
-        return control.atTarget();
+        return problem == null && control.atTarget();
     }
 
     /** The wheel speed in RPM (from the last update). */

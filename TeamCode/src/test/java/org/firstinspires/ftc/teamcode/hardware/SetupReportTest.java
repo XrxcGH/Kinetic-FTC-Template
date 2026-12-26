@@ -99,6 +99,20 @@ public class SetupReportTest {
                 HardwareValidation.Level.WARNING).size());
     }
 
+    /** Without a real top speed the check for a dead odometry wheel is off, so INIT must say so. */
+    @Test
+    public void aMissingTopSpeedIsAWarning() {
+        for (double speed : new double[]{0, 5, 21}) {
+            HardwareSelection.Inputs in = plain();
+            in.projectMaxWheelSpeedIn = speed;
+            in.projectMaxWheelSpeedProvenance = "typed";
+            SetupReport r = report(in, pinpointRobot(), null);
+            r.requireDriveReady();
+            String warning = HardwareFixtures.messages(r.problems(), HardwareValidation.Level.WARNING).get(0);
+            assertTrue(warning, warning.contains("far too low") && warning.contains("odometry wheel"));
+        }
+    }
+
     @Test
     public void warningsAndInformationArePrintedAndInitGoesOn() {
         HardwareSelection.Inputs in = plain();

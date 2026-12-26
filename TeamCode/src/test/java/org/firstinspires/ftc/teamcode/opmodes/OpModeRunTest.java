@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.FakePinpoint;
 import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -46,6 +47,7 @@ public class OpModeRunTest {
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
         PoseHandoff.clear();
         Lift.forgetZero();
+        Turret.forgetZero();
         constants.restore();
     }
 
@@ -196,6 +198,58 @@ public class OpModeRunTest {
         assertEquals("STOP stops the drive", 0, rig.drivePower(), 0);
         assertEquals("and the lift", 0, lift.power, 0);
         rig = null;
+    }
+
+    /** A hub that lost power for a moment has every motor off; the same command must reach it again. */
+    @Test
+    public void theMotorsComeBackAfterAHubLostPower() {
+        rig = new OpModeRig(new TeleOpMain());
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        RobotConstants.Mechanisms.Intake.ENABLED = true;
+        RobotConstants.Mechanisms.Intake.USE_SERVOS = false;
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = false;
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        RobotConstants.Controls.OPERATOR_INTAKE = RobotConstants.Button.X;
+        FakeHardwareMap.Motor intake = rig.hardware.motor(RobotConstants.Hardware.INTAKE);
+        rig.initAndStart();
+        rig.loop(2); // a button that is down at START does not count
+        rig.driver.left_stick_y = -1;
+        rig.operator.x = true;
+        rig.loop(100); // the drive is at full power, and nothing changes any more
+        double drive = rig.frontLeft.power;
+        double in = intake.power;
+        assertTrue("drive " + drive + ", intake " + in + "\n" + rig.screen, drive > 0.3 && in > 0.3);
+        rig.frontLeft.power = rig.frontRight.power = rig.backLeft.power = rig.backRight.power = intake.power = 0;
+        rig.loop(2);
+        assertEquals(drive, rig.frontLeft.power, 0.05);
+        assertEquals(drive, rig.backRight.power, 0.05);
+        assertEquals(in, intake.power, 0.05);
+    }
+
+    /** INIT shows a turret that was not forward at the first INIT, and the held button sets its zero. */
+    @Test
+    public void initShowsTheTurretsAngleAndSetsItsZero() {
+        for (int opMode = 0; opMode < 2; opMode++) {
+            Turret.forgetZero();
+            RobotConstants.Mechanisms.Turret.ENABLED = true;
+            RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+            RobotConstants.Controls.OPERATOR_REHOME = RobotConstants.Button.DPAD_DOWN;
+            rig = new OpModeRig(opMode == 0 ? new TeleOpMain() : new AutoMain());
+            pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+            FakeHardwareMap.Motor turret = rig.hardware.motor(RobotConstants.Hardware.TURRET);
+            rig.init();
+            rig.initLoop(5);
+            turret.rawTicks += 8 * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
+            rig.initLoop(5);
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("8 deg from forward"));
+            rig.operator.dpad_down = true;
+            long end = System.nanoTime() + 1200000000L;
+            while (System.nanoTime() < end) rig.initLoop(1);
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("Turret 0 deg from forward"));
+            assertEquals("nothing moves during INIT", 0, turret.power, 0);
+            rig.stop();
+            rig = null;
+        }
     }
 
     /** A lost pose ends the auto; the flywheel stops, and the raised lift is not dropped. */

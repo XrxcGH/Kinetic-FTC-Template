@@ -144,6 +144,33 @@ public class SensorLocalizerTest {
     }
 
     @Test
+    public void aGlitchAtFullSpeedLosesNothing() {
+        for (int gap = 100; gap <= 200; gap += 50) {
+            PinpointLocalizer l = pinpointAt(20, 12, 0);
+            pinpoint.throwing = true;
+            l.update(now + gap / 3.0);
+            l.update(now + gap * 2 / 3.0);
+            pinpoint.throwing = false;
+            pinpoint.pose(20 + 0.07 * gap, 12, 0);
+            l.update(now += gap);
+            assertPose(l, 20 + 0.07 * gap, 12, 0);
+
+            FakeOtos otos = hardware.otos(RobotConstants.Hardware.OTOS);
+            OtosLocalizer o = new OtosLocalizer(hardware.map);
+            run(o, 5);
+            o.setPose(20, 12, 0);
+            run(o, 5);
+            otos.throwing = true;
+            o.update(now + gap / 3.0);
+            o.update(now + gap * 2 / 3.0);
+            otos.throwing = false;
+            otos.pose(20 + 0.07 * gap, 12, 0);
+            o.update(now += gap);
+            assertPose(o, 20 + 0.07 * gap, 12, 0);
+        }
+    }
+
+    @Test
     public void aPinpointThatRestartsLosesThePoseAndGetsItsSettingsAgain() {
         PinpointLocalizer l = pinpointAt(60, 12, 1.5);
         pinpoint.restart();

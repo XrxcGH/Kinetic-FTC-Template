@@ -25,7 +25,8 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  *
  * <p>Zero: the turret has no homing; it must face forward when the first Turret is built, and that encoder reading is
  * 0 degrees. Zero carries over between OpModes (the encoder is never reset; zero is kept in a static field), so TeleOp
- * keeps the autonomous's zero. {@link #zeroHere()} sets it again with the turret facing forward.
+ * keeps the autonomous's zero. When the count does not fit any more ({@link SavedZero}), the turret stays off until the
+ * next INIT. {@link #zeroHere()} sets zero again with the turret facing forward: hold the rehome button during INIT.
  *
  * <p>Soft limits: every target is clamped to {@code MIN_DEG} (clockwise, negative) to {@code MAX_DEG}
  * (counterclockwise), and {@link #manual(double)} power never pushes past them.
@@ -69,7 +70,6 @@ public class Turret {
     public static final class TurretIOHardware implements TurretIO {
         private final DcMotorEx motor;
         private final MechanismBattery battery;
-        private double lastPower = Double.NaN;
 
         /** Finds and sets up the turret's motor from RobotConstants. */
         public TurretIOHardware(HardwareMap hardwareMap) {
@@ -97,8 +97,7 @@ public class Turret {
 
         @Override
         public void setPower(double power) {
-            if (power == lastPower) return; // each write costs bus time
-            lastPower = power;
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             motor.setPower(power);
         }
     }
@@ -114,9 +113,16 @@ public class Turret {
 
     // ------------------------------------------------------------------------------------------------ state
 
-    /** The encoder reading at 0 degrees (facing forward), kept from the autonomous into TeleOp. */
-    private static double zeroTicks;
-    private static boolean zeroKnown;
+    /** The count at 0 degrees (facing forward), kept from the autonomous into TeleOp. */
+    private static final SavedZero ZERO = new SavedZero();
+    /** Between two OpModes, or in one loop on top of its speed, the turret may turn this far (degrees). */
+    private static final double SLACK_DEG = 10;
+    /** The fastest turn that counts as one (degrees per second); a hand is faster than the motor. */
+    private static final double FASTEST_DEG_PER_S = 720;
+    /** The turret cannot be this far outside its limits: then zero is wrong. */
+    private static final double OUTSIDE_DEG = 30;
+    static final String ZERO_LOST = "switched off: its angle is not known, because the encoder count started again or the "
+            + "turret was turned. Turn it to face forward, then press INIT again";
 
     private final TurretIO io;
     private final KineticMechanismControl control;
@@ -149,7 +155,13 @@ public class Turret {
                         RobotConstants.Mechanisms.Turret.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.NONE);
         applyGains();
-        if (!zeroKnown) zeroHere();
+        if (!ZERO.known()) {
+            zeroHere();
+        } else if (ZERO.carryOver(io.positionTicks(), SLACK_DEG * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG)) {
+            encoderWatch.restart(true);
+        } else {
+            problem = ZERO_LOST; // zero is forgotten, so the next INIT sets it
+        }
         view = Kinetic.mechanismView(NAME, DRAW_SIZE_IN, DRAW_SIZE_IN);
         barrel = view.root("Center", DRAW_SIZE_IN / 2, DRAW_SIZE_IN / 2)
                 .ligament("Turret", DRAW_LENGTH_IN, DRAW_FORWARD_DEG).weight(6);
@@ -226,8 +238,7 @@ public class Turret {
 
     /** Makes the current angle 0 degrees. Only with the turret facing forward. */
     public void zeroHere() {
-        zeroTicks = io.positionTicks();
-        zeroKnown = true;
+        ZERO.set(io.positionTicks());
         problem = null;
         encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
@@ -235,10 +246,36 @@ public class Turret {
 
     /** Forgets the zero carried between OpModes, so the next Turret built zeroes where it is (tests; a new robot). */
     public static void forgetZero() {
-        zeroKnown = false;
+        ZERO.forget();
     }
 
     // ------------------------------------------------------------------------------------------------ every loop
+
+    /**
+     * During INIT: reads the angle, in degrees from forward, and moves nothing. The Driver Station shows it, so a turret
+     * that did not face forward when zero was set is seen before START.
+     */
+    public double readAngle() {
+        double ticks = io.positionTicks();
+        checkCount(ticks);
+        return (ticks - ZERO.ticks()) / RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
+    }
+
+    /** Whether this count can be used now; switches the turret off when zero is wrong. */
+    private boolean checkCount(double ticks) {
+        if (problem != null) return false;
+        double perDeg = RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
+        SavedZero.Check count = ZERO.check(KineticCommands.nowS(), ticks, SLACK_DEG * perDeg, FASTEST_DEG_PER_S * perDeg);
+        if (count == SavedZero.Check.WAIT) return false;
+        double at = (ticks - ZERO.ticks()) / perDeg;
+        if (count == SavedZero.Check.LOST || at < RobotConstants.Mechanisms.Turret.MIN_DEG - OUTSIDE_DEG
+                || at > RobotConstants.Mechanisms.Turret.MAX_DEG + OUTSIDE_DEG) {
+            problem = ZERO_LOST;
+            ZERO.forget();
+            return false;
+        }
+        return true;
+    }
 
     /** Runs the controller and sets the motor power. Call every loop. */
     public void update() {
@@ -248,12 +285,18 @@ public class Turret {
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
         else if (!Double.isNaN(manualPower)) control.power(manualPower);
         double ticks = io.positionTicks();
-        double p = control.update(ticks - zeroTicks, io.velocityTicksPerSec(), io.batteryVolts());
+        if (!checkCount(ticks)) {
+            send(0);
+            return;
+        }
+        double p = control.update(ticks - ZERO.ticks(), io.velocityTicksPerSec(), io.batteryVolts());
         if (problem == null && encoderWatch.stuck(KineticCommands.nowS(), ticks, control.appliedVolts(), 0,
-                EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Turret.TOLERANCE_DEG))) {
+                !Double.isNaN(manualPower) ? EncoderWatch.stickDirection(control.appliedVolts())
+                        : EncoderWatch.direction(goal(), control.position(),
+                        RobotConstants.Mechanisms.Turret.TOLERANCE_DEG))) {
             // nobody knows the turret's angle any more: off until the next INIT, with the turret facing forward
-            problem = EncoderWatch.message(NAME) + ". Turn it to face forward before the next INIT";
-            zeroKnown = false;
+            problem = encoderWatch.problem(NAME, false) + ". Turn it to face forward before the next INIT";
+            ZERO.forget();
         }
         send(problem == null ? p : 0);
         barrel.angle(DRAW_FORWARD_DEG + control.position()).targetAngle(DRAW_FORWARD_DEG + goal()); // NaN hides

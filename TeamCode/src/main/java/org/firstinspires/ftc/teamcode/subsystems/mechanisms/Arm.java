@@ -109,7 +109,6 @@ public class Arm {
         private final DigitalChannel limit;
         private final MechanismBattery battery;
         private double batteryVolts = Double.NaN;
-        private double lastPower = Double.NaN;
         private double motorVolts;
 
         /** Finds and sets up the arm's devices from RobotConstants. */
@@ -143,8 +142,7 @@ public class Arm {
             double batt = MechanismBattery.orNominal(batteryVolts);
             double power = MechanismBattery.clamp(volts / batt, 1);
             motorVolts = power * batt;
-            if (power == lastPower) return; // each write costs bus time
-            lastPower = power;
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             motor.setPower(power);
         }
     }
@@ -158,14 +156,24 @@ public class Arm {
 
     // ------------------------------------------------------------------------------------------------ state
 
-    /** The encoder reading at zero, kept from the autonomous into TeleOp. */
-    private static double zeroTicks;
-    private static boolean zeroKnown;
+    /** The count at zero, kept from the autonomous into TeleOp. */
+    private static final SavedZero ZERO = new SavedZero();
+    /** Between two OpModes, or in one loop on top of its speed, the arm may move this far (degrees). */
+    private static final double SLACK_DEG = 10;
+    /** The switch may stay pressed while the arm goes up this far. */
+    private static final double SWITCH_DEG = 20;
+    /** A smaller difference between the switch and zero is left alone. */
+    private static final double CORRECT_DEG = 3;
+    /** The arm cannot be this far outside its limits: then zero is wrong. */
+    private static final double OUTSIDE_DEG = 20;
 
     private final ArmIO io;
     private final ArmInputs inputs = new ArmInputs();
     private final KineticMechanismControl control;
     private final Homing homing = new Homing();
+    private final BottomSwitch bottomSwitch = new BottomSwitch();
+    /** False after an auto ended with an error: the arm then stays off instead of homing. */
+    private boolean mayHome = true;
     private final EncoderWatch encoderWatch = new EncoderWatch();
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament link;
@@ -192,12 +200,17 @@ public class Arm {
         control.gains().gravity(KineticGains.Gravity.COSINE)
                 .cosineZero(RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG, 180 / Math.PI);
         applyGains();
-        if (zeroKnown) {
+        if (ZERO.known() && ZERO.carryOver(firstTicks(), SLACK_DEG * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG)) {
             homing.markHomed();
             encoderWatch.restart(true);
         }
         view = Kinetic.mechanismView(NAME, DRAW_SIZE_IN, DRAW_SIZE_IN);
         link = view.root("Pivot", DRAW_SIZE_IN / 2, DRAW_SIZE_IN / 2).ligament("Arm", DRAW_LENGTH_IN, 0).weight(6);
+    }
+
+    private double firstTicks() {
+        io.updateInputs(inputs);
+        return inputs.positionTicks;
     }
 
     // ------------------------------------------------------------------------------------------------ commands
@@ -209,6 +222,7 @@ public class Arm {
      */
     public void goTo(Setpoint s) {
         if (s == null) return;
+        mayHome = true;
         setpoint = s;
         goalDeg = Double.NaN;
         control.goTo(s.degrees());
@@ -217,9 +231,17 @@ public class Arm {
     /** Moves to an angle in degrees, kept inside {@code MIN_DEG} to {@code MAX_DEG}. NaN is ignored. */
     public void goTo(double degrees) {
         if (Double.isNaN(degrees) || Double.isInfinite(degrees)) return;
+        mayHome = true;
         setpoint = null;
         goalDeg = degrees;
         control.goTo(degrees);
+    }
+
+    /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
+    public void holdStill() {
+        if (homing.homed()) goTo(position());
+        else stop();
+        mayHome = false;
     }
 
     /** Stops driving the motor now (it brakes) and forgets the target. Homing still runs on the next update(). */
@@ -262,14 +284,32 @@ public class Arm {
 
     /** Forgets zero, so the next update() homes again (for example after a gear slipped). */
     public void rehome() {
-        zeroKnown = false;
+        mayHome = true;
+        homeAgain();
+    }
+
+    private void homeAgain() {
+        ZERO.forget();
         control.stop();
         homing.restart();
     }
 
+    /**
+     * The count or the height is impossible, so zero is wrong: a hub that lost power for a moment counts from 0 again.
+     * Homing finds zero, so the mechanism moves down slowly, and then goes on to its goal.
+     */
+    private void loseZero() {
+        homeAgain();
+        try {
+            Kinetic.log("warn", NAME, "The encoder count started again or does not fit, so it homes again.");
+        } catch (RuntimeException ignored) {
+            // the log line is a courtesy
+        }
+    }
+
     /** Forgets the zero carried between OpModes, so the next Arm built homes (tests; a new robot). */
     public static void forgetZero() {
-        zeroKnown = false;
+        ZERO.forget();
     }
 
     // ------------------------------------------------------------------------------------------------ every loop
@@ -283,7 +323,35 @@ public class Arm {
         Kinetic.inputs(NAME, inputs);
         boolean bottom = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH && inputs.limitPressed;
         double batt = MechanismBattery.orNominal(inputs.batteryVolts);
+        double perUnit = RobotConstants.Mechanisms.Arm.TICKS_PER_DEG;
+        if (homing.homed()) {
+            SavedZero.Check count = ZERO.check(KineticCommands.nowS(), inputs.positionTicks, SLACK_DEG * perUnit,
+                    3 * RobotConstants.Mechanisms.Arm.MAX_VELOCITY * perUnit);
+            BottomSwitch.Says says = bottomSwitch.step(KineticCommands.nowS(), bottom, inputs.positionTicks, SWITCH_DEG * perUnit);
+            if (says == BottomSwitch.Says.STUCK) {
+                giveUp(BottomSwitch.stuckMessage(NAME));
+                draw();
+                return;
+            }
+            double at = (inputs.positionTicks - ZERO.ticks()) / perUnit;
+            if (says == BottomSwitch.Says.ZERO_HERE && Math.abs(at) > CORRECT_DEG) {
+                correctZero(inputs.positionTicks);
+            } else if (count == SavedZero.Check.WAIT) {
+                send(0); // one failed read, or a count that started again: the next loops tell
+                draw();
+                return;
+            } else if (count == SavedZero.Check.LOST
+                    || at < Math.min(0, RobotConstants.Mechanisms.Arm.MIN_DEG) - OUTSIDE_DEG
+                    || at > RobotConstants.Mechanisms.Arm.MAX_DEG + OUTSIDE_DEG) {
+                loseZero();
+            }
+        }
         if (!homing.homed()) {
+            if (!mayHome) {
+                send(0);
+                draw();
+                return;
+            }
             Homing.State s = homing.step(KineticCommands.nowS(), RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH,
                     bottom, inputs.velocityTicks, RobotConstants.Mechanisms.Arm.HOME_STALL_TPS,
                     RobotConstants.Mechanisms.Arm.HOME_STALL_S, RobotConstants.Mechanisms.Arm.HOME_TIMEOUT_S);
@@ -304,12 +372,12 @@ public class Arm {
         control.tolerance(RobotConstants.Mechanisms.Arm.TOLERANCE_DEG).limitReverse(bottom);
         if (setpoint != null) control.goTo(setpoint.degrees());
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
-        double power = control.update(inputs.positionTicks - zeroTicks, inputs.velocityTicks, inputs.batteryVolts);
+        double power = control.update(inputs.positionTicks - ZERO.ticks(), inputs.velocityTicks, inputs.batteryVolts);
         double gravityVolts = RobotConstants.Mechanisms.Arm.KG
                 * Math.cos(Math.toRadians(control.position() - RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG));
         if (encoderWatch.stuck(KineticCommands.nowS(), inputs.positionTicks, power * batt, gravityVolts,
                 EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG))) {
-            giveUp();
+            giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH));
         } else {
             send(power * batt); // the motor gets power times the battery volts the IO reported
         }
@@ -317,15 +385,14 @@ public class Arm {
     }
 
     /**
-     * Switches the arm off because its encoder does not count (or the arm is jammed): nobody knows its angle, so zero is
+     * Switches the arm off for this reason (its encoder does not count, for example): nobody knows its angle, so zero is
      * forgotten too. The motor gets no power and brakes. A brake only slows a raised arm: a heavy one can swing down by
      * itself, so keep hands away. It stays off until {@link #rehome()} or the next OpMode.
      */
-    private void giveUp() {
-        zeroKnown = false;
+    private void giveUp(String why) {
+        ZERO.forget();
         control.stop();
-        homing.fail(EncoderWatch.message(NAME,
-                RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH));
+        homing.fail(why);
         send(0);
     }
 
@@ -341,10 +408,17 @@ public class Arm {
                 RobotConstants.Mechanisms.Arm.KG);
     }
 
+    /** The switch says that this is the bottom, whatever the count says. */
+    private void correctZero(double ticks) {
+        ZERO.set(ticks);
+        encoderWatch.restart(true);
+        control.stop(); // forgets the last position, so the jump to zero is not read as motion
+    }
+
     private void setZero(double ticks) {
-        zeroTicks = ticks;
-        zeroKnown = true;
+        ZERO.set(ticks);
         homing.markHomed();
+        bottomSwitch.homed();
         encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }

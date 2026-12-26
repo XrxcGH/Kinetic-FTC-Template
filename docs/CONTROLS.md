@@ -44,7 +44,7 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 | `OPERATOR_SCORE` | `SCORE` | The lift and arm go to their score setpoints and the flywheel spins up. The piece is released once everything is at its target. |
 | `OPERATOR_STOW` | `STOW` | The lift and arm go to stow, the turret faces forward, the flywheel stops, the intake holds a piece it has, and the claw closes. |
 | `OPERATOR_EJECT` (held) | `EJECT` | The intake runs out and the claw opens. Releasing the button stows. |
-| `OPERATOR_REHOME` | `IDLE` | Hold the button for 1 second, so an accidental press cannot lower a raised lift. Everything stops. Then the lift and the arm move slowly down to their bottom stops to find zero. It also switches a mechanism on again after a problem. Keep hands away. |
+| `OPERATOR_REHOME` | `IDLE` | Hold the button for 1 second, so an accidental press cannot lower a raised lift. During INIT, holding it sets the turret's zero instead. Everything stops. Then the lift and the arm move slowly down to their bottom stops to find zero. It also switches a mechanism on again after a problem. Keep hands away. |
 
 A mechanism that is off (`ENABLED` is false, or its device was missing) is skipped. The rows describe the shipped example. The table in `Superstructure.java` is the one to change for your game.
 

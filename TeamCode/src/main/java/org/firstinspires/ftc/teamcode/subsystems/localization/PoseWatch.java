@@ -26,8 +26,14 @@ final class PoseWatch {
     static final double MAX_TURN_RAD_PER_S = 15;
     static final double JUMP_SLACK_IN = 2;
     static final double JUMP_SLACK_RAD = 0.3;
-    /** After a bad read, the robot may have moved as far as it can in this time, and no farther. */
-    static final double AFTER_BAD_READ_MS = 50;
+    /**
+     * After a bad read, the robot may have moved as far as a fast one drives and turns in the time since the last good
+     * read, and no farther than in this time: else a wrong number would only have to stay until it becomes possible. A
+     * gyro that starts again at zero while the robot faces 90 degrees stays impossible.
+     */
+    static final double AFTER_BAD_READ_MS = 150;
+    static final double FAST_IN_PER_S = 90;
+    static final double FAST_RAD_PER_S = 8;
 
     private enum State { WAITING, TRUSTED, LOST }
 
@@ -48,10 +54,9 @@ final class PoseWatch {
             if (Double.isNaN(now[i]) || Double.isInfinite(now[i])) return "the sensor gave no number for the pose";
         }
         if (!checkJump || (state == State.WAITING && !expected)) return null;
-        double dt = state == State.TRUSTED ? sinceGoodS(nowMs) : LOST_AFTER_MS / 1000;
         double moved = Math.hypot(now[0] - before[0], now[1] - before[1]);
         double turned = Math.abs(DeadWheelMath.wrap(now[2] - before[2]));
-        if (moved > MAX_SPEED_IN_PER_S * dt + JUMP_SLACK_IN || turned > MAX_TURN_RAD_PER_S * dt + JUMP_SLACK_RAD) {
+        if (!canRoll(moved, nowMs) || !canTurn(turned, nowMs)) {
             return "the pose jumped farther than the robot can drive (did the sensor lose power?)";
         }
         return null;
@@ -62,23 +67,19 @@ final class PoseWatch {
      * start again at zero look like a huge step.
      */
     boolean canRoll(double inches, double nowMs) {
-        double dt = sinceGoodS(nowMs);
-        return Math.abs(inches) <= MAX_SPEED_IN_PER_S * dt + JUMP_SLACK_IN;
+        return Math.abs(inches) <= possible(MAX_SPEED_IN_PER_S, FAST_IN_PER_S, nowMs) + JUMP_SLACK_IN;
     }
 
     /** Whether the robot can have turned this far (radians) since the last good read. */
     boolean canTurn(double rad, double nowMs) {
-        double dt = sinceGoodS(nowMs);
-        return Math.abs(rad) <= MAX_TURN_RAD_PER_S * dt + JUMP_SLACK_RAD;
+        return Math.abs(rad) <= possible(MAX_TURN_RAD_PER_S, FAST_RAD_PER_S, nowMs) + JUMP_SLACK_RAD;
     }
 
-    /**
-     * The time since the last good read in seconds. After a bad read it counts as a short time: else a wrong number would
-     * only have to stay long enough to become possible.
-     */
-    private double sinceGoodS(double nowMs) {
+    /** How far the robot can have come since the last good read, at {@code top} speed, or {@code fast} after a bad read. */
+    private double possible(double top, double fast, double nowMs) {
+        if (state != State.TRUSTED) return top * LOST_AFTER_MS / 1000;
         double ms = Math.max(0, nowMs - lastGoodMs);
-        return (badReads == 0 ? ms : Math.min(ms, AFTER_BAD_READ_MS)) / 1000;
+        return (badReads == 0 ? top * ms : fast * Math.min(ms, AFTER_BAD_READ_MS)) / 1000;
     }
 
     /** A good read. */

@@ -121,6 +121,24 @@ public class PoseWatchTest {
         assertTrue(watch.lost());
     }
 
+    /** 70 in/s and 5 rad/s through a glitch of 100, 150, and 200 ms. */
+    @Test
+    public void aFastRobotSurvivesAGlitch() {
+        for (int gap = 100; gap <= 200; gap += 50) {
+            now = 1000;
+            good(1);
+            double start = now;
+            watch.bad(start + gap / 3.0, "a glitch");
+            watch.bad(start + gap * 2 / 3.0, "a glitch");
+            assertTrue(gap + " ms", watch.trusted());
+            double in = 0.07 * gap;
+            assertTrue(gap + " ms", watch.canRoll(in, start + gap));
+            assertTrue(gap + " ms", watch.canTurn(0.005 * gap, start + gap));
+            assertNull(watch.implausible(new double[3], new double[]{in, 0, 0.005 * gap}, start + gap, true));
+            watch.good(start + gap);
+        }
+    }
+
     @Test
     public void afterThePoseIsSetTheSensorMustAgreeWithIt() {
         double[] set = {60, 12, 1.57};

@@ -74,7 +74,6 @@ public class Intake {
         private final CRServo right;
         private final DistanceSensor sensor;
         private final MechanismBattery battery;
-        private double lastPower = Double.NaN;
 
         /** Finds and sets up the intake's devices from RobotConstants. */
         public IntakeIOHardware(HardwareMap hardwareMap) {
@@ -100,8 +99,7 @@ public class Intake {
 
         @Override
         public void setPower(double power) {
-            if (power == lastPower) return; // each write costs bus time
-            lastPower = power;
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             if (motor != null) {
                 motor.setPower(power);
             } else {
