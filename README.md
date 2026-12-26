@@ -6,7 +6,7 @@ A starter robot project for FIRST Tech Challenge, written in Java for Android St
 
 Everything you change is in one file, `RobotConstants.java`. One state machine, `Superstructure`, runs every mechanism, so drivers and autos ask for a job ("intake", "score") and do not move each mechanism themselves.
 
-**New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes about three hours from nothing to a robot that drives and runs an auto.
+**New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes three to four hours from nothing to a robot that drives and runs an auto.
 
 **Which copy to use:** Kinetic's **New project…** gives you the copy that fits your Kinetic app. By hand, press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
 
@@ -21,6 +21,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 - [Adding or removing a mechanism](#adding-or-removing-a-mechanism)
 - [Dependencies](#dependencies)
 - [First-setup checklist](#first-setup-checklist)
+- [Updating your copy](#updating-your-copy)
 - [Moving to next season](#moving-to-next-season)
 - [Credits](#credits)
 
@@ -82,6 +83,8 @@ TeamCode/libs/            the Kinetic test kit, used by the tests
 docs/                     the guides listed above
 ```
 
+In a project with its own Java package, the first folder has your package's name instead of `org/firstinspires/ftc/teamcode`.
+
 Kinetic copies its robot library into `com/kinetic` and replaces it when the library updates, so keep your own code outside that folder.
 
 ## The single constants file
@@ -99,7 +102,7 @@ Kinetic copies its robot library into `com/kinetic` and replaces it when the lib
 | `Vision` | The camera, its position on the robot, and pose correction. |
 | `Field` | The default alliance. |
 | `Controls` | Deadbands and the buttons. |
-| `Auto` | The auto to run when nobody picks one. |
+| `Auto` | The auto to run when nobody picks one, and how long an auto waits for a command. |
 
 The follower's gains, the path limits, the robot's size, and the track width are not here. They are in `kinetic.project.json`, where the Auto Builder and Drive Tuning already read and write them.
 
@@ -156,6 +159,31 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 - [ ] Drive Tuning has run, and its results are written to the code.
 - [ ] The field in the Auto Builder's Project settings (`fieldPreset` in `kinetic.project.json`) and `Field.ALLIANCE` are right.
 - [ ] The unit tests pass.
+
+## Updating your copy
+
+Your project is a copy, so fixes in this template do not reach it by themselves. [The changelog](docs/changelog.md) says what changed. The fixes use each other, so take them all at once:
+
+1. Commit your work in Git, so you can go back.
+2. Let Kinetic update the robot library (Code & Deploy page, **Update Kinetic in this project**).
+3. Get the newest template in another folder, next to your project.
+4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too.
+5. Compare the files that you did change, side by side, and take over the new parts by hand: `Robot.java`, `Superstructure.java`, and `subsystems/mechanisms/`. In Android Studio, select two files in the Project view and press Ctrl+D (Cmd+D on a Mac).
+6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME` and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone.
+7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`.
+8. With your own Java package, change `org.firstinspires.ftc.teamcode` to it in every file you copied, and `org/firstinspires/ftc/teamcode` in `kinetic.template.json`.
+9. Run the unit tests, deploy, and start again with the robot on blocks: [Before anything moves](docs/START_HERE.md#before-anything-moves).
+
+Where the changes of 1.1.0 are:
+
+| Change | Files |
+|---|---|
+| The auto stops without a position sensor | `subsystems/localization/`, `subsystems/drive/`, `Robot.java`, `opmodes/` |
+| Mechanisms with a dead or backward encoder, a wrong zero, or a failed homing | `subsystems/mechanisms/`, `Superstructure.java`, `Robot.java` |
+| Commands with a time limit, and the rehome button | `Superstructure.java`, `opmodes/TeleOpMain.java`, `util/GamepadEdges.java`, `RobotConstants.java` |
+| Drive encoders as a localizer | `subsystems/localization/`, `hardware/` |
+| INIT warnings | `hardware/`, `Robot.java`, `opmodes/` |
+| Camera fixes | `subsystems/vision/`, `subsystems/localization/VisionCorrection.java`, `opmodes/` |
 
 ## Moving to next season
 

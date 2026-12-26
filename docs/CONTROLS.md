@@ -41,7 +41,7 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 | Button | Superstructure state | What the example mechanisms do |
 |---|---|---|
 | `OPERATOR_INTAKE` | `INTAKE` | The lift and arm go to their intake setpoints, the turret faces forward, the intake runs in, and the claw opens. It goes to `STOW` by itself once the intake's sensor sees a game piece. |
-| `OPERATOR_SCORE` | `SCORE` | The lift and arm go to their score setpoints and the flywheel spins up. The piece is released once everything is at its target. |
+| `OPERATOR_SCORE` | `SCORE` | The lift and arm go to their score setpoints and the flywheel spins up. Once everything is at its target, the claw opens. Without a claw nothing lets go of the piece: put your own release (a feeder, a kicker) in `Superstructure.release()`. |
 | `OPERATOR_STOW` | `STOW` | The lift and arm go to stow, the turret faces forward, the flywheel stops, the intake holds a piece it has, and the claw closes. |
 | `OPERATOR_EJECT` (held) | `EJECT` | The intake runs out and the claw opens. Releasing the button stows. |
 | `OPERATOR_REHOME` | `IDLE` | Hold the button for 1 second, so an accidental press cannot lower a raised lift. During INIT, holding it sets the turret's zero instead. Everything stops. Then the lift and the arm move slowly down to their bottom stops to find zero. It also switches a mechanism on again after a problem. Keep hands away. |
@@ -49,6 +49,21 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 A mechanism that is off (`ENABLED` is false, or its device was missing) is skipped. The rows describe the shipped example. The table in `Superstructure.java` is the one to change for your game.
 
 **When the Driver Station shows `Mechanism problem`.** That mechanism is switched off, and the line says why. The others keep working. SCORE does not release the piece while a mechanism it needs is off; use eject. After you fixed the cause, hold `OPERATOR_REHOME` for 1 second. See [When a mechanism switches itself off](TUNING.md#when-a-mechanism-switches-itself-off).
+
+## The indicator light
+
+With a light named `led` in the configuration, it shows what the robot does. When several are true, the lowest row in this table wins.
+
+| Light | Meaning |
+|---|---|
+| White | INIT: ready for START. |
+| Red or blue | Running, for that alliance. |
+| Yellow, blinks 2 times a second | The intake is looking for a piece. |
+| Green | The robot holds a piece (with a piece sensor). |
+| Green, blinks 4 times a second | SCORE is ready: every mechanism is at its target. |
+| Red, blinks 5 times a second | Something is wrong. Read the Driver Station: a mechanism or the camera is off, or the pose is lost. |
+
+Change the colors in `util/LedSignals.java`.
 
 ## One gamepad for both jobs
 

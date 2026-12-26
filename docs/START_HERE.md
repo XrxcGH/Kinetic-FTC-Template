@@ -16,7 +16,7 @@ A first-time path from nothing to a robot that drives and runs an autonomous. Th
 | 10 | Run an auto | 15 min |
 | 11 | Drive in TeleOp | 10 min |
 
-About three hours in total, with a robot that has its drivetrain wired and a Control Hub that is configured.
+Three to four hours in total, with a robot that has its drivetrain wired and a Control Hub that is configured.
 
 ## 1. Install Android Studio and Kinetic
 
@@ -60,15 +60,14 @@ Open `RobotConstants.java`. Each line below is one choice, and the numbers that 
 |---|---|---|
 | `Setup.DRIVE_MOTOR` | The id of your drive gearmotor, from [Drive motor ids](HARDWARE.md#drive-motor-ids), or `sdk`, or `custom` | `gobilda-5203-312` |
 | `Setup.ODOMETRY_POD` | `gobilda-4bar` or `gobilda-swingarm`, or `custom` | `gobilda-4bar` |
-| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, `deadWheels2`, or, for a robot with no odometry sensor, [`driveEncoders`](HARDWARE.md#drive-encoders) | `pinpoint` |
+| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, `deadWheels2`, or, for a robot with no odometry sensor, [`driveEncoders`](HARDWARE.md#drive-encoders). `auto` takes [what is configured](HARDWARE.md#auto) | `pinpoint` |
 | `Drive.WHEEL_DIAMETER_IN` | Your drive wheel's diameter, measured | `4.094` |
 | `Drive.GEAR_RATIO` | Motor turns per wheel turn, for gearing outside the motor | `1.0` |
 
 Two choices are not in `RobotConstants`:
 
 - **The drivetrain.** The shipped drivetrain is mecanum. For a tank drive or an X-drive, open the Auto Builder, then Project settings, then the Robot tab, and change the drivetrain **Type**. That one setting writes `robot.drivetrain` and `holonomic` together in `kinetic.project.json`, which both the robot and the app read. By hand, set `robot.drivetrain` to `tank` in that file, and if it has a top-level `holonomic` line, set it to `false`. A tank drive needs only `frontLeft` and `frontRight` (and `backLeft` and `backRight` together, if it has four motors). An X-drive drives in TeleOp only: its autos plan as a mecanum drive.
-- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam` or `limelight`.
-
+- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam`, `limelight`, or [`auto`](HARDWARE.md#auto).
 
 Motor and encoder directions are checked later, by the Drive Tuning directions test in step 9.
 
@@ -161,7 +160,7 @@ Only then put the robot on the floor, with clear floor on every side. The person
 
 On Drive Tuning, pick **Kinetic starter template** as the drive library. It is offered when the project folder holds `kinetic.template.json`. Work through the tests in the order the page gives. Each result lands in `RobotConstants.java` or `kinetic.project.json` when you apply it, so the next deploy keeps it. [TUNING.md](TUNING.md) has the details for this template.
 
-Do this before the first auto. Until Drive Tuning has run, the project's drive kV is 0 and the follower falls back to speed divided by the top wheel speed. That drives, but it is only approximate.
+Do this before the first auto. Until Drive Tuning has run, the project's drive kV is 0 (a tank drive never uses it) and the follower falls back to speed divided by the top wheel speed. That drives, but it is only approximate.
 
 ## 10. Run an auto
 

@@ -27,7 +27,7 @@ TeleOp and Auto need nothing from Kinetic to run. The INIT report is Driver Stat
 
 1. Write the values you keep into the code. On the Tunables page, filter by **Saved on robot**, press **Write to code** for the ones you want, and **Revert** the rest. A value saved on the robot still applies in competition mode, so a forgotten one would surprise you. See [TUNING.md](TUNING.md#live-tuning).
 2. Save your autos to the project and deploy ([AUTOS.md](AUTOS.md#files)), so the code in Git is what runs.
-3. Run the pre-match self-check on the Test Day page ([TEST_DAY.md](TEST_DAY.md)), and fix anything it finds.
+3. Run the pre-match self-check, and fix anything it finds. It is a checklist of its own, not a part of [TEST_DAY.md](TEST_DAY.md): Kinetic's Test Day page makes it for you.
 4. Turn on competition mode on the robot and on every laptop the team brings.
 
 ### Turn it on

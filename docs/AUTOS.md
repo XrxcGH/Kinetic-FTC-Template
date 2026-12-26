@@ -29,7 +29,7 @@ Both start by running the `stow` command, and both run on an empty field. Positi
 
 Use `Square test` to check the localizer and the follower: the robot should finish where it started (a tank drive: near it). If it ends short or off to a side, run Drive Tuning ([TUNING.md](TUNING.md)).
 
-At START, the auto sets the localizer's pose to the auto's starting pose, so put the robot on the first path's start point with the heading the path expects. The first auto by name runs when nobody picks one, unless `RobotConstants.Auto.DEFAULT_AUTO` names another.
+At START, the auto sets the localizer's pose to the auto's starting pose, so put the robot on the first path's start point with the heading the path expects. The first auto by name runs when nobody picks one, unless `RobotConstants.Auto.DEFAULT_AUTO` names another. When no auto on the robot has that name, INIT shows a warning, because the first auto by name would run instead.
 
 ### Before you use one in a match
 
@@ -41,14 +41,16 @@ An auto calls the robot's mechanisms through named commands. The template regist
 
 | Command | Goes to | Finishes when |
 |---|---|---|
-| `intake` | `INTAKE` | A game piece is held, or at once when the intake has no sensor. |
-| `score` | `SCORE` | The game piece is released, or it gives up (see below). |
+| `intake` | `INTAKE` | A game piece is held, or it gives up (see below). At once when the intake has no sensor. |
+| `score` | `SCORE` | The claw opened, or it gives up (see below). Without a claw nothing lets go of the piece. |
 | `stow` | `STOW` | The lift, arm, and turret are stowed, or it gives up (see below). |
-| `eject` | `EJECT` | No game piece is held, or at once when the intake has no sensor. The rollers keep running. |
+| `eject` | `EJECT` | No game piece is held, or it gives up (see below). At once when the intake has no sensor. The rollers keep running. |
 
 The commands are the same states the operator's buttons use ([CONTROLS.md](CONTROLS.md#operating)). A command whose mechanisms are all off does nothing, and logs one plain line, so an auto never crashes on a mechanism the robot does not have.
 
-`score` and `stow` give up after 5 seconds, and `score` also gives up at once when a mechanism it needs is switched off. The auto then goes on, the log has a warning, and `score` keeps the piece. `intake` and `eject` wait for the piece sensor as long as it takes, so put a time limit around them in the auto.
+Missing a piece is normal, so no command waits forever. Each one gives up after `RobotConstants.Auto.COMMAND_TIMEOUT_S` (5 seconds), and at once when a mechanism it needs is switched off. The auto then goes on, the log has a warning, and `score` keeps the piece. After `intake` gives up, the rollers keep running until the next command. For a shorter limit in one place, put the command in a race group with a wait in the Auto Builder.
+
+`score` only opens the claw. A robot that shoots, or that has no claw, needs its own release: write it in `Superstructure.release()`. Until then, `score` finishes with the piece still inside, and the log says so.
 
 To add a command, add its name to `Superstructure.COMMANDS`, register it in `Superstructure.registerNamedCommands()`, and add it to `namedCommands` in `kinetic.project.json`, so the Auto Builder offers it. The unit test `NamedCommandsTest` fails when an auto, a path's event marker, or the project file names a command that is not registered, or when a registered command is missing from the project file.
 
@@ -79,7 +81,7 @@ Check the Driver Station before each match: it must show the auto and alliance y
 
 ## From the Auto to TeleOp
 
-When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). TeleOp takes it during INIT and, if it is fresh, sets it at START. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
+When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). TeleOp takes it during INIT and, if it is fresh, sets it at once. The position sensor then counts on from there, so you can push or turn the robot during INIT. Do not lift it: a sensor with wheels on the floor cannot see that. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
 
 | Case | What TeleOp does |
 |---|---|

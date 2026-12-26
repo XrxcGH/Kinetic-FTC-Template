@@ -56,10 +56,11 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 - [ ] **5.1** Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
 - [ ] **5.2** The way is clear, and one person is ready to press STOP. Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
 - [ ] **5.3** Run the auto Square test: the robot finishes where it started (a tank drive ends near it, turned about 90 degrees; leave 12 in more floor on every side). It ended ____ in from the start
-- [ ] **5.4** Run it again for the other alliance: it mirrors the paths. Result: ____
+- [ ] **5.4** Put the robot on the mirrored start point, pick the other alliance, and run it again: it mirrors the paths. Result: ____
 - [ ] **5.5** After an auto, INIT "TeleOp" within 30 seconds: field-centric forward is away from the alliance's wall, with no reset heading press
 - [ ] **5.6** Competition mode picker: with competition mode on, gamepad 1's D-pad changes the auto, X picks blue, and B picks red
   You should see: the Auto and Alliance lines change on the Driver Station.
+  Then turn competition mode off again (run Kinetic Competition Mode until it reads OFF). The steps below need Kinetic.
 
 ## 6. Vision
 
@@ -67,7 +68,8 @@ Skip this section when `Vision.ENABLED` is false.
 
 - [ ] **6.1** Run "Vision check". The camera status reads ready: ____
 - [ ] **6.2** Point the camera at a tag. Tags seen lists its id: ____
-- [ ] **6.3** The vision pose and the odometry pose agree within ____ in
+- [ ] **6.3** The vision pose matches the robot's place on the field, measured with a tape: ____ in off
+  Then press A on gamepad 1 and push the robot 2 ft by hand. The odometry pose and the vision pose still agree within ____ in.
 - [ ] **6.4** Pose fusion is on only when the camera position was measured (`Vision.FUSION_ENABLED`)
 
 ## 7. Mechanism bring-up
@@ -140,7 +142,7 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 ## 8. Superstructure
 
 - [ ] **8.1** With each enabled mechanism, press the operator's intake button: the mechanisms go to their intake positions
-- [ ] **8.2** Press score: the mechanisms go to their score positions, and the piece is released once they are there
+- [ ] **8.2** Press score: the mechanisms go to their score positions, and the claw opens once they are there (without a claw: your own release in Superstructure.release() runs)
 - [ ] **8.3** Press stow: the mechanisms go to stow
 - [ ] **8.4** Hold eject: the intake runs out, and releasing it stows
 - [ ] **8.5** A mechanism that is off (disabled, or its device is missing) does not stop the others, and TeleOp lists it on the Mechanisms off line

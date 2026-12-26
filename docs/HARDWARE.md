@@ -79,6 +79,17 @@ The Setup report says where each number came from. See [Setup and the INIT repor
 | `gobilda-4bar` | 19.894 | 505.32 |
 | `gobilda-swingarm` | 13.263 | 336.88 |
 
+## Auto
+
+`Localizer.TYPE` and `Vision.BACKEND` can also be `auto`. The code then takes the first device it finds in the active configuration, and the Setup report says which one, marked `detected`:
+
+| Constant | Looks for, in this order |
+|---|---|
+| `Localizer.TYPE` | A Pinpoint, an OTOS, three dead-wheel encoders, two dead-wheel encoders with the hub IMU, then the drive encoders. |
+| `Vision.BACKEND` | A Limelight 3A, then a webcam. |
+
+Type the id instead when you know it. With `auto`, a sensor that is missing from the configuration is replaced by the next one, and an auto then drives less exactly.
+
 ## Kit presets
 
 Kinetic's New project dialog can apply a kit preset. It writes the lines below once, as plain values, into `RobotConstants` and `kinetic.project.json`. Nothing reads a preset while the robot runs, so a team may edit any line afterwards, and the edit stays. The lines can also be copied by hand. The presets live in `kinetic.template.json`, under `tiers` and `chassisPresets`.
