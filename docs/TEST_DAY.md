@@ -9,8 +9,10 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 - [ ] **1.1** The battery is charged: ____ V (12.6 V or more is good)
   <!-- kinetic-check: battery-rest -->
 - [ ] **1.2** Wires, connectors, and the battery strap are secure, and nothing rubs on a moving part
-- [ ] **1.3** The robot is on blocks or has room to move, and you know how to stop it (practice it once)
+- [ ] **1.3** The robot is on blocks, and every drive wheel turns freely
   > **STOP** if anyone is unsure how to stop the robot. Use the Driver Station's stop, and practice it before the first drive.
+- [ ] **1.4** Hands, hair, sleeves, and cables are away from the wheels and the mechanisms, and everybody knows that the robot will move
+- [ ] **1.5** One person holds the Driver Hub, ready to press STOP, and does nothing else: ____
 
 ## 2. Connect and INIT
 
@@ -31,15 +33,17 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 3. Drive
 
-- [ ] **3.1** START "TeleOp" and drive forward, back, left, and right slowly: every wheel turns the right way
+- [ ] **3.1** On blocks: START "TeleOp" and push the left stick forward a little. Every wheel turns forward. Press STOP while they turn: they stop at once
+  If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
+  At START, an enabled lift or arm moves down by itself.
+- [ ] **3.2** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
   You should see: the robot goes where the left stick points.
-  If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test.
-- [ ] **3.2** Turn in place both ways: the right stick turns the robot the way it is pushed
-- [ ] **3.3** Slow mode (right trigger by default) makes the robot slower while it is held
-- [ ] **3.4** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
-- [ ] **3.5** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
-- [ ] **3.6** STOP works from the Driver Station and from Kinetic
-- [ ] **3.7** Drive Tuning was run with this battery set: yes or no ____
+- [ ] **3.3** Turn in place both ways: the right stick turns the robot the way it is pushed
+- [ ] **3.4** Slow mode (right trigger by default) makes the robot slower while it is held
+- [ ] **3.5** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
+- [ ] **3.6** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
+- [ ] **3.7** STOP works from the Driver Station and from Kinetic
+- [ ] **3.8** Drive Tuning was run with this battery set: yes or no ____
 
 ## 4. Localizer
 
@@ -50,7 +54,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 ## 5. Autonomous
 
 - [ ] **5.1** Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
-- [ ] **5.2** Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
+- [ ] **5.2** The way is clear, and one person is ready to press STOP. Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
 - [ ] **5.3** Run the auto Square test: the robot finishes where it started (a tank drive ends near it, turned about 90 degrees; leave 12 in more floor on every side). It ended ____ in from the start
 - [ ] **5.4** Run it again for the other alliance: it mirrors the paths. Result: ____
 - [ ] **5.5** After an auto, INIT "TeleOp" within 30 seconds: field-centric forward is away from the alliance's wall, with no reset heading press
@@ -68,7 +72,7 @@ Skip this section when `Vision.ENABLED` is false.
 
 ## 7. Mechanism bring-up
 
-For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Skip the sections for mechanisms the robot does not have.
+For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Start each one low and with nothing in it, keep hands out of its way and never under a raised lift or arm, and have one person ready to press STOP. Skip the sections for mechanisms the robot does not have.
 
 ### 7.1 Lift
 

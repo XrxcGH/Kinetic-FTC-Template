@@ -144,6 +144,19 @@ The Tunables page shows what a `0` works out to, Drive Tuning checks its measure
 
 Join the robot's Wi-Fi network on the laptop, or plug in a USB cable, then open Kinetic. It connects by itself. If it does not, see [Troubleshooting](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/troubleshooting.md#kinetic-does-not-connect). Open the Dashboard page: Kinetic offers this project's dashboard layout (Setup, Autonomous, TeleOp, and Testing tabs). Use it, or keep your own.
 
+## Before anything moves
+
+From here on the robot moves by itself. Nobody has checked yet which way its motors turn, so expect it to go the wrong way.
+
+1. **Put the robot on blocks**, so that every drive wheel turns freely and touches nothing.
+2. **Clear the area.** Hands, hair, sleeves, and cables stay away from the wheels and from every mechanism. Everybody knows that the robot is about to move.
+3. **Leave the mechanisms off** (`ENABLED = false`) until the drive works. The lift and the arm move down by themselves at the first START.
+4. **One person holds the Driver Hub**, with a finger ready on the STOP button, and does nothing else. If anything looks wrong, that person presses STOP first and asks later.
+5. **Practice STOP once.** On blocks, INIT and START **TeleOp**, push the left stick a little, and press STOP while the wheels turn. They must stop at once.
+6. **Check the wheel directions on blocks**: the left stick forward turns every wheel forward. If one turns backward, flip its `Drive.*_DIRECTION` constant and deploy again.
+
+Only then put the robot on the floor, with clear floor on every side. The person at STOP stays there for steps 9 to 11.
+
 ## 9. Run Drive Tuning
 
 On Drive Tuning, pick **Kinetic starter template** as the drive library. It is offered when the project folder holds `kinetic.template.json`. Work through the tests in the order the page gives. Each result lands in `RobotConstants.java` or `kinetic.project.json` when you apply it, so the next deploy keeps it. [TUNING.md](TUNING.md) has the details for this template.
@@ -152,11 +165,11 @@ Do this before the first auto. Until Drive Tuning has run, the project's drive k
 
 ## 10. Run an auto
 
-The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start, then press START. See [AUTOS.md](AUTOS.md). The two examples are tests, not match autos: see [Before you use one in a match](AUTOS.md#before-you-use-one-in-a-match).
+The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start. This auto drives 24 in, so keep people and things out of that way and well past its end. One person is ready to press STOP. Then press START. See [AUTOS.md](AUTOS.md). The two examples are tests, not match autos: see [Before you use one in a match](AUTOS.md#before-you-use-one-in-a-match).
 
 ## 11. Drive in TeleOp
 
-Choose **TeleOp**, INIT, then START. The driver's controls are in [CONTROLS.md](CONTROLS.md). Point the robot away from the drivers before START, or press the reset heading button, so field-centric forward is right.
+Choose **TeleOp**, INIT, then START, with clear floor and one person ready to press STOP. The driver's controls are in [CONTROLS.md](CONTROLS.md). Point the robot away from the drivers before START, or press the reset heading button, so field-centric forward is right.
 
 ## When something is wrong
 
