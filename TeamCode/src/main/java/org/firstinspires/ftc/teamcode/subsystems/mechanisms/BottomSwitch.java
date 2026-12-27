@@ -32,6 +32,12 @@ final class BottomSwitch {
         pressed = false;
     }
 
+    /** The hub did not answer: a press must last again before it counts. */
+    void noReading() {
+        first = false;
+        pressed = false;
+    }
+
     /** One loop; {@code farTicks} is how far a healthy switch can stay pressed while the mechanism goes up. */
     Says step(double nowS, boolean nowPressed, double ticks, double farTicks) {
         boolean atOnce = first;

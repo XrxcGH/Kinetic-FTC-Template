@@ -74,6 +74,7 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
+- The hub did not answer for a while, and the count is not the same as before. The Driver Station then shows `Homing`. A lift that did not move, and whose hub kept its power, goes on without homing.
 
 A pressed limit switch also corrects a wrong zero. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
 

@@ -231,11 +231,15 @@ public class TeleOpMain extends OpMode {
         telemetry.addData("Vision", robot.vision().status());
     }
 
-    /** The Driver Station lines for mechanisms that could not start or were switched off (TeleOp and Auto). */
+    /** The Driver Station lines for hubs that do not answer, and mechanisms that are off or home again (TeleOp and Auto). */
     static void addProblem(Telemetry telemetry, Robot robot) {
         if (!robot.offMechanisms().isEmpty()) telemetry.addData("Mechanisms off", robot.offMechanisms());
+        String hub = robot.hubProblem();
+        if (!hub.isEmpty()) telemetry.addData("Hub problem", hub);
         String problem = robot.superstructure().problem();
         if (!problem.isEmpty()) telemetry.addData("Mechanism problem", problem);
+        String notice = robot.superstructure().notice();
+        if (!notice.isEmpty()) telemetry.addData("Homing", notice);
     }
 
     /**
@@ -260,6 +264,7 @@ public class TeleOpMain extends OpMode {
         if (robot.turret() == null) return;
         double angle = robot.turret().readAngle();
         telemetry.addData("Turret", robot.turret().problem() != null ? robot.turret().problem()
+                : Double.isNaN(angle) ? "no reading, because its hub does not answer"
                 : String.format(Locale.US, "%.0f deg from forward. Wrong? Turn it to face forward and hold %s on the "
                 + "operator's gamepad for 1 second.", angle, RobotConstants.Controls.OPERATOR_REHOME));
     }

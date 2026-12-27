@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 
 /**
  * A turret that turns left and right from facing forward, in degrees counterclockwise (seen from above), kept between
@@ -53,7 +54,7 @@ public class Turret {
 
     /** The turret's hardware: its motor's encoder, the battery, and the motor. */
     public interface TurretIO {
-        /** The motor's encoder position in ticks (never reset). */
+        /** The motor's encoder position in ticks (never reset); NaN while its hub does not answer. */
         double positionTicks();
 
         /** The motor's encoder velocity in ticks per second. */
@@ -69,6 +70,7 @@ public class Turret {
     /** The turret's motor and battery on the robot. Throws if the configured name is missing. */
     public static final class TurretIOHardware implements TurretIO {
         private final DcMotorEx motor;
+        private final HubReads hub;
         private final MechanismBattery battery;
 
         /** Finds and sets up the turret's motor from RobotConstants. */
@@ -77,17 +79,18 @@ public class Turret {
             motor.setDirection(RobotConstants.Mechanisms.Turret.DIRECTION);
             motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER); // no encoder reset: zero carries over
             motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            hub = HubReads.of(motor);
             battery = new MechanismBattery(hardwareMap);
         }
 
         @Override
         public double positionTicks() {
-            return motor.getCurrentPosition();
+            return hub.orNaN(motor.getCurrentPosition());
         }
 
         @Override
         public double velocityTicksPerSec() {
-            return motor.getVelocity();
+            return hub.orNaN(motor.getVelocity());
         }
 
         @Override
@@ -123,6 +126,9 @@ public class Turret {
     private static final double OUTSIDE_DEG = 30;
     static final String ZERO_LOST = "switched off: its angle is not known, because the encoder count started again or the "
             + "turret was turned. Turn it to face forward, then press INIT again";
+
+    static final String NO_READING = "switched off: its hub does not answer, so its angle is not known. Check the hub's "
+            + "cables, turn the turret to face forward, then press INIT again";
 
     private final TurretIO io;
     private final KineticMechanismControl control;
@@ -238,7 +244,13 @@ public class Turret {
 
     /** Makes the current angle 0 degrees. Only with the turret facing forward. */
     public void zeroHere() {
-        ZERO.set(io.positionTicks());
+        double ticks = io.positionTicks();
+        if (Double.isNaN(ticks)) {
+            problem = NO_READING;
+            ZERO.forget();
+            return;
+        }
+        ZERO.set(ticks);
         problem = null;
         encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
@@ -253,7 +265,7 @@ public class Turret {
 
     /**
      * During INIT: reads the angle, in degrees from forward, and moves nothing. The Driver Station shows it, so a turret
-     * that did not face forward when zero was set is seen before START.
+     * that did not face forward when zero was set is seen before START. NaN while its hub does not answer.
      */
     public double readAngle() {
         double ticks = io.positionTicks();
@@ -264,6 +276,12 @@ public class Turret {
     /** Whether this count can be used now; switches the turret off when zero is wrong. */
     private boolean checkCount(double ticks) {
         if (problem != null) return false;
+        if (Double.isNaN(ticks)) { // its hub does not answer; the next count shows whether zero is still right
+            ZERO.noReading();
+            encoderWatch.noReading();
+            control.stop(); // forgets the last position; the goal is sent again when the hub answers
+            return false;
+        }
         double perDeg = RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
         SavedZero.Check count = ZERO.check(KineticCommands.nowS(), ticks, SLACK_DEG * perDeg, FASTEST_DEG_PER_S * perDeg);
         if (count == SavedZero.Check.WAIT) return false;

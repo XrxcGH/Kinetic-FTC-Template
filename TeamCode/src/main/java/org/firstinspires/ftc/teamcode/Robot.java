@@ -8,12 +8,12 @@ import com.kinetic.auto.KineticFrames;
 import com.kinetic.auto.KineticProject;
 import com.kinetic.core.AutoFiles;
 import com.kinetic.core.KineticCore;
-import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.hardware.Backends;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.hardware.SetupTopics;
@@ -53,7 +53,7 @@ import java.util.List;
  * is missing logs one plain line and stays off, so INIT never crashes on it); the indicator light; and the
  * {@link Superstructure} over the mechanisms that were built.
  *
- * <p>{@link #update()}, once per loop, in this order: one {@code clearBulkCache()} per hub, before any read; the
+ * <p>{@link #update()}, once per loop, in this order: one bulk read of each hub, before any other read; the
  * localizer's update; vision's update; the drive's and (after {@link #start}) each mechanism's update, which also
  * publishes its topics, then the superstructure's automatic steps; {@link RobotState} (with the match-wide alliance,
  * {@code Kinetic.alliance()}); the localizer's, vision's, and the superstructure's publishes, and the Setup topic of
@@ -80,10 +80,16 @@ public final class Robot {
      */
     static final double START_WAIT_S = 0.5;
 
-    /** One hub's bulk cache (a LynxModule on the robot, a fake in unit tests). */
+    /** One hub, whose motors and switches are read all at once ({@link HubReads} on the robot, a fake in unit tests). */
     public interface Hub {
-        /** Forgets the cached bulk read, so the next read asks the hub again. */
-        void clearBulkCache();
+        /** Reads the whole hub now. Until the next call, its motors and switches give these numbers. */
+        void read();
+
+        /** Whether the hub answered the last {@link #read()}. */
+        boolean answers();
+
+        /** Its name in the configuration. */
+        String name();
     }
 
     /**
@@ -97,7 +103,7 @@ public final class Robot {
          */
         SetupReport setup();
 
-        /** Every hub, already in MANUAL bulk caching. */
+        /** Every hub, read once. */
         Hub[] hubs();
 
         /** The localizer. */
@@ -164,6 +170,7 @@ public final class Robot {
     private final double[] measuredMotion = new double[3];
     private double startWaitS;
     private String loggedProblem = "";
+    private boolean hubWasSilent;
 
     // ------------------------------------------------------------------------------------------------ building
 
@@ -344,7 +351,8 @@ public final class Robot {
 
     /** Once per loop: reads every sensor once, runs the mechanisms, publishes, and ends the loop (class comment). */
     public void update() {
-        for (int i = 0; i < hubs.length; i++) hubs[i].clearBulkCache();
+        for (int i = 0; i < hubs.length; i++) hubs[i].read();
+        watchHubs();
 
         localizer.update();
         vision.update();
@@ -372,6 +380,29 @@ public final class Robot {
 
         showLights();
         kineticLoop.run();
+    }
+
+    /** Logs one line when a hub stops answering, so the reason can be read after the match too. */
+    private void watchHubs() {
+        boolean silent = hubSilent();
+        if (silent && !hubWasSilent) logProblem(hubProblem());
+        hubWasSilent = silent;
+    }
+
+    private boolean hubSilent() {
+        for (int i = 0; i < hubs.length; i++) if (!hubs[i].answers()) return true;
+        return false;
+    }
+
+    /** Which hub does not answer and what to check, for the Driver Station; empty when they all do. */
+    public String hubProblem() {
+        for (int i = 0; i < hubs.length; i++) {
+            if (!hubs[i].answers()) {
+                return hubs[i].name() + " does not answer, so its motors and sensors are off. Check its power cable and its "
+                        + "data cable.";
+            }
+        }
+        return "";
     }
 
     /** Logs one line when the pose is lost after START, so the reason can be read after the match too. */
@@ -447,6 +478,7 @@ public final class Robot {
                     vision.stop();
                 } finally {
                     leds.update(KineticCommands.nowS());
+                    HubReads.close();
                 }
             }
         }
@@ -486,12 +518,12 @@ public final class Robot {
     }
 
     /**
-     * True when an enabled mechanism or camera could not start, a mechanism was switched off, the camera stopped
-     * answering for a second, or the localizer's pose is not trusted.
+     * True when an enabled mechanism or camera could not start, a mechanism was switched off, a hub does not answer, the
+     * camera stopped answering for a second, or the localizer's pose is not trusted.
      */
     public boolean fault() {
         return faultAtInit || localizer.poseLost() || !superstructure.problem().isEmpty()
-                || vision.failed();
+                || vision.failed() || hubSilent();
     }
 
     // ------------------------------------------------------------------------------------------------ parts
@@ -581,7 +613,7 @@ public final class Robot {
         return offReasons;
     }
 
-    /** How many hubs are bulk cached. */
+    /** How many hubs are read. */
     public int hubCount() {
         return hubs.length;
     }
@@ -604,7 +636,7 @@ public final class Robot {
                 Thread.currentThread().interrupt(); // STOP was pressed
                 break;
             }
-            for (int i = 0; i < hubs.length; i++) hubs[i].clearBulkCache();
+            for (int i = 0; i < hubs.length; i++) hubs[i].read();
             localizer.update();
             waited = (System.nanoTime() - begin) / 1e9;
         }
@@ -666,19 +698,7 @@ public final class Robot {
 
         @Override
         public Hub[] hubs() {
-            List<LynxModule> modules = hardwareMap.getAll(LynxModule.class);
-            Hub[] out = new Hub[modules.size()];
-            for (int i = 0; i < out.length; i++) {
-                final LynxModule module = modules.get(i);
-                module.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
-                out[i] = new Hub() {
-                    @Override
-                    public void clearBulkCache() {
-                        module.clearBulkCache();
-                    }
-                };
-            }
-            return out;
+            return HubReads.open(hardwareMap);
         }
 
         /** The localizer the setup's selection names, with the setup's resolved pod ticks. */

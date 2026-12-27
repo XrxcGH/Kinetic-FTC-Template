@@ -222,7 +222,7 @@ public class MecanumDrive implements Drive {
     @Override
     public void update() {
         io.readVelocities(velocities);
-        for (int i = 0; i < 4; i++) if (velocities[i] != 0) counted[i] = true;
+        for (int i = 0; i < 4; i++) if (Math.abs(velocities[i]) > 0) counted[i] = true; // NaN: no reading
         if (mecanum.isVolts() && (!batteryRead
                 || ++loopsSinceBattery >= Math.max(1, RobotConstants.Drive.BATTERY_EVERY_LOOPS))) {
             batteryRead = true;

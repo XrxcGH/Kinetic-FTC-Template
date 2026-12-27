@@ -24,7 +24,7 @@ public interface DriveIO {
 
     /**
      * Reads the four wheel velocities in encoder ticks per second into {@code out} (length 4 or more), in wheel order.
-     * A wheel with no encoder reads 0.
+     * A wheel with no encoder reads 0, and a wheel whose hub does not answer "not a number".
      */
     void readVelocities(double[] out);
 

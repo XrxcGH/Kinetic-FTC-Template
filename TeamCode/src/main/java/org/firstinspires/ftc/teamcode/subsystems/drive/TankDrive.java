@@ -171,7 +171,7 @@ public class TankDrive implements Drive {
     @Override
     public void update() {
         io.readVelocities(velocities);
-        for (int i = 0; i < 4; i++) if (velocities[i] != 0) counted[i] = true;
+        for (int i = 0; i < 4; i++) if (Math.abs(velocities[i]) > 0) counted[i] = true; // NaN: no reading
         if (telemetry == null) return;
         telemetry.wheels(powers[DriveIO.FRONT_LEFT], powers[DriveIO.FRONT_RIGHT])
                 .wheelVelocities(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT),

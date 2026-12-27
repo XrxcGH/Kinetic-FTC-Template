@@ -13,6 +13,7 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 
 /**
  * A motor-driven arm that swings up from a bottom stop, in degrees, written in the IO layer shape: the hardware is
@@ -107,6 +108,8 @@ public class Arm {
     public static final class ArmIOHardware implements ArmIO {
         private final DcMotorEx motor;
         private final DigitalChannel limit;
+        private final HubReads hub;
+        private final HubReads limitHub;
         private final MechanismBattery battery;
         private double batteryVolts = Double.NaN;
         private double motorVolts;
@@ -123,16 +126,18 @@ public class Arm {
             } else {
                 limit = null;
             }
+            hub = HubReads.of(motor);
+            limitHub = limit == null ? hub : HubReads.of(limit);
             battery = new MechanismBattery(hardwareMap);
         }
 
         @Override
         public void updateInputs(ArmInputs inputs) {
-            inputs.positionTicks = motor.getCurrentPosition();
-            inputs.velocityTicks = motor.getVelocity();
+            inputs.positionTicks = hub.orNaN(motor.getCurrentPosition());
+            inputs.velocityTicks = hub.orNaN(motor.getVelocity());
             batteryVolts = battery.volts();
             inputs.batteryVolts = batteryVolts;
-            inputs.limitPressed = limit != null
+            inputs.limitPressed = limit != null && limitHub.answers()
                     && limit.getState() == RobotConstants.Mechanisms.Arm.LIMIT_PRESSED_STATE;
             inputs.motorVolts = motorVolts;
         }
@@ -174,6 +179,8 @@ public class Arm {
     private final BottomSwitch bottomSwitch = new BottomSwitch();
     /** False after an auto ended with an error: the arm then stays off instead of homing. */
     private boolean mayHome = true;
+    /** Zero was lost while the arm was in use, and it is not found again yet. */
+    private boolean zeroLost;
     private final EncoderWatch encoderWatch = new EncoderWatch();
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament link;
@@ -277,9 +284,12 @@ public class Arm {
         };
     }
 
-    /** Sets zero at the angle read in the last update(). Only with the arm resting on its bottom stop. */
+    /**
+     * Sets zero at the angle read in the last update(). Only with the arm resting on its bottom stop. Does nothing while
+     * its hub does not answer.
+     */
     public void zeroHere() {
-        setZero(inputs.positionTicks);
+        if (!Double.isNaN(inputs.positionTicks)) setZero(inputs.positionTicks);
     }
 
     /** Forgets zero, so the next update() homes again (for example after a gear slipped). */
@@ -296,15 +306,31 @@ public class Arm {
 
     /**
      * The count or the height is impossible, so zero is wrong: a hub that lost power for a moment counts from 0 again.
-     * Homing finds zero, so the mechanism moves down slowly, and then goes on to its goal.
+     * No power in this loop. From the next one on, homing finds zero, so the mechanism moves down slowly, and then goes on
+     * to its goal.
      */
     private void loseZero() {
         homeAgain();
+        zeroLost = true;
+        send(0);
         try {
             Kinetic.log("warn", NAME, "The encoder count started again or does not fit, so it homes again.");
         } catch (RuntimeException ignored) {
             // the log line is a courtesy
         }
+    }
+
+    /**
+     * The hub does not answer, so there is no count, no speed, and no switch. No power, and nothing is decided from what
+     * was read before: the next count shows whether zero is still right.
+     */
+    private void noReading() {
+        ZERO.noReading();
+        homing.noReading();
+        bottomSwitch.noReading();
+        encoderWatch.noReading();
+        control.stop(); // forgets the last position; the goal is sent again when the hub answers
+        send(0);
     }
 
     /** Forgets the zero carried between OpModes, so the next Arm built homes (tests; a new robot). */
@@ -324,6 +350,11 @@ public class Arm {
         boolean bottom = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH && inputs.limitPressed;
         double batt = MechanismBattery.orNominal(inputs.batteryVolts);
         double perUnit = RobotConstants.Mechanisms.Arm.TICKS_PER_DEG;
+        if (Double.isNaN(inputs.positionTicks)) {
+            noReading();
+            draw();
+            return;
+        }
         if (homing.homed()) {
             SavedZero.Check count = ZERO.check(KineticCommands.nowS(), inputs.positionTicks, SLACK_DEG * perUnit,
                     3 * RobotConstants.Mechanisms.Arm.MAX_VELOCITY * perUnit);
@@ -337,13 +368,15 @@ public class Arm {
             if (says == BottomSwitch.Says.ZERO_HERE && Math.abs(at) > CORRECT_DEG) {
                 correctZero(inputs.positionTicks);
             } else if (count == SavedZero.Check.WAIT) {
-                send(0); // one failed read, or a count that started again: the next loops tell
+                send(0); // the next loops tell whether the count started again
                 draw();
                 return;
             } else if (count == SavedZero.Check.LOST
                     || at < Math.min(0, RobotConstants.Mechanisms.Arm.MIN_DEG) - OUTSIDE_DEG
                     || at > RobotConstants.Mechanisms.Arm.MAX_DEG + OUTSIDE_DEG) {
                 loseZero();
+                draw();
+                return;
             }
         }
         if (!homing.homed()) {
@@ -393,6 +426,7 @@ public class Arm {
         ZERO.forget();
         control.stop();
         homing.fail(why);
+        zeroLost = false;
         send(0);
     }
 
@@ -418,6 +452,7 @@ public class Arm {
     private void setZero(double ticks) {
         ZERO.set(ticks);
         homing.markHomed();
+        zeroLost = false;
         bottomSwitch.homed();
         encoderWatch.restart(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
@@ -452,6 +487,13 @@ public class Arm {
     /** Why the arm is switched off, in plain words for the Driver Station; null when all is well. */
     public String problem() {
         return homing.problem();
+    }
+
+    /** What the arm does while it looks for its zero again, for the Driver Station; null otherwise. */
+    public String notice() {
+        if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
+        return mayHome ? "its angle is not known any more, so it homes again. It moves down slowly: keep hands away"
+                : "its angle is not known any more, so it gets no power";
     }
 
     /** The arm's angle in degrees above zero (from the last update). */

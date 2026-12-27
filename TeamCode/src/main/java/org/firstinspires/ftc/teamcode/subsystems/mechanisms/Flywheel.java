@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.util.Units;
 
 /**
@@ -59,7 +60,7 @@ public class Flywheel {
 
     /** The flywheel's hardware: the encoder on the first motor, the battery, and the motors. */
     public interface FlywheelIO {
-        /** The first motor's encoder position in ticks. */
+        /** The first motor's encoder position in ticks; NaN while its hub does not answer. */
         double positionTicks();
 
         /** The first motor's encoder velocity in ticks per second. */
@@ -76,6 +77,7 @@ public class Flywheel {
     public static final class FlywheelIOHardware implements FlywheelIO {
         private final DcMotorEx motor;
         private final DcMotorEx follower;
+        private final HubReads hub;
         private final MechanismBattery battery;
 
         /** Finds and sets up the flywheel's motors from RobotConstants. */
@@ -85,6 +87,7 @@ public class Flywheel {
                     ? motor(hardwareMap, RobotConstants.Hardware.FLYWHEEL_FOLLOWER,
                     RobotConstants.Mechanisms.Flywheel.FOLLOWER_DIRECTION)
                     : null;
+            hub = HubReads.of(motor);
             battery = new MechanismBattery(hardwareMap);
         }
 
@@ -98,12 +101,12 @@ public class Flywheel {
 
         @Override
         public double positionTicks() {
-            return motor.getCurrentPosition();
+            return hub.orNaN(motor.getCurrentPosition());
         }
 
         @Override
         public double velocityTicksPerSec() {
-            return motor.getVelocity();
+            return hub.orNaN(motor.getVelocity());
         }
 
         @Override
@@ -237,7 +240,14 @@ public class Flywheel {
         control.tolerance(perSecond(RobotConstants.Mechanisms.Flywheel.TOLERANCE_RPM));
         double rpm = targetRpm();
         if (!Double.isNaN(rpm)) control.velocity(perSecond(rpm));
-        double p = control.update(io.positionTicks(), io.velocityTicksPerSec(), io.batteryVolts());
+        double ticks = io.positionTicks();
+        if (Double.isNaN(ticks)) { // its hub does not answer; the count may start again at 0
+            control.stop();
+            pushSinceS = Double.NaN;
+            send(0);
+            return;
+        }
+        double p = control.update(ticks, io.velocityTicksPerSec(), io.batteryVolts());
         if (problem == null) problem = findProblem(KineticCommands.nowS(), control.appliedVolts());
         send(problem == null ? p : 0);
         wheel.speed(rpm()).targetSpeed(rpm);

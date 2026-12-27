@@ -7,6 +7,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 
 import java.util.List;
 
@@ -26,6 +27,7 @@ public final class DriveIOHardware implements DriveIO {
     /** Null for a tank drive with no back pair (likewise {@link #backRight}). */
     private final DcMotorEx backLeft;
     private final DcMotorEx backRight;
+    private final HubReads[] hubs = new HubReads[4];
     private final List<VoltageSensor> voltageSensors;
 
     /** Finds and sets up the four drive motors; throws if a configuration name is missing, as the SDK does. */
@@ -54,6 +56,10 @@ public final class DriveIOHardware implements DriveIO {
             backRight = motor(hardwareMap, RobotConstants.Hardware.BACK_RIGHT,
                     RobotConstants.Drive.BACK_RIGHT_DIRECTION);
         }
+        hubs[FRONT_LEFT] = HubReads.of(frontLeft);
+        hubs[FRONT_RIGHT] = HubReads.of(frontRight);
+        hubs[BACK_LEFT] = backLeft == null ? hubs[FRONT_LEFT] : HubReads.of(backLeft);
+        hubs[BACK_RIGHT] = backRight == null ? hubs[FRONT_RIGHT] : HubReads.of(backRight);
         voltageSensors = hardwareMap.getAll(VoltageSensor.class);
     }
 
@@ -89,6 +95,7 @@ public final class DriveIOHardware implements DriveIO {
         out[FRONT_RIGHT] = frontRight.getVelocity();
         out[BACK_LEFT] = backLeft != null ? backLeft.getVelocity() : 0;
         out[BACK_RIGHT] = backRight != null ? backRight.getVelocity() : 0;
+        for (int i = 0; i < hubs.length; i++) out[i] = hubs[i].orNaN(out[i]);
     }
 
     /** The lowest positive reading among the hubs' voltage sensors (the battery sags at the busiest hub), else NaN. */

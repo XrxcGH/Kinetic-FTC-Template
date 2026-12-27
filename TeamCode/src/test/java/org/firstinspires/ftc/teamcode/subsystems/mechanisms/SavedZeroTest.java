@@ -93,6 +93,27 @@ public class SavedZeroTest {
         assertSame(SavedZero.Check.WAIT, read(0.02, Double.NaN));
     }
 
+    /** After a silent hub, only the same count proves that nothing was lost, however long a loop took. */
+    @Test
+    public void afterAGapTheCountMustBeTheSame() {
+        standAt(1900);
+        zero.noReading();
+        assertSame("it did not move", SavedZero.Check.GOOD, read(0.25, 1900));
+        zero.noReading();
+        assertSame("the hub counts from 0 again", SavedZero.Check.LOST, read(0.25, 0));
+        standAt(1900);
+        zero.noReading();
+        assertSame("it moved while nobody looked", SavedZero.Check.LOST, read(0.02, 1700));
+        standAt(0);
+        zero.noReading();
+        assertSame("at the bottom, 0 is right either way", SavedZero.Check.GOOD, read(0.25, 0));
+        zero.set(-1900); // up at a count of about 0: a hub that lost power shows the same
+        assertSame(SavedZero.Check.GOOD, read(0.02, -1900));
+        for (double t = -1900; t <= 0; t += 50) assertSame(SavedZero.Check.GOOD, read(0.02, t));
+        zero.noReading();
+        assertSame(SavedZero.Check.LOST, read(0.25, 0));
+    }
+
     @Test
     public void betweenTwoOpModesItMustStayInPlace() {
         standAt(1000);

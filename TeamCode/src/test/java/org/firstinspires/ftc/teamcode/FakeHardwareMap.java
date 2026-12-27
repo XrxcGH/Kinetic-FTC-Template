@@ -28,6 +28,9 @@ import java.util.TreeSet;
  * its encoder with its direction, as the SDK's motors do.
  */
 public final class FakeHardwareMap {
+    /** The connection of the hub that every fake device is plugged into. */
+    public static final String HUB = "a fake hub; module 2";
+
     private final Map<String, Object> devices = new LinkedHashMap<String, Object>();
 
     public final HardwareMap map = new HardwareMap(null, null) {
@@ -178,6 +181,7 @@ public final class FakeHardwareMap {
         if (name.equals("equals")) return proxy == args[0];
         if (name.equals("hashCode")) return System.identityHashCode(proxy);
         if (name.equals("toString") || name.equals("getDeviceName")) return "fake device";
+        if (name.equals("getConnectionInfo")) return HUB + "; port 0";
         if (method.getReturnType() == void.class) return null;
         throw new UnsupportedOperationException("The fake device has no " + name);
     }

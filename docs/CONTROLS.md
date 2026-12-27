@@ -48,6 +48,8 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 A mechanism that is off (`ENABLED` is false, or its device was missing) is skipped. The rows describe the shipped example. The table in `Superstructure.java` is the one to change for your game.
 
+**When the Driver Station shows `Hub problem`.** That hub does not answer, so its motors and sensors are off. Check its power cable and its data cable. When it answers again, the lift and the arm may move down slowly to find zero again (`Homing`): keep hands away.
+
 **When the Driver Station shows `Mechanism problem`.** That mechanism is switched off, and the line says why. The others keep working. SCORE does not release the piece while a mechanism it needs is off; use eject. After you fixed the cause, hold `OPERATOR_REHOME` for 1 second. See [When a mechanism switches itself off](TUNING.md#when-a-mechanism-switches-itself-off).
 
 ## The indicator light

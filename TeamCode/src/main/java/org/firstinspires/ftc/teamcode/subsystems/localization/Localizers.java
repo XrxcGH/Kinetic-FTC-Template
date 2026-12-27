@@ -13,6 +13,7 @@ import com.qualcomm.robotcore.hardware.IMU;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
 
 /**
@@ -98,11 +99,14 @@ public final class Localizers {
     /**
      * An encoder read through a motor port. The SDK flips a motor's encoder with the motor's direction, so that is
      * undone first: the drive's motor directions never change a dead wheel, and {@code direction} alone decides it
-     * (REVERSE when the encoder counts down while rolling forward or left).
+     * (REVERSE when the encoder counts down while rolling forward or left). A read throws while the hub does not answer,
+     * so the localizer keeps the last pose.
      */
     public static Encoder motorEncoder(final DcMotorEx motor, final DcMotorSimple.Direction direction) {
+        final HubReads hub = HubReads.of(motor);
         return new Encoder() {
             private double sign() {
+                if (!hub.answers()) throw new IllegalStateException(hub.name() + " does not answer");
                 double raw = motor.getDirection() == DcMotorSimple.Direction.REVERSE ? -1 : 1;
                 return direction == DcMotorSimple.Direction.REVERSE ? -raw : raw;
             }

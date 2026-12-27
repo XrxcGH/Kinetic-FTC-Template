@@ -78,6 +78,15 @@ final class EncoderWatch {
         settle();
     }
 
+    /** The hub did not answer: what the encoder did meanwhile says nothing about it. */
+    void noReading() {
+        withPush = 0;
+        ticksBefore = Double.NaN;
+        lastTicks = Double.NaN;
+        lastS = Double.NaN;
+        settle();
+    }
+
     private void settle() {
         pushed = 0;
         pushS = 0;

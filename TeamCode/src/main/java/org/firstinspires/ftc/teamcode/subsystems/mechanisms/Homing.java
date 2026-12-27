@@ -107,6 +107,11 @@ final class Homing {
         return state;
     }
 
+    /** The hub did not answer: a mechanism that seemed to stand still did not have to, so homing times it from the start. */
+    public void noReading() {
+        if (state == State.HOMING) restart();
+    }
+
     /** Zero is known (a zero carried over from an earlier OpMode, or set by hand). */
     public void markHomed() {
         state = State.HOMED;

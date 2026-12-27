@@ -24,7 +24,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Robot.update() on fakes: one clearBulkCache per hub before the first read, the localizer before vision before the
+ * Robot.update() on fakes: one read per hub before the first read, the localizer before vision before the
  * publishes, the mechanisms only after START, one Kinetic.loop() per update and last, setPose resetting vision with the
  * localizer (directly and through the drive the autos use), stop, and no allocation per loop.
  */
@@ -109,21 +109,21 @@ public class RobotUpdateOrderTest {
     // ------------------------------------------------------------------------------------------------ order
 
     @Test
-    public void eachHubIsClearedOnceBeforeTheFirstRead() {
+    public void eachHubIsReadOnceBeforeTheFirstSensor() {
         Robot r = started();
         assertEquals(2, r.hubCount());
         for (int loop = 0; loop < 3; loop++) {
             parts.events.clear();
             update(r);
             List<String> e = parts.events;
-            assertEquals("hub 0, once per loop", 1, parts.count("hub0.clearBulkCache"));
-            assertEquals("hub 1, once per loop", 1, parts.count("hub1.clearBulkCache"));
-            int clears = Math.max(e.indexOf("hub0.clearBulkCache"), e.indexOf("hub1.clearBulkCache"));
-            assertEquals("the clears come first", 1, clears);
+            assertEquals("hub 0, once per loop", 1, parts.count("hub0.readAll"));
+            assertEquals("hub 1, once per loop", 1, parts.count("hub1.readAll"));
+            int hubsRead = Math.max(e.indexOf("hub0.readAll"), e.indexOf("hub1.readAll"));
+            assertEquals("the hubs are read first", 1, hubsRead);
             for (int i = 0; i < e.size(); i++) {
                 String event = e.get(i);
                 if (event.endsWith(".read") || event.equals("localizer.update")) {
-                    assertTrue(event + " after the clears", i > clears);
+                    assertTrue(event + " after the hubs", i > hubsRead);
                 }
             }
         }
@@ -326,6 +326,22 @@ public class RobotUpdateOrderTest {
         } catch (Exception e) {
             return -1;
         }
+    }
+
+    @Test
+    public void aSilentHubIsNamedAndLightsTheFaultLight() {
+        Robot r = started();
+        update(r);
+        assertEquals("", r.hubProblem());
+        assertFalse(r.fault());
+        parts.hubs[1].answers = false;
+        update(r);
+        assertTrue(r.hubProblem(), r.hubProblem().startsWith("a fake hub does not answer"));
+        assertTrue(r.fault());
+        parts.hubs[1].answers = true;
+        update(r);
+        assertEquals("", r.hubProblem());
+        assertFalse(r.fault());
     }
 
     /**

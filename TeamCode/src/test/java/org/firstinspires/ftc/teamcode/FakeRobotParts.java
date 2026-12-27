@@ -263,14 +263,25 @@ final class FakeRobotParts implements Robot.Parts {
 
     final class FakeHub implements Robot.Hub {
         private final String event;
+        boolean answers = true;
 
         FakeHub(int index) {
-            event = "hub" + index + ".clearBulkCache";
+            event = "hub" + index + ".readAll";
         }
 
         @Override
-        public void clearBulkCache() {
+        public void read() {
             record(event);
+        }
+
+        @Override
+        public boolean answers() {
+            return answers;
+        }
+
+        @Override
+        public String name() {
+            return "a fake hub";
         }
     }
 
