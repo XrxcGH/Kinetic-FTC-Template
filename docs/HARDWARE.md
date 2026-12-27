@@ -130,10 +130,18 @@ What it checks while the robot runs:
 |---|---|
 | `roll the robot to check its encoders; no count yet from ...` | Shown at INIT until each wheel has turned. Roll the robot by hand: the names go away. A name that stays has no encoder signal. |
 | `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. |
-| `error: the encoder of ... counts backward` | That wheel rolled 3 in against its motor. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. Then set the pose again: INIT, or the reset heading button in TeleOp. |
+| `error: the encoder of ... counts backward` | That wheel rolled 9 in against its motor, about as fast as the motor turns. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. If all of them are right, another robot pushed this one. Then set the pose again: INIT, or the reset heading button in TeleOp. |
 | `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
 
-An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Two swapped encoder cables look right while the robot drives straight ahead: they show when it strafes or turns. Test each new auto with room around the robot. TeleOp keeps driving.
+An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first: in simulated autos 6 to 18 in on most legs, up to about 3 ft on some diagonal legs, and up to 2 ft with loops of 250 ms. When the hub IMU does not turn, it turns about 90 degrees first. Test each new auto with room around the robot. TeleOp keeps driving.
+
+**Swapped encoder cables.** What shows depends on the two motors:
+
+- One on the left and one on the right: noticed on the first straight leg.
+- Both on the same side: the robot drives straight ahead correctly, and the error shows when it strafes or turns. On a tank drive this swap does no harm.
+- On an exact 45 degree leg, a swapped pair can take up to about 7 ft to show, or it does no harm on that leg and shows on the next one.
+
+**Pushes.** Another robot that pushes yours sideways or back does not stop the auto in most cases. In a simulation of 60 random pushes, 1 to 4 looked like a broken encoder and ended the auto. After any push the wheels may have slipped, so the pose can be wrong.
 
 ## When the position sensor drops out
 
@@ -160,7 +168,7 @@ Good to know:
 - A robot that stands still never loses its pose. An auto on blocks does: the wheels roll and the pose stands still, so it stops after 12 to 18 in of wheel travel. An auto that pushes against a wall with spinning wheels stops for the same reason.
 - Before the check notices a dead wheel, the robot can drive a few feet the wrong way. Roll the robot by hand before each match and watch the pose.
 - A wheel is only judged when the auto asks it to roll. A dead sideways wheel is not noticed while the auto drives straight ahead, and on a tank drive it is never noticed.
-- Motion slower than 8 in/s, or a leg shorter than 12 in, is not judged. The auto then ends normally, although the robot may stand in the wrong place. When a wheel did not count at the end of an auto, the Kinetic log has a warning.
+- With an odometry sensor or dead wheels, motion slower than 8 in/s, or a leg shorter than 12 in, is not judged. The auto then ends normally, although the robot may stand in the wrong place. When a wheel did not count at the end of an auto, the Kinetic log may have a warning. There is none after a very short leg (about 6 in). With `driveEncoders`, slow and short autos are judged too.
 - Without drive encoders, the code cannot tell a robot that pushes a wall from a robot with a dead wheel. It stops the auto in both cases. Drive encoders help with a Pinpoint or an OTOS. With dead wheels they are not used, because dead wheels often take their ports.
 - "Counts the wrong way" can also mean that the drive motors turn the wrong way. Check both.
 - These checks were tested on a laptop with the SDK's own sensor drivers, not with a real sensor. Test them on your robot, on blocks: start an auto and unplug the sensor. Keep hands away from the wheels.

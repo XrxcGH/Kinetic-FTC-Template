@@ -74,9 +74,16 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
-- The hub did not answer for a while, and the count is not the same as before. The Driver Station then shows `Mechanism note`. A lift that did not move, and whose hub kept its power, goes on without homing.
+- The hub did not answer for longer than 0.1 seconds, and the count is not the same as before. The Driver Station then shows `Mechanism note`. A lift that did not move, and whose hub kept its power, goes on without homing. One lost reading, or a few in a row, changes nothing.
 
-A restart of the hub close to zero can go unnoticed, because the count then looks almost right. With a loop of 20 ms, the error can be up to 1 in (lift), 6 degrees (arm), or 7 degrees (turret). With a slow loop of 100 ms it can be up to 3 in, 21 degrees, or 27 degrees. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
+A restart of the hub close to zero can go unnoticed, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
+
+| | At rest | In a fast move |
+|---|---|---|
+| Loops of 20 ms | 1 in, 6 degrees, and 7 degrees | 1.5 in, 10 degrees, and 12 degrees |
+| Loops of 100 ms | 3 in, 21 degrees, and 27 degrees | 8 in, 54 degrees, and 56 degrees |
+
+When readings were lost too, it can be off by up to 3 in, 20 degrees, and 22 degrees, also with fast loops. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
 
 A pressed limit switch also corrects a wrong zero, but only when the mechanism really comes down to it. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
 
@@ -86,7 +93,7 @@ With `HAS_LIMIT_SWITCH`, the switch ends the homing. Without it, homing ends whe
 
 ### When a mechanism switches itself off
 
-A lift that cannot count its own height is dangerous: it pushes until something stops it. So the lift, the arm, the turret, and the flywheel watch their encoders. When the motor pushes and the encoder stands still or counts the wrong way, the motor gets no power any more, and the Driver Station shows `Mechanism problem` with the reason. Check, in this order:
+A lift that cannot count its own height is dangerous: it pushes until something stops it. So the lift, the arm, the turret, and the flywheel watch their encoders. When the motor pushes and the encoder keeps standing still or counts the wrong way, the motor gets no power any more, and the Driver Station shows `Mechanism problem` with the reason. Check, in this order:
 
 1. The encoder cable, at the motor and at the hub. For "counts the wrong way": the motor's two power wires may be swapped.
 2. Whether the mechanism is jammed, or the goal is past its end stop.
@@ -98,7 +105,22 @@ A mechanism whose code throws an exception is switched off the same way. An exce
 
 A raised lift or arm that is switched off only has the motor brake. The brake slows it, but a heavy one can still come down by itself. Keep hands out from under it.
 
-The watch has limits. Once the encoder has counted, a push of less than 2 volts more than before does not switch the motor off, because a heavy load looks the same. Instead, when the encoder stands still before the goal for half a second, the motor only holds the weight, and the Driver Station shows `Mechanism note`. If the mechanism then sinks, it was healthy and only needed the push. It gets the push back and is not stopped this way again in that OpMode, unless it stops very suddenly. With slow loops (100 ms), a mechanism whose encoder dies on the way can still touch its end stop before the push ends. **Press STOP when a mechanism moves past its goal.** A turret that a driver turns with a stick is only watched above 3 volts. The intake has no such watch. All of this was tested with simulated mechanisms, not on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
+**When something holds a mechanism.** The code cannot tell a dead encoder from a lift that a person or a game piece holds: in both cases the motor pushes, and the count stands still. So it does what is safe for both:
+
+1. It works out how far the push would have moved the mechanism. At 3/4 of the way to the goal, or at 6% of the whole travel, it pauses. The motor then only holds the weight, and the Driver Station shows `Mechanism note`.
+2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and at once when you press the button again. When the encoder counts, the move goes on.
+3. When three tries did not help and the mechanism still wants a hard push (3 volts or more), it is switched off. That is about 4 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long.
+
+The limits of this, measured with simulated mechanisms and the example constants:
+
+- With loops up to 100 ms, a lift or a turret whose encoder dies stops before its end stop. With loops of 250 ms, a lift in a fast move can still touch its top.
+- An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
+- A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again. When its encoder is dead, do not: each press gives another short push, and enough of them take the arm over the top.
+- With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
+- A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused.
+- An encoder that counts backward is noticed only until it counted the right way once.
+
+**Press STOP when a mechanism moves past its goal.** A turret that a driver turns with a stick is only watched above 3 volts. The intake has no such watch. None of this was tried on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
 
 ## Vision
 
@@ -106,13 +128,15 @@ Turn on `Vision.ENABLED`, pick `Vision.BACKEND`, and measure the camera's positi
 
 To check it, run the **Vision check** OpMode with a tag in view:
 
-1. Measure where the robot stands on the field, and compare it with the `Vision pose` line. They should agree within an inch or two.
+1. Measure where the robot stands on the field, and compare it with the `Vision pose` line. They should agree within an inch or two, and the heading within a few degrees.
 2. Press A on gamepad 1. That sets the odometry pose, which starts at 0, to the vision pose.
 3. Push the robot 2 ft by hand, with a tag still in view. The two poses should still agree.
 
+In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier.
+
 Turn on `Vision.FUSION_ENABLED` only after the camera position is right. With it off, vision never moves the localizer. The Kinetic app shows the fused pose beside the odometry pose, so you can compare them first.
 
-With fusion on, the first tag also corrects the heading. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
+With fusion on and a webcam, the first tag also corrects the heading. A Limelight takes the heading from the odometry, so it cannot correct it: the robot must start at the pose its auto says. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
 
 ## A tuning loop that works
 
