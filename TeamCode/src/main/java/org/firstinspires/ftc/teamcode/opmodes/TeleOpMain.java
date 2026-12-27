@@ -72,6 +72,7 @@ public class TeleOpMain extends OpMode {
         driver = new GamepadEdges(gamepad1);
         operator = new GamepadEdges(operatorGamepad(gamepad1, gamepad2));
         handedOff = PoseHandoff.take(KineticCommands.nowS(), handoff);
+        forwardIsField = handedOff;
         mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
     }
@@ -92,6 +93,7 @@ public class TeleOpMain extends OpMode {
             robot.setPose(handoff[0], handoff[1], handoff[2]);
             poseSet = true;
         }
+        if (poseSet) watchForward(robot.driveHeadingRad() - visionTurnSinceReset()); // the app can reset it in INIT too
         mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
     }
@@ -102,8 +104,7 @@ public class TeleOpMain extends OpMode {
         operator.reset();
         if (!poseSet) startPose(robot, handedOff, handoff);
         PoseHandoff.clear(); // from now on it is old; before START, the driver may press INIT once more
-        forwardIsField = handedOff;
-        turnAtReset = robot.visionTurnRad();
+        if (!handedOff) turnAtReset = robot.visionTurnRad();
         robot.start(RobotState.Mode.TELEOP);
     }
 
@@ -113,6 +114,10 @@ public class TeleOpMain extends OpMode {
         operator.update();
         robot.update();
         findPoseAgain(driver, robot);
+        if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) {
+            forwardIsField = false;
+            turnAtReset = robot.visionTurnRad();
+        }
         double heading = robot.driveHeadingRad() - visionTurnSinceReset();
         watchForward(heading);
         mode = drive(driver, robot.drive(), robot.localizer().headingLost(), heading, gamepad1.left_stick_x,
@@ -132,10 +137,6 @@ public class TeleOpMain extends OpMode {
      * pose came from the Auto), a fix makes it better, so it is 0.
      */
     private double visionTurnSinceReset() {
-        if (driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING)) {
-            forwardIsField = false;
-            turnAtReset = robot.visionTurnRad();
-        }
         return forwardIsField ? 0 : robot.visionTurnRad() - turnAtReset;
     }
 

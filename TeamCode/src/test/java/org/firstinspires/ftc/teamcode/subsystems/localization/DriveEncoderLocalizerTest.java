@@ -526,6 +526,100 @@ public class DriveEncoderLocalizerTest {
         assertNamesABackwardEncoder(tank);
     }
 
+    /** The check that TEST_DAY.md asks for, on blocks: half stick forward, then sideways, for two seconds each. */
+    @Test
+    public void theStickCheckFindsEverySwapAndEveryBackwardEncoder() {
+        double half = 0.5 * project("mecanum").robot.maxWheelSpeedIn * LOOP_MS / 1000;
+        for (String drivetrain : new String[]{"mecanum", "xdrive"}) {
+            for (int fault = -1; fault < 10; fault++) {
+                Bot b = new Bot(drivetrain, 4, null);
+                int[][] pairs = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
+                if (fault >= 6) b.sign[fault - 6] = -1;
+                else if (fault >= 0) swapCables(b, pairs[fault][0], pairs[fault][1]);
+                startAndDrive(b, 100, half, 0, 0);
+                b.powered = false;
+                b.power(0);
+                for (int i = 0; i < 25; i++) b.loop();
+                startAndDrive(b, 100, 0, half / STRAFE, 0);
+                if (fault >= 0) assertNamesABackwardEncoder(b);
+                else assertEquals("drive encoders and the hub IMU", b.loc.status());
+            }
+        }
+    }
+
+    /** The first leg is too short to judge, and then it turns around hard: coasting must not hide the encoders for long. */
+    @Test
+    public void backwardEncodersAreFoundSoonAfterAShortLeg() {
+        int[] coasts = {3, 5, 20}; // loops until it goes back at full speed
+        for (int coast : coasts) {
+            for (Bot b : new Bot[]{new Bot("tank", 2, null), new Bot("tank", 4, null), new Bot("mecanum", 4, null)}) {
+                Arrays.fill(b.sign, -1);
+                drive(b, 3, 1.2, 0, 0);
+                b.powered = false;
+                b.setPowers(-1.2, 0, 0);
+                double back = 0;
+                for (int i = 1; !b.loc.poseLost() && back < 60; i++) {
+                    double in = 1.2 * (1 - 2 * Math.min(1, i / (double) coast));
+                    b.move(in, 0, 0);
+                    if (in < 0) back -= in;
+                }
+                assertNamesABackwardEncoder(b);
+                assertTrue(b.drivetrain + ": " + back, back < 25);
+            }
+        }
+    }
+
+    /** It did not roll yet, and another robot pushes it along a diagonal: two of its wheels rightly stand still. */
+    @Test
+    public void aFirstPushAlongADiagonalIsNotADeadEncoder() {
+        Bot b = new Bot("mecanum", 4, null);
+        b.power(0.3);
+        for (int i = 0; i < 60; i++) {
+            b.wheels[1].roll(-0.15);
+            b.wheels[2].roll(-0.15);
+            b.loop();
+        }
+        assertTrue(b.loc.status(), b.loc.status().startsWith("roll the robot"));
+    }
+
+    /** At little power the motor asks for 10 in/s, and another robot pushes this one back at 22 in/s. */
+    @Test
+    public void aPushFasterThanTheMotorAsksForIsNotABackwardEncoder() {
+        for (Bot b : everyDrivetrain()) {
+            b.power(0.16);
+            double wheel = b.travel(1, 0, 0)[0];
+            for (int i = 0; i < 100; i++) b.move(-0.45 / wheel, 0, 0);
+            assertEquals(b.drivetrain, "drive encoders and the hub IMU", b.loc.status());
+        }
+    }
+
+    /** Two robots push each other: this one slides back in jerks, and only some of them are as fast as its motors ask. */
+    @Test
+    public void aPushInJerksIsNotABackwardEncoder() {
+        for (Bot b : everyDrivetrain()) {
+            b.power(0.5);
+            for (int i = 0; i < 200; i++) b.move(i % 8 < 5 ? -0.5 : -0.1, 0, 0);
+            assertEquals(b.drivetrain, "drive encoders and the hub IMU", b.loc.status());
+        }
+    }
+
+    /** The robot pushes on a wall with one wheel off the floor: that one spins, and the others only creep. */
+    @Test
+    public void oneSpinningWheelAtAWallIsNotAFault() {
+        for (String drivetrain : new String[]{"mecanum", "xdrive"}) {
+            Bot b = new Bot(drivetrain, 4, null);
+            drive(b, 5, 0.8, 0, 0);
+            b.powered = false;
+            b.power(0.6);
+            for (int i = 0; i < 40; i++) {
+                b.wheels[0].roll(0.8);
+                for (int w = 1; w < 4; w++) if (i % 5 == 0) b.wheels[w].roll(0.005);
+                b.loop();
+            }
+            assertEquals("drive encoders and the hub IMU", b.loc.status());
+        }
+    }
+
     /** On a diagonal leg only two wheels get clear power. */
     @Test
     public void aDiagonalLegShowsBackwardEncoders() {

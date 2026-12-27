@@ -49,8 +49,8 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     /** A longer gap between two reads counts as this much, so one slow loop is not mistaken for a stuck encoder. */
     private static final double MAX_LOOP_MS = 100;
     /**
-     * With any power: how far two other wheels roll (one, on a tank with 2 motors) before a wheel that never counted, or that
-     * should roll too, is called stuck. When the others stand still as well, the robot may push on a wall.
+     * With any power: how far two other wheels roll (one, on a tank with 2 motors) before a wheel that should roll too is
+     * called stuck. When the others stand still as well, the robot may push on a wall.
      */
     private static final double OTHERS_ROLL_IN = 6;
     /**
@@ -285,7 +285,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             missing[i] = Math.max(0, missing[i] + says - 10 * Math.abs(rolled[i]));
             if (othersRolled[i] >= SOME_ROLL_IN || missing[i] >= SOME_ROLL_IN) stuckOnly = false;
             if (encoderProblem == null && (missing[i] >= OTHERS_ROLL_IN || standing[i] >= ONE_ROLLS_IN
-                    || !counted[i] && (stuckMs[i] >= STUCK_MS || othersRolled[i] >= OTHERS_ROLL_IN))) {
+                    || !counted[i] && stuckMs[i] >= STUCK_MS)) {
                 encoderProblem = "the encoder of " + wheels[i].name() + " does not count; check its encoder cable";
                 stuckOnly = othersRolled[i] < SOME_ROLL_IN && missing[i] < SOME_ROLL_IN;
             }

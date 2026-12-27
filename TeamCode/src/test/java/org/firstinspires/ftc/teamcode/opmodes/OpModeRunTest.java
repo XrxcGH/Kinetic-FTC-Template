@@ -466,6 +466,38 @@ public class OpModeRunTest {
         }
     }
 
+    /** The same for the app's button during INIT, also when a camera turned the pose before or after it. */
+    @Test
+    public void aForwardThatWasChosenInInitStays() {
+        for (double before : new double[]{0, 45}) {
+            RobotConstants.Vision.FUSION_ENABLED = true;
+            Kinetic.setAlliance("red");
+            PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+            TeleOpMain teleOp = new TeleOpMain();
+            rig = new OpModeRig(teleOp);
+            pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+            rig.init();
+            rig.initLoop(20);
+            Kinetic.resetHeading(); // forward is where the robot faces now, not away from the wall
+            rig.initLoop(3);
+            if (before != 0) {
+                teleOp.builtRobot().localizer().visionCorrection().addCorrection(0, 0, Math.toRadians(before / 4));
+                rig.initLoop(3);
+                Kinetic.resetHeading();
+                rig.initLoop(3);
+            }
+            rig.start();
+            Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+            rig.driver.left_stick_y = -1;
+            rig.loop(5);
+            assertDrivesForward();
+            turnPoseByCamera(teleOp, -90);
+            assertDrivesForward();
+            rig.stop();
+            rig = null;
+        }
+    }
+
     /** STOP before START, and INIT again: the pose from the Auto still counts. After START it does not. */
     @Test
     public void aSecondInitStillKnowsThePoseFromTheAuto() {
