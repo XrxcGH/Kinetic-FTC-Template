@@ -50,6 +50,9 @@ public class SilentHubTest {
         double count;
         boolean silent;
         boolean powerLost;
+        /** Only the data cable is loose: the motor goes on with the power of the last command that arrived. */
+        boolean keepsPower;
+        double lastPower;
         String hitStop;
 
         Rig(String motorName, String switchName, double ticksPerUnit, double kv, double gravity, double bottom, double top) {
@@ -63,8 +66,9 @@ public class SilentHubTest {
         }
 
         void step(double seconds) {
+            if (!silent) lastPower = motor.power;
             for (double t = 0; t < seconds - DT / 2; t += DT) {
-                double volts = silent && powerLost ? 0 : motor.power * BATTERY;
+                double volts = silent && powerLost ? 0 : (silent && keepsPower ? lastPower : motor.power) * BATTERY;
                 double push = volts - gravity;
                 // without power the brake holds it, and it only sinks slowly
                 double wanted = volts == 0 ? -Math.signum(gravity) * 0.3 / kv
@@ -400,6 +404,33 @@ public class SilentHubTest {
         assertTrue(lift.homed());
     }
 
+    /** A loose data cable: the hub keeps its counts and the motor its power, so nothing needs to move afterward. */
+    @Test
+    public void aRaisedMechanismStaysUpWhenOnlyTheDataCableWasLoose() {
+        for (int which = 0; which < 4; which++) {
+            for (double silent : new double[]{0.02, 0.3, 0.33, 0.5, 0.7, 1, 2}) {
+                String name = NAMES[which] + ", silent for " + silent + " s";
+                Part part = build(which);
+                run(part, 1);
+                part.go(true);
+                run(part, 5);
+                double at = rig.position;
+                rig.silent = true;
+                rig.keepsPower = true;
+                rig.show();
+                run(part, silent);
+                rig.silent = false;
+                rig.show();
+                for (int i = 0; i < 250; i++) {
+                    loop(part);
+                    assertEquals(name, at, rig.position, which < 2 ? 0.5 : 3);
+                    assertTrue(name, part.homed());
+                    assertNull(name, part.problem());
+                }
+            }
+        }
+    }
+
     /** Homing without a switch ends when the lift stands still. A silent hub also reads "stands still". */
     @Test
     public void aHubThatGoesSilentDuringHomingDoesNotEndIt() {
@@ -510,6 +541,10 @@ public class SilentHubTest {
 
     @Test
     public void aFlywheelGetsNoPowerAndThenSpinsAgain() {
+        for (int loops : new int[]{1, 15, 25, 50, 100}) flywheelWithASilentHub(loops);
+    }
+
+    private void flywheelWithASilentHub(int loops) {
         RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER = false;
         FakeHardwareMap.Motor motor = hardware.motor(RobotConstants.Hardware.FLYWHEEL);
         final boolean[] silent = {false};
@@ -522,8 +557,8 @@ public class SilentHubTest {
         HubReads.open(hub);
         Flywheel flywheel = new Flywheel(hardware.map);
         flywheel.spinRpm(3000);
-        for (int i = 0; i < 100; i++) {
-            silent[0] = i >= 40 && i < 80;
+        for (int i = 0; i < 60 + loops; i++) {
+            silent[0] = i >= 40 && i < 40 + loops;
             clock.advance(DT);
             motor.rawTicks = silent[0] ? 0 : 1000 + 20 * i;
             motor.rawTicksPerS = silent[0] ? 0 : 1000;

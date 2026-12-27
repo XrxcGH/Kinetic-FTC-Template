@@ -44,6 +44,33 @@ public class SavedZeroTest {
         assertLost(0.02);
     }
 
+    /** After the hub started again, the mechanism still moves a little, so the next counts are not exactly 0. */
+    @Test
+    public void aFewCountsAfterTheRestartDoNotHideIt() {
+        for (double dt : new double[]{0.02, 0.1}) {
+            double near = SLACK / 4 + SPEED * dt; // the limit that the class comment names
+            for (double height : new double[]{near + 45, near + 100, 1500}) {
+                for (double drift : new double[]{-20, -5, 5, 20}) {
+                    standAt(height);
+                    assertSame(SavedZero.Check.WAIT, read(dt, 0));
+                    assertSame(SavedZero.Check.WAIT, read(dt, drift));
+                    assertSame(SavedZero.Check.LOST, read(dt, 2 * drift));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void theProvenDirectionIsForgottenWithTheZero() {
+        zero.set(0);
+        assertFalse(zero.rightWay());
+        zero.rightWay(true);
+        assertTrue(zero.carryOver(0, SLACK));
+        assertTrue(zero.rightWay());
+        zero.forget();
+        assertFalse(zero.rightWay());
+    }
+
     /** With slow loops, three reads must not make the jump possible just because time goes by. */
     @Test
     public void waitingDoesNotMakeAWrongCountPossible() {

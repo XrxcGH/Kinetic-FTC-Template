@@ -12,10 +12,12 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * <p>A hub that did not answer for a while may have lost power, and nobody saw the mechanism meanwhile. After such a gap
  * ({@link #noReading}) the zero is kept only when the count is the same as before: a quarter of the slack at most.
  *
- * <p>What it cannot see: a count that starts again while it was near 0 anyway, or a move by hand smaller than the slack
- * between two OpModes. While an OpMode runs, "near 0" is a quarter of the slack plus the way it can move in one loop: for
- * the example lift 1 inch with loops of 20 ms, and 3 inches with slow loops of 100 ms. The zero is then wrong by that
- * much, until the bottom switch corrects it. No hardware here, so unit tests check every case.
+ * <p>What it cannot see: a move by hand smaller than the slack between two OpModes, and a count that starts again while
+ * it was near 0 anyway, without one failed read. "Near 0" is a quarter of the slack plus the way it can move in one loop.
+ * With loops of 20 ms that is 1 inch for the example lift, 6 degrees for the arm, and 7 degrees for the turret. With slow
+ * loops of 100 ms it is 3 inches, 21 degrees, and 27 degrees. The zero is then wrong by that much. The soft limit may keep
+ * the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit tests check every
+ * case.
  */
 final class SavedZero {
     /** What the newest count says. */
@@ -29,7 +31,7 @@ final class SavedZero {
     }
 
     static final int LOST_AFTER_READS = 3;
-    /** A count this close to 0 may come from a hub that started again. */
+    /** A count this close to 0, or as close as one loop of travel, may come from a hub that started again. */
     static final double NEAR_ZERO_TICKS = 3;
     /** Then the mechanism must be this much closer to where it was (a part of the slack). */
     static final double NEAR_ZERO_SHARE = 0.25;
@@ -48,6 +50,10 @@ final class SavedZero {
     private double loopS;
     /** The hub gave no count in the last loop. */
     private boolean gap;
+    /** The count jumped to about 0. While it stays close to 0, it gets no more room than that first count. */
+    private boolean jumpedToZero;
+    /** The encoder was seen to count the way the motor pushes; kept into the next OpMode with the zero. */
+    private boolean rightWay;
 
     boolean known() {
         return known;
@@ -67,8 +73,17 @@ final class SavedZero {
         gap = false;
     }
 
+    boolean rightWay() {
+        return rightWay;
+    }
+
+    void rightWay(boolean seen) {
+        rightWay = seen;
+    }
+
     void forget() {
         known = false;
+        rightWay = false;
         misfits = 0;
         gap = false;
     }
@@ -116,15 +131,21 @@ final class SavedZero {
             lastS = nowS;
             return Check.GOOD;
         }
-        if (misfits == 0) loopS = Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
+        if (misfits == 0) {
+            loopS = Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
+            jumpedToZero = false;
+        }
+        double planned = maxTicksPerS * NEAR_ZERO_SPEED_SHARE * loopS;
+        double near = slackTicks * NEAR_ZERO_SHARE + planned;
         boolean fits;
         if (Double.isNaN(lastS)) {
             fits = stillFits(ticks, slackTicks);
-        } else if (Math.abs(ticks) <= NEAR_ZERO_TICKS) {
-            fits = Math.abs(ticks - lastTicks) <= slackTicks * NEAR_ZERO_SHARE
-                    + maxTicksPerS * NEAR_ZERO_SPEED_SHARE * loopS;
+        } else if (Math.abs(ticks) <= (jumpedToZero ? near * misfits : Math.max(NEAR_ZERO_TICKS, planned))) {
+            fits = Math.abs(ticks - lastTicks) <= near;
+            jumpedToZero = true;
         } else {
-            fits = Math.abs(ticks - lastTicks) <= slackTicks + maxTicksPerS * loopS;
+            fits = Math.abs(ticks - lastTicks) <= slackTicks
+                    + maxTicksPerS * loopS * (jumpedToZero ? misfits + 1 : 1); // it passed 0 fast, and moved on
         }
         if (fits) {
             lastTicks = ticks;

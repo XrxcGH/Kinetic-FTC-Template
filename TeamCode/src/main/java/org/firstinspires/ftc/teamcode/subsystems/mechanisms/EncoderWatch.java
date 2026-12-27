@@ -22,8 +22,13 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * That is judged only until the encoder counted the right way once, because later it may be a heavy load that sinks.
  *
  * <p>It cannot tell a dead encoder from a mechanism that is jammed, or from gains that are much too weak. The motor should
- * stop for the first two, and the message names all three. A push below {@link #PUSH_VOLTS} is not noticed once the
- * encoder has counted, because it may only be a heavy load.
+ * stop for the first two, and the message names all three. A push below {@link #PUSH_VOLTS} does not switch it off once the
+ * encoder has counted, because it may only be a heavy load, or an arm that leans on something.
+ *
+ * <p>But a small push could still carry a mechanism with a dead encoder to its end stop. So after a while of standing
+ * still, the motor gets only the volts that hold the weight ({@link #easedVolts}). A mechanism that friction holds stays
+ * where it is. One that needs the push sinks a little, its encoder counts, and it gets the push back for good. The next
+ * goal ends the easing.
  * No hardware here, so unit tests check every case.
  */
 final class EncoderWatch {
@@ -48,8 +53,36 @@ final class EncoderWatch {
     static final double BACKWARD_PUSH_VOLTS = 1.0;
     /** A driver's stick has no goal: only a push this hard is watched, because a small one may not move it. */
     static final double STICK_VOLTS = 3.0;
+    /** After standing still this long (seconds) with a push that does not grow, only the weight is held. */
+    static final double EASE_S = 0.5;
+    /**
+     * The same when the encoder stopped at full speed. A mechanism needs time to slow down, so its cable came loose, or
+     * it ran into something.
+     */
+    static final double EASE_AFTER_SUDDEN_STOP_S = 0.2;
+    /** A smaller push than this (volts) moves nothing. */
+    static final double EASE_PUSH_VOLTS = 0.1;
+    /** A push that still grows (kI) gets more time; it grew when it is this many volts more. */
+    private static final double EASE_GROWS_VOLTS = 0.1;
+    /** Slowing down this many times faster than MAX_ACCELERATION is a sudden stop. */
+    private static final double SUDDEN = 1.5;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.1;
+
+    private final double maxTicksPerS2;
+    private boolean eased;
+    /** It sank when only its weight was held, so it needs the push, and its encoder works. */
+    private boolean needsPush;
+    private boolean sudden;
+    private boolean offGoal;
+    private double easeGoal = Double.NaN;
+    private double easeS;
+    private double easePush;
+    private double stillTicks = Double.NaN;
+    private double stepTicks = Double.NaN;
+    /** The speeds in the last two loops (ticks per second). */
+    private double speed;
+    private double speedBefore;
 
     private boolean counted;
     private boolean rightWay;
@@ -59,16 +92,25 @@ final class EncoderWatch {
     private double lastTicks = Double.NaN;
     private double lastMoveVolts;
     private double lastS = Double.NaN;
+    /** How long the last loop took (seconds). */
+    private double loopS;
     private double pushed;
     private double pushS;
 
+    /** {@code maxTicksPerS2} is how fast the mechanism is told to speed up and slow down (ticks per second squared). */
+    EncoderWatch(double maxTicksPerS2) {
+        this.maxTicksPerS2 = maxTicksPerS2 > 0 ? maxTicksPerS2 : Double.POSITIVE_INFINITY;
+    }
+
     /**
      * Starts again, when zero is set. {@code counted} is true when the encoder already worked and the mechanism may be
-     * raised (a zero carried over from the autonomous).
+     * raised (a zero carried over from the autonomous). {@code rightWay} is true only when the encoder was seen to count
+     * the right way ({@link #rightWay()}).
      */
-    void restart(boolean counted) {
+    void restart(boolean counted, boolean rightWay) {
         this.counted = counted;
-        rightWay = counted;
+        this.rightWay = rightWay;
+        needsPush = false;
         backward = false;
         withPush = 0;
         ticksBefore = Double.NaN;
@@ -76,6 +118,12 @@ final class EncoderWatch {
         lastMoveVolts = 0;
         lastS = Double.NaN;
         settle();
+        stopEasing();
+    }
+
+    /** Whether the encoder was seen to count the way the motor pushes. */
+    boolean rightWay() {
+        return rightWay;
     }
 
     /** The hub did not answer: what the encoder did meanwhile says nothing about it. */
@@ -85,6 +133,20 @@ final class EncoderWatch {
         lastTicks = Double.NaN;
         lastS = Double.NaN;
         settle();
+        stopEasing();
+    }
+
+    private void stopEasing() {
+        eased = false;
+        sudden = false;
+        offGoal = false;
+        easeS = 0;
+        easePush = 0;
+        easeGoal = Double.NaN;
+        stillTicks = Double.NaN;
+        stepTicks = Double.NaN;
+        speed = 0;
+        speedBefore = 0;
     }
 
     private void settle() {
@@ -106,6 +168,7 @@ final class EncoderWatch {
     boolean stuck(double nowS, double ticks, double volts, double gravityVolts, double direction) {
         double dt = Double.isNaN(lastS) ? 0 : Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
         lastS = nowS;
+        loopS = dt;
         if (Double.isNaN(lastTicks)) lastTicks = ticks;
         if (countsBackward(ticks, direction, direction * (volts - gravityVolts))) return true;
         boolean moved = Math.abs(ticks - lastTicks) >= MOVED_TICKS;
@@ -116,14 +179,71 @@ final class EncoderWatch {
             settle();
             return false;
         }
-        double push = direction * (volts - lastMoveVolts);
         double hardPush = direction * (volts - gravityVolts);
+        // a mechanism that last moved while it slowed down got less than its weight needs, so its weight never counts
+        double push = direction * (volts - lastMoveVolts);
+        if (counted) push = Math.min(push, hardPush);
         if (hardPush >= HARD_PUSH_VOLTS) push = Math.max(push, hardPush);
         if (push >= (counted ? PUSH_VOLTS : FIRST_PUSH_VOLTS)) {
             pushed += push * dt;
             pushS += dt;
         }
         return pushed >= PUSH_VOLT_SECONDS && pushS >= MIN_PUSH_S;
+    }
+
+    /**
+     * The volts to send, after {@link #stuck} said that the motor may stay on: {@code volts}, or only
+     * {@code gravityVolts} after the encoder stood still for a while. NaN as the goal (a driver's stick) never eases.
+     */
+    double easedVolts(double ticks, double volts, double gravityVolts, double goal, double position,
+            double tolerance) {
+        if (Double.isNaN(goal)) {
+            stopEasing();
+            return volts;
+        }
+        if (!(Math.abs(goal - easeGoal) <= tolerance)) { // also the first goal
+            eased = false;
+            sudden = false;
+            easeS = 0;
+            easePush = 0;
+            easeGoal = goal;
+        }
+        offGoal = direction(goal, position, tolerance) != 0;
+        double push = volts - gravityVolts;
+        double dt = loopS;
+        if (Double.isNaN(stillTicks)) stillTicks = stepTicks = ticks;
+        double step = Math.abs(ticks - stepTicks);
+        stepTicks = ticks;
+        speedBefore = speed;
+        speed = dt > 0 ? step / dt : 0;
+        if (Math.abs(ticks - stillTicks) >= MOVED_TICKS) {
+            if (eased) needsPush = true;
+            eased = false;
+            stillTicks = ticks;
+            easeS = 0;
+            easePush = 0;
+            double fastest = Math.max(speed, speedBefore);
+            sudden = fastest * dt >= MOVED_TICKS && fastest > SUDDEN * 2 * dt * maxTicksPerS2;
+            return volts;
+        }
+        if (eased) return gravityVolts;
+        if (Math.abs(push) < EASE_PUSH_VOLTS) {
+            easeS = 0;
+            return volts;
+        }
+        if (!sudden && Math.abs(push) > Math.abs(easePush) + EASE_GROWS_VOLTS) {
+            easePush = push;
+            easeS = 0;
+        }
+        easeS += dt;
+        eased = sudden ? easeS >= EASE_AFTER_SUDDEN_STOP_S : easeS >= EASE_S && !needsPush;
+        return eased ? gravityVolts : volts;
+    }
+
+    /** What the Driver Station shows while the motor only holds the weight although the goal is not reached; else null. */
+    String notice() {
+        return eased && offGoal ? "it stopped before its goal, and the encoder stands still, so the motor only holds its "
+                + "weight. Check whether something blocks it, then the encoder cable" : null;
     }
 
     private boolean countsBackward(double ticks, double direction, double push) {

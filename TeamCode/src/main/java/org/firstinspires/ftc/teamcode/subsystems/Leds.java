@@ -24,8 +24,8 @@ import org.firstinspires.ftc.teamcode.util.LedSignals;
  * {@link LedSignals.Color#blinkinPattern} instead, through the SDK's {@code RevBlinkinLedDriver}.
  *
  * <p>A light that is not in the active configuration turns the lights off with one plain log line, and every method
- * then does nothing, so the robot runs without one. The position is sent only when it changes (each write costs bus
- * time). No allocation per loop.
+ * then does nothing, so the robot runs without one. The position is sent when it changes, and once a second, because
+ * a hub that lost power for a moment may have forgotten it (each write costs bus time). No allocation per loop.
  */
 public final class Leds {
     /** The name in the Kinetic app's log. */
@@ -41,7 +41,10 @@ public final class Leds {
     private final String offStatus;
     private final LedSignals.Requests requests = new LedSignals.Requests();
     private LedSignals.Signal shown = LedSignals.Signal.OFF;
+    /** A position that did not change is sent again after this long (seconds). */
+    private static final double RESEND_S = 1;
     private double sent = Double.NaN;
+    private double sentAtS;
 
     /**
      * The light named {@code RobotConstants.Hardware.LED}, found in {@code hardwareMap}. A missing light logs one line
@@ -129,8 +132,9 @@ public final class Leds {
         requests.clear();
         if (light == null) return;
         double position = position(shown.colorAt(nowS));
-        if (position == sent) return;
+        if (position == sent && nowS - sentAtS < RESEND_S && nowS >= sentAtS) return;
         sent = position;
+        sentAtS = nowS;
         light.setPosition(position);
     }
 

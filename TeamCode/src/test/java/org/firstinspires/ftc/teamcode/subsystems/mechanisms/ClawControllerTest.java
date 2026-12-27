@@ -14,8 +14,8 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Claw on a fake ClawIO: setpoint selection (live tuned), positions clamped to the claw's limits, a position sent only
- * when it changes, at target MOVE_TIME_S after a change, the auto command, and stop.
+ * Claw on a fake ClawIO: setpoint selection (live tuned), positions clamped to the claw's limits, a position sent in
+ * every loop, at target MOVE_TIME_S after a change, the auto command, and stop.
  */
 public class ClawControllerTest {
     private static final double EPS = 1e-9;
@@ -68,7 +68,7 @@ public class ClawControllerTest {
     }
 
     @Test
-    public void setpointsAreSentOnceAndFollowedLive() {
+    public void setpointsAreSentEveryLoopAndFollowedLive() {
         Claw claw = new Claw(io);
         claw.close();
         step(claw);
@@ -76,7 +76,9 @@ public class ClawControllerTest {
         assertEquals(RobotConstants.Mechanisms.Claw.CLOSED_POSITION, io.position, EPS);
         step(claw);
         step(claw);
-        assertEquals("an unchanged position is not sent again", 1, io.writes);
+        io.position = Double.NaN; // the hub lost power for a moment and forgot it
+        step(claw);
+        assertEquals("sent again without a button", RobotConstants.Mechanisms.Claw.CLOSED_POSITION, io.position, EPS);
 
         claw.open();
         step(claw);
@@ -84,7 +86,6 @@ public class ClawControllerTest {
         RobotConstants.Mechanisms.Claw.OPEN_POSITION = 0.65; // tuned live
         step(claw);
         assertEquals(0.65, io.position, EPS);
-        assertEquals(3, io.writes);
     }
 
     @Test

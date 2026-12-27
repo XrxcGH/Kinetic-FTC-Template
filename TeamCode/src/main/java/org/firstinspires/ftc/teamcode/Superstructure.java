@@ -447,10 +447,11 @@ public final class Superstructure {
         return out == null ? "" : out.toString();
     }
 
-    /** Which mechanisms look for their zero again, for the Driver Station; empty when none does. */
+    /** Which mechanisms look for their zero again or stopped before their goal, for the Driver Station; empty when none did. */
     public String notice() {
         StringBuilder out = problem(null, Lift.NAME, lift == null ? null : lift.notice());
         out = problem(out, Arm.NAME, arm == null ? null : arm.notice());
+        out = problem(out, Turret.NAME, turret == null ? null : turret.notice());
         return out == null ? "" : out.toString();
     }
 

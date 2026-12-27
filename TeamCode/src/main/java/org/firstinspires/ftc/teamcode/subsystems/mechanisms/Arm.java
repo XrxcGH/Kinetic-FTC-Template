@@ -181,7 +181,8 @@ public class Arm {
     private boolean mayHome = true;
     /** Zero was lost while the arm was in use, and it is not found again yet. */
     private boolean zeroLost;
-    private final EncoderWatch encoderWatch = new EncoderWatch();
+    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Arm.MAX_ACCELERATION
+            * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG);
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament link;
     private Setpoint setpoint;
@@ -209,7 +210,7 @@ public class Arm {
         applyGains();
         if (ZERO.known() && ZERO.carryOver(firstTicks(), SLACK_DEG * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG)) {
             homing.markHomed();
-            encoderWatch.restart(true);
+            encoderWatch.restart(true, ZERO.rightWay());
         }
         view = Kinetic.mechanismView(NAME, DRAW_SIZE_IN, DRAW_SIZE_IN);
         link = view.root("Pivot", DRAW_SIZE_IN / 2, DRAW_SIZE_IN / 2).ligament("Arm", DRAW_LENGTH_IN, 0).weight(6);
@@ -358,7 +359,18 @@ public class Arm {
         if (homing.homed()) {
             SavedZero.Check count = ZERO.check(KineticCommands.nowS(), inputs.positionTicks, SLACK_DEG * perUnit,
                     3 * RobotConstants.Mechanisms.Arm.MAX_VELOCITY * perUnit);
-            BottomSwitch.Says says = bottomSwitch.step(KineticCommands.nowS(), bottom, inputs.positionTicks, SWITCH_DEG * perUnit);
+            if (count == SavedZero.Check.WAIT) {
+                send(0); // the next loops tell whether the count started again
+                draw();
+                return;
+            }
+            if (count == SavedZero.Check.LOST) {
+                loseZero();
+                draw();
+                return;
+            }
+            BottomSwitch.Says says = bottomSwitch.step(KineticCommands.nowS(), bottom, inputs.positionTicks,
+                    SWITCH_DEG * perUnit);
             if (says == BottomSwitch.Says.STUCK) {
                 giveUp(BottomSwitch.stuckMessage(NAME));
                 draw();
@@ -367,12 +379,7 @@ public class Arm {
             double at = (inputs.positionTicks - ZERO.ticks()) / perUnit;
             if (says == BottomSwitch.Says.ZERO_HERE && Math.abs(at) > CORRECT_DEG) {
                 correctZero(inputs.positionTicks);
-            } else if (count == SavedZero.Check.WAIT) {
-                send(0); // the next loops tell whether the count started again
-                draw();
-                return;
-            } else if (count == SavedZero.Check.LOST
-                    || at < Math.min(0, RobotConstants.Mechanisms.Arm.MIN_DEG) - OUTSIDE_DEG
+            } else if (at < Math.min(0, RobotConstants.Mechanisms.Arm.MIN_DEG) - OUTSIDE_DEG
                     || at > RobotConstants.Mechanisms.Arm.MAX_DEG + OUTSIDE_DEG) {
                 loseZero();
                 draw();
@@ -408,11 +415,15 @@ public class Arm {
         double power = control.update(inputs.positionTicks - ZERO.ticks(), inputs.velocityTicks, inputs.batteryVolts);
         double gravityVolts = RobotConstants.Mechanisms.Arm.KG
                 * Math.cos(Math.toRadians(control.position() - RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG));
-        if (encoderWatch.stuck(KineticCommands.nowS(), inputs.positionTicks, power * batt, gravityVolts,
+        double wanted = power * batt; // the motor gets power times the battery volts the IO reported
+        if (encoderWatch.stuck(KineticCommands.nowS(), inputs.positionTicks, wanted, gravityVolts,
                 EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG))) {
             giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH));
         } else {
-            send(power * batt); // the motor gets power times the battery volts the IO reported
+            ZERO.rightWay(encoderWatch.rightWay());
+            double most = RobotConstants.Mechanisms.Arm.MAX_POWER * batt;
+            send(MechanismBattery.clamp(encoderWatch.easedVolts(inputs.positionTicks, wanted, gravityVolts, goal(),
+                    control.position(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG), most));
         }
         draw();
     }
@@ -445,7 +456,7 @@ public class Arm {
     /** The switch says that this is the bottom, whatever the count says. */
     private void correctZero(double ticks) {
         ZERO.set(ticks);
-        encoderWatch.restart(true);
+        encoderWatch.restart(true, encoderWatch.rightWay());
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -454,7 +465,8 @@ public class Arm {
         homing.markHomed();
         zeroLost = false;
         bottomSwitch.homed();
-        encoderWatch.restart(false);
+        encoderWatch.restart(false, false);
+        ZERO.rightWay(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -489,8 +501,12 @@ public class Arm {
         return homing.problem();
     }
 
-    /** What the arm does while it looks for its zero again, for the Driver Station; null otherwise. */
+    /**
+     * What the arm does while it looks for its zero again, or why it stopped before its goal, for the Driver Station;
+     * null otherwise.
+     */
     public String notice() {
+        if (homing.homed()) return encoderWatch.notice();
         if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
         return mayHome ? "its angle is not known any more, so it homes again. It moves down slowly: keep hands away"
                 : "its angle is not known any more, so it gets no power";

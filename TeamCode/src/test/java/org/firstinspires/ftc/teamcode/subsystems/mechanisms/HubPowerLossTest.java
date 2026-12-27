@@ -95,6 +95,24 @@ public class HubPowerLossTest {
         }, motor);
     }
 
+    /** The servo forgets its position with the hub's power (a model: no real hub was tested). */
+    @Test
+    public void theClawComesBack() {
+        FakeHardwareMap.FakeServo servo = hardware.servo(RobotConstants.Hardware.CLAW);
+        Claw claw = new Claw(hardware.map);
+        claw.close();
+        for (int i = 0; i < 5; i++) {
+            clock.advance(0.02);
+            claw.update();
+        }
+        double closed = servo.position;
+        assertEquals(RobotConstants.Mechanisms.Claw.CLOSED_POSITION, closed, 1e-9);
+        servo.position = Double.NaN;
+        clock.advance(0.02);
+        claw.update();
+        assertEquals(closed, servo.position, 0);
+    }
+
     @Test
     public void theFlywheelComesBack() {
         FakeHardwareMap.Motor motor = hardware.motor(RobotConstants.Hardware.FLYWHEEL);

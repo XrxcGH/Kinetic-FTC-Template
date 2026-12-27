@@ -179,7 +179,8 @@ public class Lift {
     private boolean mayHome = true;
     /** Zero was lost while the lift was in use, and it is not found again yet. */
     private boolean zeroLost;
-    private final EncoderWatch encoderWatch = new EncoderWatch();
+    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Lift.MAX_ACCELERATION
+            * RobotConstants.Mechanisms.Lift.TICKS_PER_IN);
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament stage;
     private Setpoint setpoint;
@@ -206,7 +207,7 @@ public class Lift {
         applyGains();
         if (ZERO.known() && ZERO.carryOver(io.positionTicks(), SLACK_IN * RobotConstants.Mechanisms.Lift.TICKS_PER_IN)) {
             homing.markHomed();
-            encoderWatch.restart(true);
+            encoderWatch.restart(true, ZERO.rightWay());
         }
         double top = Math.max(RobotConstants.Mechanisms.Lift.MAX_IN, 0);
         view = Kinetic.mechanismView(NAME, DRAW_WIDTH_IN, DRAW_BASE_IN + top + 2);
@@ -347,6 +348,16 @@ public class Lift {
         if (homing.homed()) {
             SavedZero.Check count = ZERO.check(KineticCommands.nowS(), pos, SLACK_IN * perUnit,
                     3 * RobotConstants.Mechanisms.Lift.MAX_VELOCITY * perUnit);
+            if (count == SavedZero.Check.WAIT) {
+                send(0); // the next loops tell whether the count started again
+                draw();
+                return;
+            }
+            if (count == SavedZero.Check.LOST) {
+                loseZero();
+                draw();
+                return;
+            }
             BottomSwitch.Says says = bottomSwitch.step(KineticCommands.nowS(), bottom, pos, SWITCH_IN * perUnit);
             if (says == BottomSwitch.Says.STUCK) {
                 giveUp(BottomSwitch.stuckMessage(NAME));
@@ -356,12 +367,7 @@ public class Lift {
             double at = (pos - ZERO.ticks()) / perUnit;
             if (says == BottomSwitch.Says.ZERO_HERE && Math.abs(at) > CORRECT_IN) {
                 correctZero(pos);
-            } else if (count == SavedZero.Check.WAIT) {
-                send(0); // the next loops tell whether the count started again
-                draw();
-                return;
-            } else if (count == SavedZero.Check.LOST
-                    || at < Math.min(0, RobotConstants.Mechanisms.Lift.MIN_IN) - OUTSIDE_IN
+            } else if (at < Math.min(0, RobotConstants.Mechanisms.Lift.MIN_IN) - OUTSIDE_IN
                     || at > RobotConstants.Mechanisms.Lift.MAX_IN + OUTSIDE_IN) {
                 loseZero();
                 draw();
@@ -394,11 +400,17 @@ public class Lift {
         if (setpoint != null) control.goTo(setpoint.inches());
         else if (!Double.isNaN(goalIn)) control.goTo(goalIn);
         double p = control.update(pos - ZERO.ticks(), vel, batt);
-        if (encoderWatch.stuck(KineticCommands.nowS(), pos, control.appliedVolts(), RobotConstants.Mechanisms.Lift.KG,
+        double volts = control.appliedVolts();
+        double kg = RobotConstants.Mechanisms.Lift.KG;
+        if (encoderWatch.stuck(KineticCommands.nowS(), pos, volts, kg,
                 EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN))) {
             giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH));
         } else {
-            send(p);
+            ZERO.rightWay(encoderWatch.rightWay());
+            double eased = encoderWatch.easedVolts(pos, volts, kg, goal(), control.position(),
+                    RobotConstants.Mechanisms.Lift.TOLERANCE_IN);
+            send(eased == volts ? p : MechanismBattery.clamp(eased / MechanismBattery.orNominal(batt),
+                    RobotConstants.Mechanisms.Lift.MAX_POWER));
         }
         draw();
     }
@@ -431,7 +443,7 @@ public class Lift {
     /** The switch says that this is the bottom, whatever the count says. */
     private void correctZero(double ticks) {
         ZERO.set(ticks);
-        encoderWatch.restart(true);
+        encoderWatch.restart(true, encoderWatch.rightWay());
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -440,7 +452,8 @@ public class Lift {
         homing.markHomed();
         zeroLost = false;
         bottomSwitch.homed();
-        encoderWatch.restart(false);
+        encoderWatch.restart(false, false);
+        ZERO.rightWay(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -474,8 +487,12 @@ public class Lift {
         return homing.problem();
     }
 
-    /** What the lift does while it looks for its zero again, for the Driver Station; null otherwise. */
+    /**
+     * What the lift does while it looks for its zero again, or why it stopped before its goal, for the Driver Station;
+     * null otherwise.
+     */
     public String notice() {
+        if (homing.homed()) return encoderWatch.notice();
         if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
         return mayHome ? "its height is not known any more, so it homes again. It moves down slowly: keep hands away"
                 : "its height is not known any more, so it gets no power";
