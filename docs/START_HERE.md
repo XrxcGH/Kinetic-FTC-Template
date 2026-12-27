@@ -182,5 +182,6 @@ Choose **TeleOp**, INIT, then START, with clear floor and one person ready to pr
 | The robot drives crooked in an auto | Run Drive Tuning, or check `Localizer.PINPOINT_X_DIRECTION` and `PINPOINT_Y_DIRECTION`. |
 | An auto stops early, or `Localizer` shows an error | With `driveEncoders`, see [Drive encoders](HARDWARE.md#drive-encoders): an encoder cable, or the hub facings. |
 | The build stops with `could not open '...jvm.cfg'` or an error about `JAVA_HOME` | `JAVA_HOME` points to a Java that is gone. In a terminal, set it to Android Studio's own Java (its `jbr` folder) or to a JDK 17, then open a new terminal. |
+| A hub lost power, or the Driver Station shows `Hub problem` | Its encoders count from 0 again. Press STOP, lower the mechanisms, point the turret forward, and turn the whole robot off and on. **Restart Robot** is not enough. The code homes the lift and the arm again when it notices, but it can miss a restart close to zero: see [CONTROLS.md](CONTROLS.md). |
 | A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
 | Match day | [COMPETITION.md](COMPETITION.md). |
