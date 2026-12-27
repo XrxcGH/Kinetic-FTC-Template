@@ -37,6 +37,8 @@ public final class LimelightVisionIO implements VisionIO {
 
     private final Limelight3A limelight;
     private long lastStamp = Long.MIN_VALUE;
+    /** MegaTag2 takes the heading it is given; without one, MegaTag1 measures it from the tags. */
+    private boolean headingGiven;
 
     /**
      * Finds the Limelight named {@code RobotConstants.Hardware.LIMELIGHT}, switches it to
@@ -57,9 +59,8 @@ public final class LimelightVisionIO implements VisionIO {
 
     @Override
     public void setRobotHeading(double ftcHeadingDeg) {
-        if (!Double.isNaN(ftcHeadingDeg) && !Double.isInfinite(ftcHeadingDeg)) {
-            limelight.updateRobotOrientation(ftcHeadingDeg);
-        }
+        headingGiven = finite(ftcHeadingDeg);
+        if (headingGiven) limelight.updateRobotOrientation(ftcHeadingDeg);
     }
 
     @Override
@@ -101,7 +102,7 @@ public final class LimelightVisionIO implements VisionIO {
 
         int poseTags = r.getBotposeTagCount();
         if (inputs.valid && poseTags > 0) {
-            Pose3D pose = r.getBotpose_MT2();
+            Pose3D pose = headingGiven ? r.getBotpose_MT2() : r.getBotpose();
             Position p = pose == null ? null : pose.getPosition();
             YawPitchRollAngles o = pose == null ? null : pose.getOrientation();
             if (p != null && o != null) {
@@ -119,7 +120,7 @@ public final class LimelightVisionIO implements VisionIO {
                     inputs.poseTagCount = poseTags;
                     double dist = r.getBotposeAvgDist();
                     inputs.avgRangeIn = dist > 0 ? dist * IN_PER_M : Double.NaN;
-                    double[] sd = r.getStddevMt2();
+                    double[] sd = headingGiven ? r.getStddevMt2() : r.getStddevMt1();
                     if (sd != null && sd.length >= 6) {
                         inputs.stdDevs[0] = sd[0] * IN_PER_M;
                         inputs.stdDevs[1] = sd[1] * IN_PER_M;

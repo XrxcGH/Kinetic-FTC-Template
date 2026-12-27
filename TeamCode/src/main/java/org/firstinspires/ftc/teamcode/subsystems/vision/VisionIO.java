@@ -95,7 +95,8 @@ public interface VisionIO {
 
     /**
      * Gives the camera the robot's heading before {@link #updateInputs}: the field heading in degrees,
-     * counterclockwise, in the FTC field frame. A Limelight needs it for its MegaTag2 pose; a webcam ignores it.
+     * counterclockwise, in the FTC field frame. A Limelight needs it for its MegaTag2 pose; a webcam ignores it. "Not a
+     * number" means that nobody knows the heading: the camera then measures it from the tags too.
      */
     void setRobotHeading(double ftcHeadingDeg);
 

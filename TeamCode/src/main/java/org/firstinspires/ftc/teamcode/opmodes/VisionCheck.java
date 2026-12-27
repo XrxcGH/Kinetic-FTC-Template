@@ -37,6 +37,7 @@ public class VisionCheck extends OpMode {
     @Override
     public void init() {
         robot = createRobot();
+        robot.vision().measureHeading();
         buttons = new GamepadEdges(gamepad1);
     }
 

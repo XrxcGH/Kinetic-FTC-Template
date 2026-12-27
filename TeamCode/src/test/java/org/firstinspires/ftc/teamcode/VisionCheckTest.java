@@ -16,6 +16,8 @@ import java.lang.reflect.Proxy;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /** The A button of the "Vision check" OpMode, with a fake camera. */
 public class VisionCheckTest {
@@ -55,6 +57,19 @@ public class VisionCheckTest {
     private void press(boolean a) {
         check.gamepad1.a = a;
         check.init_loop();
+    }
+
+    /** The odometry starts at 0 wherever the robot faces, so a Limelight may not take its heading from it. */
+    @Test
+    public void theCameraMeasuresTheHeadingItself() {
+        assertTrue(Double.isNaN(parts.camera.heading));
+        press(true);
+        assertTrue(Double.isNaN(parts.camera.heading));
+        Robot match = new Robot(parts);
+        match.start(RobotState.Mode.TELEOP);
+        match.update();
+        assertFalse("in a match it gets the odometry's", Double.isNaN(parts.camera.heading));
+        match.stop();
     }
 
     @Test

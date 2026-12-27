@@ -88,6 +88,7 @@ public final class Vision {
     private boolean fed;
     private boolean handedOver;
     private boolean errorLogged;
+    private boolean measuresHeading;
     private final double fieldSizeIn = projectFieldSizeIn();
     /** True while the camera does not answer, and since when. */
     private boolean silent;
@@ -214,6 +215,14 @@ public final class Vision {
     }
 
     /**
+     * Makes the camera measure the robot's heading too, instead of taking it from the localizer (Vision check does this: its
+     * odometry starts at 0 wherever the robot faces). Only a Limelight makes a difference: a webcam always measures it.
+     */
+    public void measureHeading() {
+        measuresHeading = true;
+    }
+
+    /**
      * Starts the fused pose at (x, y, heading), in the localizer's frame. Call it whenever the localizer's pose is set
      * ({@code Localizer.setPose}), so the estimator does not count that jump as drift.
      */
@@ -234,7 +243,7 @@ public final class Vision {
         handedOver = false;
         double[] pose = localizer == null ? null : localizer.pose();
         try {
-            if (pose != null) io.setRobotHeading(ftcHeadingDeg(pose[2]));
+            if (pose != null) io.setRobotHeading(measuresHeading ? Double.NaN : ftcHeadingDeg(pose[2]));
             io.updateInputs(inputs);
         } catch (RuntimeException e) {
             inputs.clearTarget();

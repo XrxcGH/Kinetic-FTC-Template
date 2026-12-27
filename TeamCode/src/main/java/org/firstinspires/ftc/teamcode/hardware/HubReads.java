@@ -64,13 +64,19 @@ public final class HubReads implements Robot.Hub {
                 @Override
                 public boolean read() {
                     // this one read also fills the cache that every motor and switch of the hub answers from
-                    boolean fake = module.getBulkData().isFake();
-                    // after its USB cable came out, the SDK plays a hub that answers 0
-                    return !fake && module.getArmingState() == RobotArmingStateNotifier.ARMINGSTATE.ARMED;
+                    return isReal(module.getBulkData().isFake(), module.getArmingState());
                 }
             });
         }
         return open(hubs);
+    }
+
+    /**
+     * Whether a bulk read has numbers from the hub. A read that failed is a fake one, all zeros. After the hub's USB cable
+     * came out, the SDK plays a hub that answers 0, and that hub is not armed.
+     */
+    static boolean isReal(boolean fake, RobotArmingStateNotifier.ARMINGSTATE state) {
+        return !fake && state == RobotArmingStateNotifier.ARMINGSTATE.ARMED;
     }
 
     /** Makes these the robot's hubs, and reads each one once. */

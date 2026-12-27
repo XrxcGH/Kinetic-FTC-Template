@@ -8,8 +8,10 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.Topic;
 import com.qualcomm.hardware.motors.GoBILDA5202Series;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
@@ -327,6 +329,36 @@ public class RobotBuildTest {
         parts.localizer.lost = false;
         update(r);
         assertFalse(r.fault());
+    }
+
+    @Test
+    public void aSilentHubIsLoggedOnce() {
+        Robot r = new Robot(parts);
+        r.start(RobotState.Mode.TELEOP);
+        update(r);
+        assertTrue(lines.toString(), lines.isEmpty());
+        parts.hubs[0].answers = false;
+        for (int i = 0; i < 5; i++) update(r);
+        assertEquals(lines.toString(), 1, lines.size());
+        assertTrue(lines.get(0), lines.get(0).startsWith("error: a fake hub does not answer"));
+    }
+
+    /** What a hub said in the last OpMode says nothing about the devices of the next one. */
+    @Test
+    public void theHubsAreForgottenWhenTheOpModeEnds() {
+        Robot r = new Robot(parts);
+        FakeHardwareMap hardware = new FakeHardwareMap();
+        hardware.motor("m");
+        HubReads.open(new HubReads("a silent hub", FakeHardwareMap.HUB, new HubReads.Source() {
+            @Override
+            public boolean read() {
+                return false;
+            }
+        }));
+        DcMotorEx motor = hardware.map.get(DcMotorEx.class, "m");
+        assertFalse(HubReads.of(motor).answers());
+        r.stop();
+        assertTrue(HubReads.of(motor).answers());
     }
 
     @Test

@@ -397,9 +397,12 @@ final class FakeRobotParts implements Robot.Parts {
         String status;
         boolean stopped;
         boolean failing;
+        /** The heading the robot told the camera; "not a number" when the camera has to measure it. */
+        double heading;
 
         @Override
         public void setRobotHeading(double ftcHeadingDeg) {
+            heading = ftcHeadingDeg;
             record("vision.heading");
         }
 

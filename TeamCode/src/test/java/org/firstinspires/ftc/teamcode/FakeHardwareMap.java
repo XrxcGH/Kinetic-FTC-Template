@@ -138,9 +138,12 @@ public final class FakeHardwareMap {
     /** A digital input, such as a limit switch: {@link #state} is what it reads. */
     public static final class Input implements InvocationHandler {
         public boolean state;
+        /** The hub it is plugged into. */
+        public String hub = HUB;
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
+            if (method.getName().equals("getConnectionInfo")) return hub + "; port 0";
             return method.getName().equals("getState") ? (Object) state : plain(proxy, method, args);
         }
     }

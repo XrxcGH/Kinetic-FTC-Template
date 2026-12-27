@@ -19,6 +19,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -339,6 +340,54 @@ public class OpModeRunTest {
         } finally {
             KineticCore.get().setLogSink(null);
         }
+    }
+
+    /** What is not a fault: the lift paused, because something holds it or its encoder is dead. */
+    @Test
+    public void teleOpShowsWhyAMechanismWaits() {
+        rig = new OpModeRig(new TeleOpMain());
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        lift();
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        RobotConstants.Controls.OPERATOR_SCORE = RobotConstants.Button.Y;
+        rig.initAndStart();
+        rig.loop(40);
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("Mechanism note"));
+        rig.operator.y = true;
+        long end = System.nanoTime() + 1500000000L;
+        while (System.nanoTime() < end && !rig.screen.toString().contains("Mechanism note")) rig.loop(1);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Mechanism note Lift: "));
+    }
+
+    @Test
+    public void teleOpNamesAHubThatDoesNotAnswer() throws Exception {
+        TeleOpMain teleOp = new TeleOpMain();
+        rig = new OpModeRig(teleOp);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.initAndStart();
+        rig.loop(2);
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("Hub problem"));
+        Robot.Hub silent = new Robot.Hub() {
+            @Override
+            public String name() {
+                return "Expansion Hub 2";
+            }
+
+            @Override
+            public void read() {
+            }
+
+            @Override
+            public boolean answers() {
+                return false;
+            }
+        };
+        Field hubs = Robot.class.getDeclaredField("hubs");
+        hubs.setAccessible(true);
+        hubs.set(teleOp.builtRobot(), new Robot.Hub[]{silent});
+        rig.loop(2);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Hub problem Expansion Hub 2 does not answer"));
+        assertTrue(teleOp.builtRobot().fault());
     }
 
     /** TeleOp after an Auto for red, facing 90 degrees: away from red's wall is to the robot's right. */
