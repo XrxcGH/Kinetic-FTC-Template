@@ -17,10 +17,12 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -36,7 +38,7 @@ public class DriveEncoderLocalizerTest {
     private static final class FakeWheel implements DriveEncoderLocalizer.Wheel {
         final String name;
         double ticks, ticksPerS, power;
-        boolean unplugged;
+        boolean unplugged, silent;
 
         FakeWheel(String name) {
             this.name = name;
@@ -49,6 +51,7 @@ public class DriveEncoderLocalizerTest {
 
         @Override
         public double position() {
+            if (silent) throw new IllegalStateException("the hub does not answer");
             return ticks;
         }
 
@@ -105,7 +108,8 @@ public class DriveEncoderLocalizerTest {
 
         void setPowers(double forward, double left, double turn) {
             double[] travel = travel(forward, left, turn);
-            for (int i = 0; i < wheels.length; i++) wheels[i].power = 0.5 * Math.signum(travel[i]);
+            double top = project(drivetrain).robot.maxWheelSpeedIn;
+            for (int i = 0; i < wheels.length; i++) wheels[i].power = travel[i] * 1000 / LOOP_MS / top;
         }
 
         /** How far each corner's wheel rolls for this motion. */
@@ -452,22 +456,176 @@ public class DriveEncoderLocalizerTest {
         }
     }
 
-    /** Driving straight, two swapped cables look right. They show as soon as the robot strafes or turns. */
+    /** The two motors of a pair: the left and the right side are mounted mirrored, so there the cables turn the sign too. */
+    private static void swapCables(Bot b, int one, int two) {
+        b.port[one] = two;
+        b.port[two] = one;
+        if (one % 2 != two % 2) b.sign[one] = b.sign[two] = -1;
+    }
+
+    /** Swapped cables of one side look right straight ahead, and those of the front or the back look right sideways. */
     @Test
     public void swappedEncoderCablesAreNamed() {
+        int[][] pairs = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
+        for (int[] pair : pairs) {
+            for (String drivetrain : new String[]{"mecanum", "xdrive"}) {
+                for (int way = -1; way <= 1; way += 2) {
+                    boolean oneSide = pair[0] % 2 == pair[1] % 2, sameEnd = pair[0] / 2 == pair[1] / 2;
+                    Bot b = new Bot(drivetrain, 4, null);
+                    swapCables(b, pair[0], pair[1]);
+                    startAndDrive(b, 40, 0.8 * way, 0, 0);
+                    assertEquals(b.loc.status(), !oneSide, b.loc.poseLost());
+                    if (!oneSide) {
+                        assertNamesABackwardEncoder(b);
+                        b = new Bot(drivetrain, 4, null);
+                        swapCables(b, pair[0], pair[1]);
+                    } // else the same robot goes on: right in one move does not mean right in the next
+                    for (int i = 0; i < 25; i++) b.move(0, 0, 0);
+                    startAndDrive(b, 40, 0, 0.8 * way, 0);
+                    assertEquals(b.loc.status(), !sameEnd, b.loc.poseLost());
+                    if (!sameEnd) assertNamesABackwardEncoder(b);
+                }
+            }
+        }
+        Bot tank = new Bot("tank", 2, null);
+        swapCables(tank, 0, 1);
+        startAndDrive(tank, 40, 0.8, 0, 0);
+        assertNamesABackwardEncoder(tank);
+    }
+
+    /** On a diagonal leg only two wheels get clear power. */
+    @Test
+    public void aDiagonalLegShowsBackwardEncoders() {
+        double[][] signs = {{-1, -1, -1, -1}, {-1, 1, -1, 1}, {1, -1, 1, -1}};
+        for (String drivetrain : new String[]{"mecanum", "xdrive"}) {
+            for (double[] s : signs) {
+                for (int side = -1; side <= 1; side += 2) {
+                    Bot b = new Bot(drivetrain, 4, null);
+                    b.sign = s.clone();
+                    startAndDrive(b, 40, 0.6, 0.6 * side, 0);
+                    assertNamesABackwardEncoder(b);
+                }
+            }
+            Bot healthy = new Bot(drivetrain, 4, null);
+            startAndDrive(healthy, 200, 0.6, 0.6, 0);
+            startAndDrive(healthy, 200, 0.6, -0.6, 0);
+            assertEquals("drive encoders and the hub IMU", healthy.loc.status());
+        }
+    }
+
+    /** In one slow loop the wheels roll far. That is not a push. */
+    @Test
+    public void aSlowLoopDoesNotHideABackwardEncoder() {
         for (Bot b : everyDrivetrain()) {
-            b.port = new int[]{1, 0, 2, 3};
-            startAndDrive(b, 60, 0.8, 0, 0);
-            assertFalse(b.loc.status(), b.loc.poseLost());
-            startAndDrive(b, 80, 0, 0, Math.toRadians(4));
+            Arrays.fill(b.sign, -1);
+            startAndDrive(b, 6, 0.8, 0, 0);
+            double[] travel = b.travel(0.8 * 10, 0, 0);
+            for (int i = 0; i < b.wheels.length; i++) b.wheels[i].roll(-travel[i]);
+            b.ms += 9 * LOOP_MS;
+            b.loop();
+            drive(b, 10, 0.8, 0, 0);
             assertNamesABackwardEncoder(b);
         }
-        for (Bot b : new Bot[]{new Bot("mecanum", 4, null), new Bot("xdrive", 4, null)}) {
-            b.port = new int[]{1, 0, 3, 2};
-            startAndDrive(b, 60, 0.8, 0, 0);
+    }
+
+    /** The cables were swapped after the first drive, and then somebody set the pose. */
+    @Test
+    public void aWheelThatWasRightIsCheckedAgainWhenThePoseIsSet() {
+        Bot b = new Bot("mecanum", 4, null);
+        startAndDrive(b, 30, 0.8, 0, 0);
+        assertFalse(b.loc.poseLost());
+        for (int i = 0; i < 4; i++) b.sign[i] = -1;
+        b.loc.setPose(0, 0, 0);
+        startAndDrive(b, 30, 0.8, 0, 0);
+        assertNamesABackwardEncoder(b);
+    }
+
+    /** With the encoders of one side backward, the wheels seem to turn the robot. That must not look like a bad IMU. */
+    @Test
+    public void aBackwardSideIsNotBlamedOnTheImu() {
+        Bot b = new Bot("tank", 4, null);
+        b.sign = new double[]{-1, 1, -1, 1};
+        b.powered = false;
+        b.power(0.02); // too little power to judge the encoders, so the IMU is suspected first
+        for (int i = 0; i < 30; i++) b.move(0.8, 0, 0);
+        assertTrue(b.loc.status(), b.loc.status().contains("the hub IMU does not see it"));
+        for (int i = 0; i < 25; i++) b.loop(); // it stands still
+        startAndDrive(b, 30, 0.8, 0, 0);
+        assertNamesABackwardEncoder(b);
+    }
+
+    /** The weak side of a tight curve can be dragged backward by the strong one. */
+    @Test
+    public void aWheelWithLittlePowerIsNotJudged() {
+        Bot b = new Bot("tank", 4, null);
+        for (int i = 0; i < 100; i++) {
+            for (int w = 0; w < 4; w++) b.wheels[w].power = w % 2 == 0 ? 0.2 : 0.9;
+            b.move(0.4, 0, 0.09);
+        }
+        assertEquals("drive encoders and the hub IMU", b.loc.status());
+    }
+
+    /** Another robot pushes it back or sideways, at a speed that has nothing to do with the power of the motors. */
+    @Test
+    public void aRobotThatIsPushedFromTheStartIsNotBlamed() {
+        for (Bot b : everyDrivetrain()) {
+            for (double push : new double[]{0.2, 0.3, 0.4, 0.6}) {
+                b.loc.setPose(0, 0, 0);
+                b.power(0);
+                for (int i = 0; i < 20; i++) b.loop();
+                b.powered = false;
+                for (int i = 0; i < 150; i++) {
+                    b.power(Math.min(1, i * 0.02));
+                    b.move(-push, 0, 0);
+                }
+                assertEquals(b.drivetrain, "drive encoders and the hub IMU", b.loc.status());
+            }
+        }
+    }
+
+    /** A slow auto, whose motors never get much power. */
+    @Test
+    public void anUnpluggedEncoderIsNamedAtLowPower() {
+        for (Bot b : everyDrivetrain()) {
+            drive(b, 5, 0.2, 0, 0);
+            b.wheels[1].unplugged = true;
+            drive(b, 24, 0.2, 0, 0);
             assertFalse(b.loc.status(), b.loc.poseLost());
-            startAndDrive(b, 80, 0, 0.8, 0);
-            assertNamesABackwardEncoder(b);
+            assertTrue("" + b.loc.podWarning(), b.loc.podWarning().contains("frontRight"));
+            drive(b, 30, 0.2, 0, 0);
+            assertEquals("error: the encoder of frontRight does not count; check its encoder cable", b.loc.status());
+            assertNull(b.loc.podWarning());
+        }
+        // both encoders of the front, and a push that holds one diagonal still
+        Bot front = new Bot("mecanum", 4, null);
+        front.wheels[0].unplugged = front.wheels[1].unplugged = true;
+        drive(front, 40, 0.2, 0, 0);
+        assertTrue(front.loc.status(), front.loc.status().contains("does not count"));
+        Bot healthy = new Bot("mecanum", 4, null);
+        drive(healthy, 20, 0.8, 0, 0);
+        healthy.powered = false;
+        for (int i = 0; i < 20; i++) healthy.move(0.6, 0.6 / STRAFE, 0);
+        assertEquals("drive encoders and the hub IMU", healthy.loc.status());
+    }
+
+    /** The hub of the drive encoders is silent, and the hub IMU goes on: its turn counts once. */
+    @Test
+    public void aTurnDuringASilentHubCountsOnce() {
+        for (double deg : new double[]{9, 30, 60}) {
+            Bot b = new Bot("mecanum", 4, null);
+            b.loc.setPose(10, 20, Math.PI / 2);
+            drive(b, 10, 0.5, 0, 0);
+            final int loops = 30;
+            for (FakeWheel w : b.wheels) w.silent = true;
+            for (int i = 0; i < loops; i++) b.move(0, 0, Math.toRadians(deg) / loops);
+            assertTrue(b.loc.poseLost());
+            assertFalse(b.loc.status(), b.loc.headingLost());
+            assertEquals(Math.PI / 2 + Math.toRadians(deg), b.loc.pose()[2], 1e-6);
+            for (FakeWheel w : b.wheels) w.silent = false;
+            for (int i = 0; i < 20; i++) b.move(0, 0, 0);
+            assertTrue("nobody measured the way", b.loc.poseLost());
+            assertFalse(b.loc.headingLost());
+            assertEquals(DeadWheelMath.wrap(Math.PI / 2 + Math.toRadians(deg)), b.loc.pose()[2], 1e-6);
         }
     }
 

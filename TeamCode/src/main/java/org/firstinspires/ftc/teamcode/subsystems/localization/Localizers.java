@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems.localization;
 import com.kinetic.Kinetic;
 import com.kinetic.KineticOdometry;
 import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticCommands;
 import com.kinetic.auto.KineticDrivetrains;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -40,6 +41,8 @@ public final class Localizers {
 
     /** The name the pose is published under: "Field/Robot", "Robot/Velocity", and "Robot/HeadingDeg". */
     public static final String ODOMETRY_NAME = "Robot";
+    /** A hub's speed reading is off by a multiple of this when the encoder counts too fast for it. */
+    private static final double VELOCITY_WRAP = 65536;
 
     private Localizers() {
     }
@@ -105,6 +108,8 @@ public final class Localizers {
     public static Encoder motorEncoder(final DcMotorEx motor, final DcMotorSimple.Direction direction) {
         final HubReads hub = HubReads.of(motor);
         return new Encoder() {
+            private double lastTicks, lastS = Double.NaN, ticksPerS = Double.NaN;
+
             private double sign() {
                 if (!hub.answers()) throw new IllegalStateException(hub.name() + " does not answer");
                 double raw = motor.getDirection() == DcMotorSimple.Direction.REVERSE ? -1 : 1;
@@ -113,12 +118,18 @@ public final class Localizers {
 
             @Override
             public double position() {
-                return sign() * motor.getCurrentPosition();
+                double sign = sign(), ticks = sign * motor.getCurrentPosition(), s = KineticCommands.nowS();
+                ticksPerS = s > lastS ? (ticks - lastTicks) / (s - lastS) : Double.NaN;
+                lastTicks = ticks;
+                lastS = s;
+                return ticks;
             }
 
             @Override
             public double velocity() {
-                return sign() * motor.getVelocity();
+                double v = sign() * motor.getVelocity();
+                // the hub sends 16 bits: above 32,767 ticks per second it starts again at the other end
+                return Double.isNaN(ticksPerS) ? v : v + Math.rint((ticksPerS - v) / VELOCITY_WRAP) * VELOCITY_WRAP;
             }
         };
     }
@@ -185,6 +196,8 @@ public final class Localizers {
          * fails; else "not a number".
          */
         protected double headingAnyway = Double.NaN;
+        /** Whether the last read failed, but gave a heading that can be trusted. */
+        private boolean headingAlone;
         /** When the heading was last measured, and how many reads in a row did not measure it. */
         private double headingMs = Double.NaN;
         private int headingMisses;
@@ -286,11 +299,17 @@ public final class Localizers {
             try {
                 read(nowMs);
                 String wrong = watch.implausible(before, pose, nowMs, sensorKeepsPose());
-                if (wrong != null) throw new IllegalStateException(wrong);
+                if (wrong != null) {
+                    // a sensor that starts again forgets its heading too; only a pod that comes back leaves it right
+                    if (sensorKeepsPose() && !watch.lost() && !headingAlone) headingAnyway = Double.NaN;
+                    throw new IllegalStateException(wrong);
+                }
+                headingAlone = false;
                 watch.good(nowMs);
                 watchPods(nowMs);
                 if (watch.lost()) {
-                    judgeHeading(pose[2], nowMs);
+                    // when read() counts a turn that headingAnyway already has, pose[2] has it twice
+                    judgeHeading(Double.isNaN(headingAnyway) ? pose[2] : headingAnyway, nowMs);
                     stopVelocity();
                     return;
                 }
@@ -304,6 +323,7 @@ public final class Localizers {
                     corrected = true;
                 }
             } catch (RuntimeException e) {
+                headingAlone = !Double.isNaN(headingAnyway);
                 System.arraycopy(before, 0, pose, 0, 3);
                 watch.bad(nowMs, e.getMessage() == null ? e.toString() : e.getMessage());
                 if (!watch.trusted()) stopVelocity();

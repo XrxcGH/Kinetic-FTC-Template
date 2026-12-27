@@ -46,7 +46,9 @@ public class DeadPodRunTest {
     /** Whose wheel each drive encoder counts (front left, front right, back left, back right), and in which direction. */
     private int[] countsWheel = {0, 1, 2, 3};
     private double[] wheelCounts = {1, 1, 1, 1};
-    private long lastNs;
+    private long lastNs, startNs;
+    /** Something moves the whole robot with it: inches per second forward and to the left, from when to when (seconds). */
+    private double pushForward, pushLeft, pushFromS, pushToS;
 
     @Before
     public void setUp() {
@@ -78,7 +80,7 @@ public class DeadPodRunTest {
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         imu.yawRad = real[2];
         rig.initAndStart();
-        lastNs = System.nanoTime();
+        startNs = lastNs = System.nanoTime();
     }
 
     /** Runs the auto for up to this many seconds, or until it ends. */
@@ -102,6 +104,11 @@ public class DeadPodRunTest {
         speed[2] += share * ((-fl + fr - bl + br) / 4 * TOP_SPEED_IN / 13.5 - speed[2]);
         if (wall && real[1] > 20) speed[0] = speed[1] = speed[2] = 0;
         double dx = speed[0] * dt, dy = speed[1] * dt, turn = speed[2] * dt;
+        double t = (now - startNs) / 1e9;
+        if (t > pushFromS && t < pushToS) {
+            dx += pushForward * dt;
+            dy += pushLeft * dt;
+        }
         DeadWheelMath.integrate(real, dx, dy, turn);
         left.rawTicks += leftCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_LEFT_Y_IN * turn);
         right.rawTicks += rightCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_RIGHT_Y_IN * turn);
@@ -111,8 +118,9 @@ public class DeadPodRunTest {
         if (pinpointFrozen) pinpoint.headingRad = (float) real[2];
         else pinpoint.pose(real[0], real[1], real[2]);
         if (!driveEncoders) return;
-        double[] wheels = {speed[0] - speed[1] - 13.5 * speed[2], speed[0] + speed[1] + 13.5 * speed[2],
-                speed[0] + speed[1] - 13.5 * speed[2], speed[0] - speed[1] + 13.5 * speed[2]};
+        if (dt <= 0) return;
+        double f = dx / dt, l = dy / dt, w = 13.5 * speed[2];
+        double[] wheels = {f - l - w, f + l + w, f + l - w, f - l + w};
         for (int i = 0; i < 4; i++) {
             double ticksPerS = wheelCounts[i] * wheels[countsWheel[i]] / (Math.PI * 4.094) * 537.7;
             m[i].rawTicksPerS = m[i].direction == DcMotorSimple.Direction.REVERSE ? -ticksPerS : ticksPerS;
@@ -120,9 +128,13 @@ public class DeadPodRunTest {
         }
     }
 
-    private void assertFinished() {
+    private void assertFinishes() {
         run(8);
         assertEquals(rig.screen.toString(), "finished", KineticAuto.status());
+    }
+
+    private void assertFinished() {
+        assertFinishes();
         assertEquals("x", OpModeRig.START_X, real[0], 2);
         assertEquals("y", 36, real[1], 2);
     }
@@ -162,6 +174,9 @@ public class DeadPodRunTest {
         speed[0] = speed[1] = speed[2] = 0;
         leftCounts = rightCounts = perpCounts = 1;
         pinpointFrozen = false;
+        wheelCounts = new double[]{1, 1, 1, 1};
+        countsWheel = new int[]{0, 1, 2, 3};
+        pushForward = pushLeft = pushFromS = pushToS = 0;
     }
 
     @Test
@@ -190,11 +205,12 @@ public class DeadPodRunTest {
     @Test
     public void swappedDriveEncodersDoNotHideADeadPod() {
         driveEncoders = true;
-        countsWheel = new int[]{1, 0, 3, 2};
         again("mecanum", 0);
+        countsWheel = new int[]{1, 0, 3, 2};
         start("pinpoint");
         assertFinished();
         again("mecanum", 0);
+        countsWheel = new int[]{1, 0, 3, 2};
         start("pinpoint");
         run(0.4);
         pinpointFrozen = true;
@@ -241,6 +257,49 @@ public class DeadPodRunTest {
             wheelCounts = new double[]{-1, -1, -1, -1};
             start("driveEncoders");
             assertStopped("counts backward", 24);
+        }
+    }
+
+    /** The robot faces 45 degrees from the way it drives, so only two wheels do the work. */
+    @Test
+    public void backwardEncodersOnADiagonalLegStopTheAuto() {
+        driveEncoders = true;
+        again("mecanum", 45);
+        start("driveEncoders");
+        assertFinished();
+        for (double[] counts : new double[][]{{-1, -1, -1, -1}, {-1, 1, -1, 1}, {1, -1, 1, -1}}) {
+            again("mecanum", 45);
+            wheelCounts = counts;
+            start("driveEncoders");
+            assertStopped("counts backward", 24);
+        }
+    }
+
+    /** The cables of frontLeft and backRight are swapped. The robot curves, and the pose must not say "finished". */
+    @Test
+    public void swappedCablesOfBothSidesStopAStraightAuto() {
+        driveEncoders = true;
+        for (int pair = 0; pair < 2; pair++) {
+            again("mecanum", 90);
+            countsWheel = pair == 0 ? new int[]{3, 1, 2, 0} : new int[]{0, 2, 1, 3};
+            wheelCounts = pair == 0 ? new double[]{-1, 1, 1, -1} : new double[]{1, -1, -1, 1};
+            start("driveEncoders");
+            assertStopped("counts backward", 24);
+        }
+    }
+
+    /** Another robot pushes for a moment: not a reason to call an encoder backward. */
+    @Test
+    public void aPushDoesNotStopADriveEncoderAuto() {
+        driveEncoders = true;
+        for (double[] push : new double[][]{{-20, 0, 0.05, 0.8}, {0, 20, 0.6, 1.2}, {0, 15, 0.6, 1.2}, {-10, 0, 0, 1}}) {
+            again("mecanum", 90);
+            pushForward = push[0];
+            pushLeft = push[1];
+            pushFromS = push[2];
+            pushToS = push[3];
+            start("driveEncoders");
+            assertFinishes();
         }
     }
 

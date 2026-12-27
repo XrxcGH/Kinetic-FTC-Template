@@ -42,9 +42,11 @@ public class DeadWheelLocalizerTest {
 
     static final class FakeEncoder implements Localizers.Encoder {
         double ticks, ticksPerS;
+        boolean silent;
 
         @Override
         public double position() {
+            if (silent) throw new IllegalStateException("the hub does not answer");
             return ticks;
         }
 
@@ -113,6 +115,32 @@ public class DeadWheelLocalizerTest {
         assertTrue(loc.poseLost());
         assertFalse(loc.status(), loc.headingLost());
         assertEquals(0.8, loc.pose()[2], 1e-6);
+    }
+
+    /** The pods' hub is silent, and the hub IMU goes on: its turn counts once, also after the pose was set. */
+    @Test
+    public void aTurnDuringASilentHubCountsOnce() {
+        for (double deg : new double[]{9, 30, 60}) {
+            FakeEncoder par = new FakeEncoder(), perp = new FakeEncoder();
+            FakeImu imu = new FakeImu();
+            TwoDeadWheelLocalizer loc = new TwoDeadWheelLocalizer(par, perp, imu, null);
+            loc.update(0);
+            loc.setPose(10, 20, Math.PI / 2);
+            for (int i = 1; i < 20; i++) loc.update(i * 20);
+            par.silent = perp.silent = true;
+            for (int i = 20; i < 50; i++) {
+                imu.heading += Math.toRadians(deg) / 30;
+                loc.update(i * 20);
+            }
+            assertTrue(loc.poseLost());
+            assertFalse(loc.status(), loc.headingLost());
+            assertEquals(Math.PI / 2 + Math.toRadians(deg), loc.pose()[2], 1e-6);
+            par.silent = perp.silent = false;
+            for (int i = 50; i < 70; i++) loc.update(i * 20);
+            assertTrue(loc.poseLost());
+            assertFalse(loc.headingLost());
+            assertEquals(Math.PI / 2 + Math.toRadians(deg), loc.pose()[2], 1e-6);
+        }
     }
 
     /** A hub that restarts gives a heading of 0 again, while the robot faces 90 degrees. */

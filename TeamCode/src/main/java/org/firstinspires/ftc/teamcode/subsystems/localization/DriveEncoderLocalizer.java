@@ -46,21 +46,42 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private static final double STUCK_MS = 300;
     /** A longer gap between two reads counts as this much, so one slow loop is not mistaken for a stuck encoder. */
     private static final double MAX_LOOP_MS = 100;
-    /** How far another wheel rolls before a wheel that worked earlier is called stuck (else it may push on a wall). */
+    /**
+     * With any power: how far two other wheels roll (one, on a tank with 2 motors) before a wheel that never counted, or that
+     * should roll too, is called stuck. When the others stand still as well, the robot may push on a wall.
+     */
     private static final double OTHERS_ROLL_IN = 6;
+    /** This far is a warning for the log at the end of an auto. */
+    private static final double WARN_IN = 3;
+    /** A motor with less power than this does not have to turn its wheel. */
+    private static final double SOME_POWER = 0.05;
 
     // Wheels that turn the robot this far, within this time, move the IMU by at least this share of it.
     private static final double TURN_CHECK_RAD = Math.PI / 2;
     private static final double TURN_CHECK_MS = 3000;
     private static final double MIN_IMU_SHARE = 0.25;
 
-    // A wheel rolls the way its motor pushes. Judged only while all motors get power, and about the same.
+    // A wheel rolls the way its motor pushes. Judged only while the motor gets clear power, compared with the others.
     private static final double DIRECTION_POWER = 0.15;
     private static final double DIRECTION_SHARE = 0.5;
-    /** Rolling this far (inches) against its motor means that the encoder counts backward; this far with it, that it is right. */
-    private static final double DIRECTION_IN = 3;
-    /** After the drive changed its direction, the robot still rolls the old way for about this long. */
-    private static final double COAST_MS = 400;
+    /**
+     * A backward encoder shows the speed its motor asks for, with the wrong sign: at least this share of it, and at most
+     * this many times it. Another robot pushes at its own speed, which soon has nothing to do with what the motor asks for.
+     */
+    private static final double MIN_SPEED_SHARE = 0.5, MAX_SPEED_SHARE = 2;
+    /** Rolling this far (inches) in that way means that the encoder counts backward. */
+    private static final double BACKWARD_IN = 9;
+    /** Rolling this far (inches) with its motor shows that the encoder is right. */
+    private static final double RIGHT_IN = 3;
+    /** A wheel follows its motor about this much later. */
+    private static final double LAG_MS = 100;
+    /**
+     * A wheel that rolls faster than that, and this much more (inches per second), does not roll because of its motor: the
+     * robot coasts, or something pushes it. It is not judged until it stood still, or for this long.
+     */
+    private static final double FREE_IN_PER_S = 5, FREE_MS = 1500;
+    /** Slower than this (inches per second) is standing still. */
+    private static final double STILL_IN_PER_S = 2;
 
     private static final int FL = 0, FR = 1, BL = 2, BR = 3;
 
@@ -68,9 +89,9 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private final Localizers.HeadingSensor imu;
     private final Resolved resolved;
     private final boolean tank;
-    private final double strafeMultiplier, turnRadiusIn, axisScale;
+    private final double strafeMultiplier, turnRadiusIn, axisScale, wheelInPerS;
 
-    private final double[] lastTicks, ticks, rolled, stuckMs, othersRolled;
+    private final double[] lastTicks, ticks, rolled, stuckMs, othersRolled, missing;
     private final boolean[] counted;
     /** Travel or speed of the four corners (inches), and the {forward, left, turn} they give. */
     private final double[] corners = new double[4], twist = new double[3];
@@ -79,16 +100,15 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private boolean started;
 
     /**
-     * How the drive moves: each corner's sign when it drives straight, strafes, and turns. Two swapped encoder cables look
-     * right in one of them and wrong in another, so each is judged by itself.
+     * How the drive moves: which way each motor with clear power pushes, compared with the first of them (3 values per
+     * wheel). Two swapped encoder cables look right in one move and wrong in another, so each is judged by itself.
      */
-    private static final int[][] MOVES = {{1, 1, 1, 1}, {-1, 1, 1, -1}, {-1, 1, -1, 1}};
-    /** Per move and wheel: how far it rolled with its motor (less than 0: against it), and whether it was right once. */
-    private final double[][] withPower = new double[MOVES.length][4];
-    private final boolean[][] directionSeen = new boolean[MOVES.length][4];
-    /** The move of the last loop, 1 to 3, negative the other way around; 0 for none. */
-    private int lastMove;
-    private double coastMs;
+    private static final int MOVES = 81;
+    /** Per move and wheel: how far it rolled with its motor, how far against it, and whether it was right once. */
+    private final double[][] with = new double[MOVES][4], against = new double[MOVES][4];
+    private final boolean[][] directionSeen = new boolean[MOVES][4];
+    /** Per wheel: the speed its motor asks for, the speed it has, and for how long it may still roll by itself. */
+    private final double[] askedInPerS = new double[4], inPerS = new double[4], freeMs = new double[4];
 
     private double wheelTurn, imuTurn, turnCheckMs;
     private String encoderProblem, imuProblem, directionProblem;
@@ -117,12 +137,14 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         this.resolved = resolved == null ? Resolved.fromConstants() : resolved;
         strafeMultiplier = p.robot.strafeMultiplierOrDefault();
         turnRadiusIn = p.effectiveRadiusIn();
+        wheelInPerS = p.robot.maxWheelSpeedIn;
         axisScale = "xdrive".equals(p.robot.drivetrain) ? 1 / Math.cos(Math.PI / 4) : 1;
         lastTicks = new double[wheels.length];
         ticks = new double[wheels.length];
         rolled = new double[wheels.length];
         stuckMs = new double[wheels.length];
         othersRolled = new double[wheels.length];
+        missing = new double[wheels.length];
         counted = new boolean[wheels.length];
     }
 
@@ -195,9 +217,8 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             DeadWheelMath.integrate(pose, twist[0], twist[1], dTheta);
             double dt = nowMs - lastMs;
             if (dt > 0) omega = dTheta / (dt / 1000.0);
-            double loopMs = Math.max(0, Math.min(MAX_LOOP_MS, dt));
-            checkEncoders(loopMs);
-            checkDirections(loopMs);
+            checkEncoders(Math.max(0, Math.min(MAX_LOOP_MS, dt)));
+            checkDirections(Math.max(0, dt)); // the whole gap, because the wheels rolled in all of it
             checkImu(twist[2], dTheta, nowMs);
         } else {
             pose[2] = headingAnyway;
@@ -224,79 +245,104 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     /** Names a wheel whose motor has power while its encoder stands still, until that encoder counts again. */
     private void checkEncoders(double dtMs) {
         encoderProblem = null;
+        double least = Math.max(SOME_POWER, DIRECTION_SHARE * mostPower());
         for (int i = 0; i < wheels.length; i++) {
+            double p = Math.abs(wheels[i].power());
             if (rolled[i] != 0) {
                 counted[i] = true;
                 stuckMs[i] = 0;
-                othersRolled[i] = 0;
-                continue;
-            }
-            if (Math.abs(wheels[i].power()) >= STUCK_POWER) {
+            } else if (p >= STUCK_POWER) {
                 stuckMs[i] += dtMs;
-                double most = 0;
-                for (double r : rolled) most = Math.max(most, Math.abs(r));
-                othersRolled[i] += most;
             }
-            if (encoderProblem == null && stuckMs[i] >= STUCK_MS
-                    && (!counted[i] || othersRolled[i] >= OTHERS_ROLL_IN)) {
+            double most = 0, second = 0;
+            for (int j = 0; j < wheels.length; j++) {
+                double r = j == i ? 0 : Math.abs(rolled[j]);
+                second = Math.max(second, Math.min(most, r));
+                most = Math.max(most, r);
+            }
+            double others = p < least ? 0 : wheels.length == 2 ? most : second;
+            if (rolled[i] == 0) othersRolled[i] += others;
+            // on another motor's port it may count a little, although the other three wheels say that this one rolls
+            double says = Math.min(others, Math.abs(asTheOthersSay(i)));
+            missing[i] = Math.max(0, missing[i] + says - 10 * Math.abs(rolled[i]));
+            if (encoderProblem == null && (missing[i] >= OTHERS_ROLL_IN
+                    || !counted[i] && (stuckMs[i] >= STUCK_MS || othersRolled[i] >= OTHERS_ROLL_IN))) {
                 encoderProblem = "the encoder of " + wheels[i].name() + " does not count; check its encoder cable";
             }
         }
     }
 
+    /** The front wheels together roll as far as the back wheels together, however the robot moves: so three give the fourth. */
+    private double asTheOthersSay(int i) {
+        if (wheels.length == 2) return rolled[1 - i];
+        double front = rolled[FL] + rolled[FR], back = rolled[BL] + rolled[BR];
+        return i < BL ? back - front + rolled[i] : front - back + rolled[i];
+    }
+
+    private double mostPower() {
+        double most = 0;
+        for (Wheel w : wheels) if (Math.abs(w.power()) > most) most = Math.abs(w.power());
+        return most;
+    }
+
+    @Override
+    public String podWarning() {
+        for (int i = 0; i < wheels.length && !poseLost(); i++) {
+            if (missing[i] >= WARN_IN) {
+                return "the encoder of " + wheels[i].name() + " did not count at the end of the auto. Check its cable";
+            }
+        }
+        return null;
+    }
+
     /** Names a wheel that rolls against its motor: its encoder counts backward, or its cable is on another motor's port. */
     private void checkDirections(double dtMs) {
-        int move = move();
-        if (move != lastMove) {
-            boolean rolls = false;
-            for (double r : rolled) rolls |= r != 0;
-            coastMs = rolls ? COAST_MS : 0;
+        double least = Math.max(DIRECTION_POWER, DIRECTION_SHARE * mostPower());
+        double first = 0;
+        int move = 0;
+        for (Wheel w : wheels) {
+            double p = w.power();
+            double sign = Math.abs(p) >= least ? Math.signum(p) : 0; // "not a number" is not clear power either
+            if (first == 0) first = sign;
+            move = 3 * move + (int) (sign * first) + 1;
         }
-        lastMove = move;
-        if (move == 0) return;
-        if (coastMs > 0) {
-            coastMs -= dtMs;
-            return;
-        }
-        int m = Math.abs(move) - 1;
         for (int i = 0; i < wheels.length; i++) {
-            withPower[m][i] += rolled[i] * Math.signum(wheels[i].power());
-            if (withPower[m][i] >= DIRECTION_IN) directionSeen[m][i] = true;
-            if (directionSeen[m][i]) withPower[m][i] = 0; // from now on it was pushed by another robot
-            if (withPower[m][i] <= -DIRECTION_IN && directionProblem == null) {
-                directionProblem = "the encoder of " + wheels[i].name() + " counts backward; check that every encoder "
-                        + "cable is on the same port number as its motor, then the motor's two power wires";
-                imuProblem = null; // it was the wheels that turned the wrong way
+            double p = wheels[i].power();
+            if (Double.isNaN(p)) p = 0;
+            double share = Math.min(1, dtMs / LAG_MS), before = inPerS[i];
+            askedInPerS[i] += share * (p * wheelInPerS - askedInPerS[i]);
+            if (dtMs > 0) inPerS[i] += share * (rolled[i] * 1000 / dtMs - before);
+            if (Math.abs(inPerS[i]) > MAX_SPEED_SHARE * Math.abs(askedInPerS[i]) + FREE_IN_PER_S) freeMs[i] = FREE_MS;
+            else if (Math.abs(inPerS[i]) < STILL_IN_PER_S || inPerS[i] * before < 0) freeMs[i] = 0;
+            else freeMs[i] -= dtMs;
+            double sign = Math.signum(p);
+            if (Math.abs(p) >= least && freeMs[i] <= 0) {
+                checkDirection(move, i, rolled[i] * sign, askedInPerS[i] * sign * dtMs / 1000);
             }
         }
     }
 
-    /** Which of {@link #MOVES} the powers ask for: 1 to 3, negative the other way around, or 0 for none of them. */
-    private int move() {
-        double least = Double.MAX_VALUE, most = 0;
-        for (Wheel w : wheels) {
-            double p = Math.abs(w.power());
-            least = Math.min(least, p);
-            most = Math.max(most, p);
-        }
-        if (!(least >= DIRECTION_POWER) || least < DIRECTION_SHARE * most) return 0;
-        for (int m = 0; m < MOVES.length; m++) {
-            if (tank && m == 1) continue; // a tank drive cannot strafe
-            double sign = Math.signum(wheels[0].power()) * MOVES[m][0];
-            boolean same = true;
-            for (int i = 0; i < wheels.length; i++) same &= wheels[i].power() * MOVES[m][i] * sign > 0;
-            if (same) return (int) sign * (m + 1);
-        }
-        return 0;
+    /** One wheel in one loop: how far it rolled with its motor (inches, less than 0: against it), and how far it should. */
+    private void checkDirection(int move, int i, double in, double askedIn) {
+        if (directionSeen[move][i]) return; // from now on it was pushed by another robot
+        with[move][i] += in;
+        if (with[move][i] >= RIGHT_IN) directionSeen[move][i] = true;
+        if (in >= 0) return;
+        boolean asAsked = -in >= MIN_SPEED_SHARE * askedIn && -in <= MAX_SPEED_SHARE * askedIn;
+        against[move][i] = asAsked ? against[move][i] - in : 0;
+        if (against[move][i] < BACKWARD_IN || directionProblem != null) return;
+        directionProblem = "the encoder of " + wheels[i].name() + " counts backward; check that every encoder cable is on "
+                + "the same port number as its motor, then the motor's two power wires (or another robot pushed this one)";
+        imuProblem = null; // it was the wheels that turned the wrong way
     }
 
     /** A pose that is set again gives the encoders another chance: somebody may have repaired a cable. */
     @Override
     public void setPose(double x, double y, double headingRad) {
         directionProblem = null;
-        for (int m = 0; m < MOVES.length; m++) {
+        for (int m = 0; m < MOVES; m++) {
             for (int i = 0; i < 4; i++) {
-                withPower[m][i] = 0;
+                with[m][i] = against[m][i] = 0;
                 directionSeen[m][i] = false;
             }
         }

@@ -143,6 +143,35 @@ public class SensorLocalizerTest {
         assertTrue(l.headingLost());
     }
 
+    /** A Pinpoint that starts again forgets where it is and where it faces, also when that is not far from 0 degrees. */
+    @Test
+    public void aPinpointThatStartsAgainLosesASmallHeadingToo() {
+        for (double deg : new double[]{10, 20, 30, 90}) {
+            for (int gap = 0; gap <= 3; gap++) {
+                PinpointLocalizer l = pinpointAt(40, 20, Math.toRadians(deg));
+                pinpoint.throwing = true;
+                run(l, gap);
+                pinpoint.throwing = false;
+                pinpoint.pose(0, 0, 0);
+                run(l, 20);
+                assertStopsTheAuto(deg + " degrees, " + gap + " reads failed", l);
+            }
+        }
+    }
+
+    /** A pod that counts the wrong way: the line names what to check once, without a second advice about a cable. */
+    @Test
+    public void theLineOfABackwardPodNamesOneThingToCheck() {
+        PinpointLocalizer l = pinpointAt(60, 12, 0);
+        l.driveMotion(new double[]{40, 0, 0}, null);
+        for (int i = 1; i <= 60; i++) {
+            pinpoint.pose(60 - 0.8 * i, 12, 0);
+            run(l, 1);
+        }
+        assertTrue(l.status(), l.status().contains("PINPOINT_X_DIRECTION"));
+        assertFalse(l.status(), l.status().contains("Check the sensor's cable"));
+    }
+
     /** A pod's plug that makes contact again, and one bad read in between: the gyro was right all the time. */
     @Test
     public void aPodThatComesBackKeepsTheHeading() {
