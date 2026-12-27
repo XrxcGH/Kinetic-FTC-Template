@@ -74,16 +74,16 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
-- The hub did not answer for longer than 0.1 seconds, and the count is not the same as before. The Driver Station then shows `Mechanism note`. A lift that did not move, and whose hub kept its power, goes on without homing. One lost reading, or a few in a row, changes nothing.
+- The hub did not answer for longer than 0.1 seconds (one single lost reading: 0.4 seconds, because the SDK waits a quarter of a second for it), and the count is not the same as before. The Driver Station then shows `Mechanism note`. A lift that did not move, and whose hub kept its power, goes on without homing. One lost reading, or a few in a row that are over in that time, change nothing.
 
 A restart of the hub close to zero can go unnoticed, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
 
 | | At rest | In a fast move |
 |---|---|---|
-| Loops of 20 ms | 1 in, 6 degrees, and 7 degrees | 1.5 in, 10 degrees, and 12 degrees |
-| Loops of 100 ms | 3 in, 21 degrees, and 27 degrees | 8 in, 54 degrees, and 56 degrees |
+| Loops of 20 ms | 1 in, 7 degrees, and 8 degrees | 3 in, 16 degrees, and 25 degrees |
+| Loops of 100 ms | 4 in, 25 degrees, and 30 degrees | 12 in, 80 degrees, and 75 degrees |
 
-When readings were lost too, it can be off by up to 3 in, 20 degrees, and 22 degrees, also with fast loops. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
+These are the largest errors in our simulation, rounded up, also when a few readings were lost. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
 
 A pressed limit switch also corrects a wrong zero, but only when the mechanism really comes down to it. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
 
@@ -107,16 +107,20 @@ A raised lift or arm that is switched off only has the motor brake. The brake sl
 
 **When something holds a mechanism.** The code cannot tell a dead encoder from a lift that a person or a game piece holds: in both cases the motor pushes, and the count stands still. So it does what is safe for both:
 
-1. It works out how far the push would have moved the mechanism. At 3/4 of the way to the goal, or at 6% of the whole travel, it pauses. The motor then only holds the weight, and the Driver Station shows `Mechanism note`.
-2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and at once when you press the button again. When the encoder counts, the move goes on.
-3. When three tries in a row failed, no matter whether the clock or a button started them, and the mechanism still wants a hard push (3 volts or more), it is switched off, and the Driver Station shows `Mechanism problem`. That is about 4 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long. An arm close to its highest point stays paused too, because without power it falls.
-4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** The tries also start again when the encoder counts. A goal farther away than the ones that failed gets three tries of its own, and a push that `KI` made harder gets one more.
+1. It works out how far the push would have moved the mechanism, without the volts that only overcome friction (`KS`). At 3/4 of the way to the goal, or at 6% of the whole travel, it pauses. The motor then only holds the weight, and the Driver Station shows `Mechanism note`.
+2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and when you press the button again, but not sooner than half a second after the last try. When the encoder follows the motor, the move goes on.
+3. When three tries in a row failed, no matter whether the clock or a button started them, and the mechanism still wants a hard push (3 volts or more), it is switched off, and the Driver Station shows `Mechanism problem`. That is about 5 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long. An arm close to its highest point stays paused too, because without power it falls.
+4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** A goal farther away than the ones that failed gets three tries of its own, and so does the first goal in the other direction. A push that `KI` made harder gets one more.
+5. All pushes together never go farther than about a third of the whole travel, whoever asks for them. Single false counts of a loose cable do not start this again. Only an encoder that clearly follows the motor does, or a rehome, or the next INIT.
 
 The limits of this, measured with simulated mechanisms and the example constants:
 
-- With loops up to 100 ms, a lift or a turret whose encoder dies stops before its end stop. With loops of 250 ms, a lift in a fast move can still touch its top.
+- A lift or a turret whose encoder dies in the middle of its travel stops before its end stop. When the goal is close to the end stop, it can still roll into it, but it pushes there for a quarter of a second at most. Leave room between the soft limit and the end stop.
+- A cable that makes many false counts, 10 times a second or more, can still look like an encoder that works.
 - An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
-- A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 30 degrees below the highest point, the move and these pushes can still take it over the top.
+- A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 45 degrees below the highest point, the move and these pushes can still take it over the top.
+- An arm with much friction (0.3 volts or more for the example arm) can pause near its highest point and wait for that press, also in an auto. Set `KS` to its real friction.
+- A lift three times slower than `KV` says, or much heavier than `KG` says, can be switched off although it is healthy. Tune the gains first.
 - With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
 - A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused.
 - An encoder that counts backward is noticed only until it counted the right way once.
@@ -127,11 +131,11 @@ The limits of this, measured with simulated mechanisms and the example constants
 
 Turn on `Vision.ENABLED`, pick `Vision.BACKEND`, and measure the camera's position on the robot (`Vision.CAMERA_*`). The Vision page has a camera pose helper.
 
-To check it, run the **Vision check** OpMode with a tag in view:
+To check it, run the **Vision check** OpMode where the camera sees two tags. With only one tag, the measured heading can be far off:
 
 1. Measure where the robot stands on the field, and compare it with the `Vision pose` line. They should agree within an inch or two, and the heading within a few degrees.
 2. Press A on gamepad 1. That sets the odometry pose, which starts at 0, to the vision pose.
-3. Push the robot 2 ft by hand, with a tag still in view. The two poses should still agree.
+3. Push the robot 2 ft by hand, with the tags still in view. The two poses should still agree.
 
 In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier.
 

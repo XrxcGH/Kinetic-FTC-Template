@@ -198,6 +198,18 @@ public class SavedZeroTest {
         assertSame(SavedZero.Check.LOST, read(0.25, 0));
     }
 
+    /** The hub started again during one lost reading, and then the mechanism sinks away from 0 without its motor. */
+    @Test
+    public void aHubThatStartsAgainInOneLostReadingLosesTheZero() {
+        for (double from = 250; from <= 1900; from += 150) {
+            standAt(from);
+            zero.noReading();
+            assertSame(SavedZero.Check.WAIT, read(0.27, 5));
+            assertSame("from " + from, SavedZero.Check.WAIT, read(0.02, 60));
+            assertSame("from " + from, SavedZero.Check.LOST, read(0.02, 120));
+        }
+    }
+
     @Test
     public void betweenTwoOpModesItMustStayInPlace() {
         standAt(1000);

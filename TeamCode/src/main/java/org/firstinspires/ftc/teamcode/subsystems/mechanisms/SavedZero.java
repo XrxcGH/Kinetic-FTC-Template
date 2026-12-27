@@ -15,11 +15,11 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  *
  * <p>What it cannot see: a move by hand smaller than the slack between two OpModes, and a count that starts again while
  * it was near 0 anyway, without one failed read. "Near 0" is a quarter of the slack plus the way it can move in one loop.
- * The zero is then wrong by that much. For the example lift, arm, and turret with loops of 20 ms, that is up to 1 inch, 6
- * degrees, and 7 degrees at rest, and 1.5 inches, 10 degrees, and 12 degrees in a fast move. With slow loops of 100 ms it is
- * 3 inches, 21 degrees, and 27 degrees at rest, and 8 inches, 54 degrees, and 56 degrees in a fast move. The soft limit may
- * keep the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit tests check
- * every case.
+ * The zero is then wrong by that much. For the example lift, arm, and turret in our simulation with loops of 20 ms, that was
+ * at most 1 inch, 7 degrees, and 8 degrees at rest, and 3 inches, 16 degrees, and 25 degrees in a fast move. With slow loops
+ * of 100 ms it was 4 inches, 25 degrees, and 30 degrees at rest, and 12 inches, 80 degrees, and 75 degrees in a fast move.
+ * The soft limit may keep the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so
+ * unit tests check every case.
  */
 final class SavedZero {
     /** What the newest count says. */
@@ -43,8 +43,11 @@ final class SavedZero {
     static final double NEAR_ZERO_FASTER = 1.5;
     /** A silence this short (seconds) is a glitch: a hub that lost power needs longer to answer again. */
     static final double GLITCH_S = 0.11;
-    /** So is a single lost reading in slow loops, up to this long. */
-    static final double GLITCH_ONE_READ_S = 0.25;
+    /**
+     * So is a single lost reading, up to this long: the SDK waits 250 ms for an answer that does not come, and there are the
+     * loops before and after it.
+     */
+    static final double GLITCH_ONE_READ_S = 0.4;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.5;
 
@@ -152,11 +155,15 @@ final class SavedZero {
             fastest = Math.max(maxTicksPerS * NEAR_ZERO_SPEED_SHARE,
                     NEAR_ZERO_FASTER * Math.max(Math.abs(speed), Math.abs(sentTicksPerS)));
         }
-        double near = fastest * loopS;
+        boolean longGlitch = glitch && loopS > GLITCH_S;
+        // a hub that started again in that time also switched its motors off, so its count is still about 0
+        double near = longGlitch ? slackTicks * NEAR_ZERO_SHARE : fastest * loopS;
         boolean fits;
         if (Double.isNaN(lastS)) {
             fits = stillFits(ticks, slackTicks);
-        } else if (Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
+        } else if (longGlitch && Math.abs(ticks) <= near * (misfits + 1)) {
+            fits = sameAsBefore(ticks, slackTicks);
+        } else if (!longGlitch && Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
             // after a glitch it must also have gone on about as before: half as fast to one and a half times as fast
             fits = glitch ? Math.abs(ticks - lastTicks - speed * loopS)
                     <= slackTicks * NEAR_ZERO_SHARE + Math.abs(speed) * loopS / 2 : jump <= slackTicks * NEAR_ZERO_SHARE + near;

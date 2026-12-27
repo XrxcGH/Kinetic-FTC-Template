@@ -6,30 +6,37 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * Turret send their volts through {@link #step} every loop.
  *
  * <p>No program can tell a dead encoder from a mechanism that something holds: in both cases the motor pushes and the count
- * stays the same. So the watch does what is right for both:
+ * stays the same. So the watch does what is right for both. These are all of its rules:
  * <ol>
- *   <li><b>It guesses.</b> While the encoder stands still, it adds up how far the volts would have moved the mechanism
- *       (volts divided by kV). Every {@link #MOVED_TICKS} counts start the guess again at 0.</li>
- *   <li><b>It pauses.</b> When the guess is {@link #GOAL_SHARE} of the way to the goal, or {@link #BLIND_SHARE} of the
- *       whole travel, the motor only holds the weight. A mechanism that something holds stays there, and so does one with a
- *       dead encoder.</li>
- *   <li><b>It tries again.</b> After 0.5, 1, and 2 seconds, and at once when somebody asks for a goal, it gives a short,
- *       weak push. When the encoder counts, whatever held the mechanism is gone, and the move goes on.</li>
- *   <li><b>It gives up.</b> When {@link #TRIES} tries in a row failed, whether the clock or a button started them, a
- *       mechanism that still wants a hard push is switched off. With a small push it stays paused, because friction alone
- *       can hold a healthy mechanism that long. So does an arm that would fall over its highest point without volts. Asking
- *       again does not start another try then, unless the push grew (kI) or the goal is farther away than the ones that
- *       failed. The encoder, a rehome, or the next INIT starts the count again.</li>
+ *   <li><b>What a push owes.</b> Every push should move the mechanism: by the volts above {@code KS}, divided by kV. The
+ *       encoder must show at least a sixth of that ({@link #WORTH}), or the way is "owed". One loop pays for no more than its
+ *       own push should have moved, and a jump in a single loop pays for that loop only. So a loose cable pays for almost
+ *       nothing, however far it jumps.</li>
+ *   <li><b>When it pauses.</b> The motor only holds the weight when the way owed is {@link #GOAL_SHARE} of the way to the
+ *       goal, {@link #BLIND_SHARE} of the whole travel, or {@link #END_SHARE} of the way to the soft limit. An arm near its
+ *       highest point pauses after half of that.</li>
+ *   <li><b>How it tries again.</b> With a short push after 0.5, 1, and 2 seconds, and at once when somebody asks for a goal,
+ *       but never sooner than {@link #FIRST_WAIT_S} after the last try. There are {@link #TRIES} tries in a row, whoever
+ *       starts them. A push that grew by kI gets one more. No try goes farther than {@link #TRY_END_SHARE} of the way to the
+ *       soft limit.</li>
+ *   <li><b>When it gives up.</b> After the last try, a mechanism that still wants a hard push is switched off. With a small
+ *       push it stays paused, because friction alone can hold a healthy mechanism. So does an arm that would fall over its
+ *       highest point without volts.</li>
+ *   <li><b>What gives it new tries.</b> A goal farther away than the ones that failed, also the first one on the other side,
+ *       or a mechanism that sinks while it is held.</li>
+ *   <li><b>The limit of all that.</b> When {@link #TOTAL_SHARE} of the whole travel is owed, nothing starts another push,
+ *       and no single false count changes that.</li>
+ *   <li><b>When the encoder is trusted again.</b> Only when it clearly moves: when it counts one way in
+ *       {@link #FOLLOW_LOOPS} loops without a break, or when it has paid all that was owed. Then everything starts at 0. A
+ *       rehome or the next INIT does the same.</li>
+ *   <li><b>A lost reading</b> of the hub neither pays nor owes anything, and gives no new tries.</li>
  * </ol>
  *
- * <p>Only the encoder starts the guess again, never a new goal. So a mechanism with a dead encoder cannot be sent to its
- * end stop in many small steps: the tries end when the guess is {@link #END_SHARE} of the way to the soft limit.
- *
  * <p>An arm has a highest point, and past it the weight pulls the other way. So a paused arm that may be close to it gets
- * less volts than its weight needs, or none, and it does not try by itself.
+ * less volts than its weight needs, or none, and it tries only when a driver asks, with the shortest push.
  *
- * <p>A mechanism that is heavier than kG says sinks when it is paused. Its encoder counts then, so it goes on, and the
- * watch remembers the volts that held it.
+ * <p>A mechanism that is heavier than kG says sinks when it is paused. Its encoder counts then, and the watch remembers how
+ * much heavier it is, until the next goal.
  *
  * <p>It also notices an encoder that counts backward: the motor pushes one way, and the count goes the other way. That is
  * judged only until the encoder counted the right way once, because later it may be a heavy load that sinks.
@@ -41,35 +48,49 @@ final class EncoderWatch {
         double volts(double position);
     }
 
-    /** The encoder moved when it changed by this many ticks; less may be a shaking robot. */
-    static final double MOVED_TICKS = 3;
-    /** This many are enough in the direction of the push: a shaking robot counts back and forth. */
-    static final double PUSHED_TICKS = 1;
-    /** With the encoder standing still, the mechanism is pushed at most this part of its whole travel. */
+    /** One count pays for this many counts of the way that is owed: friction and load can slow a healthy mechanism. */
+    static final double WORTH = 6;
+    /** At least this part of a push moves it, also when KS says that all of it is friction. */
+    static final double WEAK_SHARE = 0.25;
+    /** With nothing seen, the mechanism is pushed at most this part of its whole travel. */
     static final double BLIND_SHARE = 0.06;
     /** And this part of the way to its goal (but two tolerances are always fine): a motor may be faster than kV says. */
     static final double GOAL_SHARE = 0.75;
-    /** The first try pushes about this part of the whole travel, the second twice, and every later one three times as far. */
+    /** And this part of the way to the soft limit. */
+    static final double END_SHARE = 0.75;
+    /** And all pushes, with the tries, within this part of the way to the soft limit. */
+    static final double TRY_END_SHARE = 0.9;
+    /** The first try pushes about this part of the whole travel, the second twice, and the third three times as far. */
     static final double TRY_SHARE = 0.01;
     static final int TRIES = 3;
-    /** However many goals are asked for, the tries end at this part of the way to the soft limit. */
-    static final double END_SHARE = 0.75;
-    /** After the first three, tries end when the guess is this part of the whole travel. */
-    static final double MORE_SHARE = 0.2;
+    /** All pushes together, whoever asked for them, until the encoder follows the motor again. */
+    static final double TOTAL_SHARE = 0.35;
     /** The first try comes after this long (seconds), and each later one after twice as long, up to the longest. */
     static final double FIRST_WAIT_S = 0.5;
     static final double LONGEST_WAIT_S = 4;
     /** A try is at least this long (seconds): a motor needs a moment to turn. */
     static final double TRY_S = 0.05;
+    static final double LONGEST_TRY_S = 0.5;
+    /** The encoder counts for sure when it goes one way in this many loops, */
+    static final int FOLLOW_LOOPS = 3;
+    /** at least this many ticks, */
+    static final double FOLLOW_TICKS = 5;
+    /** with no longer break than this (seconds). */
+    static final double ROW_BREAK_S = 0.06;
+    /** A held mechanism creeps when it counts one way in this many loops, with no longer break than this (seconds). */
+    static final int CREEP_LOOPS = 10;
+    static final double CREEP_BREAK_S = 0.3;
     /** Friction and load can hold a healthy mechanism against a smaller push than this (volts), so it is not switched off. */
     static final double HARD_PUSH_VOLTS = 3.0;
     /**
-     * The same until the encoder counted for the first time since zero was set. The mechanism then still rests on its
+     * The same for a lift or an arm until its encoder counted for the first time since homing. It then still rests on its
      * stop, so switching it off by mistake does no harm, and a small push is enough to ask for an answer.
      */
     static final double FIRST_PUSH_VOLTS = 0.3;
     /** The most that a mechanism may weigh more than kG says (volts). */
     static final double MAX_LOAD_VOLTS = 2.5;
+    /** It learns that in steps of at most this (volts), so one wrong step does not throw it up. */
+    static final double LOAD_STEP_VOLTS = 1.0;
     /** An encoder that counted this far against the motor's push is backward; this far with it, and it is right. */
     static final double BACKWARD_TICKS = 30;
     static final double RIGHT_WAY_TICKS = 10;
@@ -96,44 +117,62 @@ final class EncoderWatch {
     private final double maxVelocity;
 
     private double kV;
+    private double kS;
     private double lastS = Double.NaN;
-    private double stillTicks = Double.NaN;
-    /** The lowest and the highest count since then, and for how long (seconds) there was no new one. */
-    private double low;
-    private double high;
+    private double lastTicks = Double.NaN;
+    /** For how long (seconds) the encoder did not count. */
     private double stillS;
+    /** The encoder went the way of the push in the last loop, about as far as it should. */
+    private boolean follows;
     /** The push of the last loop: the volts that were sent, without the volts that hold the weight. */
     private double push;
     private boolean pushToGoal;
-    /** How far the mechanism may have moved since the encoder last counted (inches or degrees; negative: down). */
+    /** The way that pushes should have moved it and the encoder did not show, in any direction (inches or degrees). */
+    private double owed;
+    /** Where it may be because of that, from where the encoder says (inches or degrees; negative: down). */
     private double guess;
-    /** Volts on top of the weight that hold it still; learned when it sank. */
-    private double load;
+    /** It weighs this many times what kG says; learned when it sank although the motor held it. */
+    private double heavier = 1;
+    /** The way it moved while it was held, when that still has to be learned; else 0. */
+    private double sank;
 
     private boolean paused;
     private boolean trying;
     private boolean offGoal;
     private double goalWay;
-    /** The goal changed since the encoder last counted. */
-    private boolean newGoals;
     private double standingPush;
     /** The motor held all of the weight, so when it sinks anyway, it is heavier than kG says. */
     private boolean sureHold;
-    /** The tries that failed in a row since the encoder last counted, whoever started them: the clock or a button. */
+    /** The tries that failed in a row, whoever started them: the clock or a button. */
     private int tries;
+    /** Seconds since the last try ended, for a button and for the clock. */
     private double waitS;
+    private double clockS;
+    /** The try that runs: for how long (seconds), and the way it owes. */
     private double tryS;
-    private double tried;
+    private double tryOwed;
     /** The hardest push that failed. One that is harder (kI) gets another try. */
     private double triedPush;
-    /** The goal farthest away that a try did not reach (inches or degrees from here). */
-    private double triedWay;
+    /** The goals farthest away that a try did not reach, up and down (inches or degrees from here). */
+    private double triedUp;
+    private double triedDown;
+    /** The way of the last push. */
+    private double way;
+    /** How far it counted one way without a break (ticks), in how many loops, and how long ago (seconds). */
+    private double row;
+    private int rowLoops;
+    private double rowS;
+    /** In how many loops it crept against its last push while it was held (negative: down). */
+    private double crept;
 
     private double lastGoal = Double.NaN;
     private boolean asked;
     private boolean askedBefore;
+    /** Somebody asked again; kept until the next try may start. */
+    private boolean pressed;
 
-    private boolean counted;
+    /** It rests on its stop after homing, and the encoder did not count yet. */
+    private boolean onStop;
     private boolean rightWay;
     private boolean backward;
     private double withPush;
@@ -148,17 +187,16 @@ final class EncoderWatch {
     }
 
     /**
-     * Starts again, when zero is set. {@code counted} is true when the encoder already worked and the mechanism may be
-     * raised (a zero carried over from the autonomous). {@code rightWay} is true only when the encoder was seen to count
-     * the right way ({@link #rightWay()}).
+     * Starts again, when zero is set. {@code onStop} is true when a lift or an arm just homed. {@code rightWay} is true only
+     * when the encoder was seen to count the right way ({@link #rightWay()}), also by an OpMode before this one.
      */
-    void restart(boolean counted, boolean rightWay) {
-        this.counted = counted;
+    void restart(boolean onStop, boolean rightWay) {
+        this.onStop = onStop;
         this.rightWay = rightWay;
         backward = false;
-        load = 0;
+        heavier = 1;
         noReading();
-        goOn();
+        trusted();
     }
 
     /** Whether the encoder was seen to count the way the motor pushes. */
@@ -170,25 +208,28 @@ final class EncoderWatch {
     void noReading() {
         withPush = 0;
         ticksBefore = Double.NaN;
-        stillTicks = Double.NaN;
+        lastTicks = Double.NaN;
         lastS = Double.NaN;
         push = 0;
-        guessAgain();
-    }
-
-    private void guessAgain() {
-        guess = 0;
-        paused = false;
         trying = false;
-        newGoals = false;
-        waitS = 0;
+        row = 0;
+        rowLoops = 0;
     }
 
-    private void goOn() {
-        guessAgain();
+    /** The encoder follows the motor: nothing is owed any more. */
+    private void trusted() {
+        owed = 0;
+        guess = 0;
+        paused = trying = false;
+        waitS = 0;
+        newTries();
+    }
+
+    private void newTries() {
         tries = 0;
         triedPush = 0;
-        triedWay = 0;
+        triedUp = 0;
+        triedDown = 0;
     }
 
     /** Somebody asked for a goal, maybe the same one again: a paused mechanism tries at once. */
@@ -198,11 +239,7 @@ final class EncoderWatch {
 
     /** How fast the volts that were sent last move it (ticks per second). */
     double sentTicksPerS() {
-        return speed(push) * ticksPerUnit;
-    }
-
-    private double speed(double volts) {
-        return kV > 0 ? volts / kV : 0;
+        return kV > 0 ? push / kV * ticksPerUnit : 0;
     }
 
     /**
@@ -214,13 +251,17 @@ final class EncoderWatch {
      * @param goal      where it goes, or "not a number" while a driver's stick turns it
      * @param tolerance how close to the goal is good enough
      * @param wanted    the volts the controller asks for
+     * @param kS        the volts of them that only overcome friction
      * @param kV        volts per unit per second; without one, a guess from the planned top speed
-     * @param weight    the volts that hold it
+     * @param planned   the volts that hold it, as kG says
      * @return the volts to send, or "not a number" when the motor must be switched off
      */
-    double step(double nowS, double ticks, double position, double goal, double tolerance, double wanted, double kV,
-            Weight weight) {
+    double step(double nowS, double ticks, double position, double goal, double tolerance, double wanted, double kS,
+            double kV, Weight planned) {
         this.kV = kV > 0 ? kV : MechanismBattery.orNominal(Double.NaN) / 2 / maxVelocity;
+        this.kS = Math.max(0, kS);
+        Weight weight = p -> planned.volts(p) * heavier;
+        learn(position, planned);
         double dt = Double.isNaN(lastS) ? 0 : Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
         lastS = nowS;
         boolean stick = Double.isNaN(goal);
@@ -228,72 +269,87 @@ final class EncoderWatch {
         look(ticks, dt);
         boolean newGoal = !stick && goal != lastGoal;
         lastGoal = goal;
-        boolean pressed = asked && !askedBefore || newGoal;
+        pressed |= asked && !askedBefore || newGoal;
         askedBefore = asked;
         asked = false;
 
-        double wantedPush = wanted - weight.volts(position) - load;
-        double way = Math.signum(wantedPush);
-        if (stick && Math.abs(wantedPush) < STICK_VOLTS) goOn();
+        double wantedPush = wanted - weight.volts(position);
+        double toward = Math.signum(wantedPush);
         double range = highest - lowest;
-        double left = stick ? BLIND_SHARE * range
-                : Math.min(BLIND_SHARE * range, Math.max(GOAL_SHARE * Math.abs(goal - position), 2 * tolerance));
+        if (stick && Math.abs(wantedPush) < STICK_VOLTS) {
+            newTries();
+            guess = 0;
+            paused = trying = false;
+        }
+        double end = toward > 0 ? highest - position : position - lowest;
+        double left = Math.max(2 * tolerance, stick ? BLIND_SHARE * range
+                : Math.min(BLIND_SHARE * range, Math.min(GOAL_SHARE * Math.abs(goal - position), END_SHARE * end)));
+        if (weight.volts(position) * weight.volts(position + HOLD_SHARE * left * toward) < 0) left /= 2;
         offGoal = stick || Math.abs(goal - position) > tolerance;
-        goalWay = !offGoal ? 0 : stick ? way : Math.signum(goal - position);
-        double room = left - guess * way;
-        if (newGoal) { // the guess and the failed tries stay: only the encoder can start them again
-            load = 0; // it may have dropped the game piece
-            // friction can explain a short move that failed, so a goal farther away gets its own three tries
-            if (Math.abs(goal - position) > 1.1 * triedWay) tries = 0;
-            if (tries >= TRIES) waitS = 0; // a new goal makes the push jump for a moment, and that is not kI
+        goalWay = !offGoal ? 0 : stick ? toward : Math.signum(goal - position);
+        double room = Math.min(left - guess * toward, TOTAL_SHARE * range - owed);
+        if (newGoal) {
+            heavier = 1; // it may have dropped the game piece
+            if (Math.abs(goal - position) > 1.1 * (goal > position ? triedUp : triedDown)) tries = 0;
+            if (tries >= TRIES) clockS = 0; // a new goal makes the push jump for a moment, and that is not kI
             else if (room >= TRY_SHARE * range) paused = false;
-            newGoals = paused;
         }
         if (!paused) {
-            double most = Math.max(0, room) * this.kV / (dt + COAST_S);
-            if (stillS < STILL_S || guess * way <= 0 || Math.abs(wantedPush) <= most) return send(wantedPush, wanted);
-            if (room > TRY_SHARE * range) return send(way * most, weight.volts(position) + load + way * most);
+            pressed = false;
+            double most = Math.max(0, room) * this.kV / (dt + COAST_S) + this.kS;
+            boolean away = guess * toward <= 0 && owed < TOTAL_SHARE * range; // back from where it may be
+            if (follows || away || room > 0 && (stillS < STILL_S || Math.abs(wantedPush) <= most)) {
+                return send(wantedPush, wanted);
+            }
+            if (room > TRY_SHARE * range) return send(toward * most, weight.volts(position) + toward * most);
             paused = true;
             standingPush = wantedPush;
-            waitS = 0;
+            waitS = FIRST_WAIT_S; // the first button counts at once
+            clockS = 0;
         }
-        double hold = hold(position, weight) + load;
+        double hold = hold(position, weight);
         if (!offGoal) return send(0, hold);
 
         double most = TRY_SHARE * range * Math.min(TRIES, tries + 1);
-        // past its highest point an arm falls by itself: only a driver who asks again may try there, with the shortest push
-        boolean mayFall = weight.volts(position) * weight.volts(position + HOLD_SHARE * guess + way * most) < 0;
+        // past its highest point an arm falls by itself: only a driver who asks may try there, with the shortest push
+        boolean mayFall = weight.volts(position) * weight.volts(position + HOLD_SHARE * guess + toward * most) < 0;
         if (mayFall) most = TRY_SHARE * range;
-        double end = way > 0 ? highest - position : position - lowest;
-        double after = Math.abs(guess) + most;
-        boolean first = tries < TRIES && (!newGoals || after <= END_SHARE * end);
-        boolean harder = Math.abs(wantedPush) > 1.05 * triedPush;
-        boolean more = tries >= TRIES && harder && after <= END_SHARE * end && (newGoals || after <= MORE_SHARE * range);
-        if (mayFall && !pressed) first = more = false;
+        double total = TOTAL_SHARE * range - owed;
+        most = Math.min(most, Math.min(total, TRY_END_SHARE * end - guess * toward));
+        boolean fits = trying || most >= TRY_SHARE * range / 2;
+        boolean harder = tries >= TRIES && Math.abs(wantedPush) > 1.05 * triedPush;
         if (trying) {
             tryS += dt;
-            if (tryS >= TRY_S && tried >= most || tryS >= 1) {
+            if (tryS >= TRY_S && tryOwed >= most || tryS >= LONGEST_TRY_S) {
                 trying = false;
                 tries++;
                 waitS = 0;
+                clockS = 0;
             }
         } else {
             waitS += dt;
-            double hard = counted ? HARD_PUSH_VOLTS : FIRST_PUSH_VOLTS;
-            if (tries >= TRIES && !more && !mayFall && Math.abs(wantedPush) >= hard) return Double.NaN;
-            boolean due = waitS >= Math.min(LONGEST_WAIT_S, FIRST_WAIT_S * (1 << Math.min(tries, 8)));
-            if (first && (pressed || due) || more && due) {
+            clockS += dt;
+            boolean due = clockS >= Math.min(LONGEST_WAIT_S, FIRST_WAIT_S * (1 << Math.min(tries, 8))) && !mayFall;
+            if (fits && (tries < TRIES && (due || pressed && waitS >= FIRST_WAIT_S) || harder && due)) {
                 trying = true;
+                pressed = false;
                 tryS = 0;
-                tried = 0;
-                if (!stick) triedWay = Math.max(triedWay, Math.abs(goal - position));
+                tryOwed = 0;
+                if (!stick && goal > position) triedUp = Math.max(triedUp, goal - position);
+                else if (!stick) triedDown = Math.max(triedDown, position - goal);
+            } else if (total < TRY_SHARE * range / 2 && due && tries < TRIES) {
+                tries++; // there is no room for this one, so it takes its turn without a push
+                clockS = 0;
+            } else if (tries >= TRIES && !(harder && fits) && !mayFall && clockS >= FIRST_WAIT_S
+                    && Math.abs(wantedPush) >= (onStop ? FIRST_PUSH_VOLTS : HARD_PUSH_VOLTS)) {
+                return Double.NaN;
             }
         }
         if (!trying) return send(0, hold);
         triedPush = Math.max(triedPush, Math.abs(wantedPush));
-        double limit = most * this.kV / Math.max(TRY_S, dt / 2);
+        double limit = most * this.kV / Math.max(TRY_S, dt / 2) + this.kS;
         double p = Math.max(-limit, Math.min(limit, wantedPush));
-        return send(p, weight.volts(position) + load + p);
+        return send(p, weight.volts(position) + p);
     }
 
     private double send(double push, double volts) {
@@ -302,27 +358,88 @@ final class EncoderWatch {
         return volts;
     }
 
-    /** What the encoder did since the last loop, and the new guess. */
+    /** What the encoder did since the last loop, and what is owed now. */
     private void look(double ticks, double dt) {
-        double way = speed(push) * dt;
-        if (Double.isNaN(stillTicks)) stillTicks = low = high = ticks;
-        stillS = ticks < low || ticks > high ? 0 : stillS + dt;
-        low = Math.min(low, ticks);
-        high = Math.max(high, ticks);
-        double moved = ticks - stillTicks;
-        if (Math.abs(moved) < MOVED_TICKS && !(push != 0 && moved * Math.signum(push) >= PUSHED_TICKS)) {
-            guess += way;
-            tried += Math.abs(way);
-            return;
+        double moved = Double.isNaN(lastTicks) ? 0 : ticks - lastTicks;
+        lastTicks = ticks;
+        double should = Math.max(WEAK_SHARE * Math.abs(push), Math.abs(push) - kS) / kV * dt * ticksPerUnit;
+        boolean moves = moved != 0 && Math.abs(moved) >= should / WORTH;
+        stillS = moves ? 0 : stillS + dt;
+        if (push != 0) way = Math.signum(push);
+        double with = moved * way;
+        follows = push != 0 && moves && with > 0;
+        inARow(Math.abs(moved) >= should / 20 ? moved : 0, dt);
+        if (rowS == 0 && rowLoops >= FOLLOW_LOOPS && Math.abs(row) >= FOLLOW_TICKS) {
+            if (row * way > 0) trusted();
+            else if (paused) {
+                sinks(row);
+                trusted(); // it counts, so it is not dead
+            }
+            if (row * way < 0) {
+                row = 0;
+                rowLoops = 0;
+            }
         }
-        stillTicks = low = high = ticks;
-        counted = true;
-        if (paused && !trying) {
-            // it sank, so it needs more than its weight; or it went up, so it needs less than it did before
-            if (moved * standingPush > 0 || moved * load > 0) load = 0;
-            else if (Math.abs(load + standingPush) <= MAX_LOAD_VOLTS && sureHold) load += standingPush;
+        creeps(paused ? moved : 0);
+        if (push == 0 || moves && with < 0) return; // it is held; or it brakes, or something pushes it
+        double paid = Math.max(0, Math.min(with, Math.max(1, should)));
+        double before = owed;
+        double more = (should - WORTH * paid) / ticksPerUnit;
+        if (with > FOLLOW_TICKS && rowLoops < 2) more = Math.max(0, more); // one jump is not a motion
+        owed = Math.max(0, owed + more);
+        if (trying) tryOwed = Math.max(0, tryOwed + more);
+        guess += way * should / ticksPerUnit;
+        if (paid > 0) {
+            guess = before <= 0 ? 0 : guess * Math.min(1, owed / before);
+            onStop = false;
         }
-        goOn();
+        if (owed <= 0) trusted();
+    }
+
+    /** It creeps against its last push while it is held. A loose cable can look like that too, so what is owed stays. */
+    private void creeps(double moved) {
+        if (stillS > CREEP_BREAK_S || moved * way > 0) crept = 0;
+        if (moved * way >= 0) return;
+        crept += Math.signum(moved);
+        if (Math.abs(crept) < CREEP_LOOPS) return;
+        sinks(crept);
+        crept = 0;
+    }
+
+    /** How far it counted one way without a break. */
+    private void inARow(double moved, double dt) {
+        rowS += dt;
+        if (moved == 0) return;
+        if (rowS > Math.max(ROW_BREAK_S, 1.5 * dt) || moved * row < 0) {
+            row = 0;
+            rowLoops = 0;
+        }
+        rowS = 0;
+        row += moved;
+        rowLoops++;
+    }
+
+    /** It is held, but something moves it: most often its weight. */
+    private void sinks(double moved) {
+        sank = moved;
+        newTries();
+    }
+
+    /** After it sank it gets more volts than kG says; when it went the other way, kG is right again. */
+    private void learn(double position, Weight planned) {
+        if (sank == 0) return;
+        double here = planned.volts(position);
+        double most = 0;
+        for (int i = 0; i <= 8; i++) most = Math.max(most, Math.abs(planned.volts(lowest + (highest - lowest) * i / 8)));
+        if (sank * standingPush > 0 || sank * here * (heavier - 1) > 0) {
+            heavier = 1;
+        } else if (sureHold && here != 0 && Math.abs(here) >= most / 2) {
+            // an arm that is almost upright weighs almost nothing there, so nothing can be learned from it
+            double more = Math.max(-LOAD_STEP_VOLTS, Math.min(LOAD_STEP_VOLTS, standingPush));
+            double limit = MAX_LOAD_VOLTS / most;
+            heavier = 1 + Math.max(-limit, Math.min(limit, heavier - 1 + more / here));
+        }
+        sank = 0;
     }
 
     /**

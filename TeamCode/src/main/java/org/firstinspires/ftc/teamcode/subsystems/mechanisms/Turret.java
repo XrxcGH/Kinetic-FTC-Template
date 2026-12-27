@@ -172,7 +172,7 @@ public class Turret {
         if (!ZERO.known()) {
             zeroHere();
         } else if (ZERO.carryOver(io.positionTicks(), SLACK_DEG * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG)) {
-            encoderWatch.restart(true, ZERO.rightWay());
+            encoderWatch.restart(false, ZERO.rightWay());
         } else {
             problem = ZERO_LOST; // zero is forgotten, so the next INIT sets it
         }
@@ -322,7 +322,7 @@ public class Turret {
         double p = control.update(ticks - ZERO.ticks(), io.velocityTicksPerSec(), io.batteryVolts());
         double wanted = control.appliedVolts();
         double volts = encoderWatch.step(KineticCommands.nowS(), ticks, control.position(), goal(),
-                RobotConstants.Mechanisms.Turret.TOLERANCE_DEG, wanted, RobotConstants.Mechanisms.Turret.KV, NO_WEIGHT);
+                RobotConstants.Mechanisms.Turret.TOLERANCE_DEG, wanted, RobotConstants.Mechanisms.Turret.KS, RobotConstants.Mechanisms.Turret.KV, NO_WEIGHT);
         if (Double.isNaN(volts)) {
             // nobody knows the turret's angle any more: off until the next INIT, with the turret facing forward
             problem = encoderWatch.problem(NAME, false) + ". Turn it to face forward before the next INIT";

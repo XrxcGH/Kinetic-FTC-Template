@@ -214,7 +214,7 @@ public class Lift {
         applyGains();
         if (ZERO.known() && ZERO.carryOver(io.positionTicks(), SLACK_IN * RobotConstants.Mechanisms.Lift.TICKS_PER_IN)) {
             homing.markHomed();
-            encoderWatch.restart(true, ZERO.rightWay());
+            encoderWatch.restart(false, ZERO.rightWay());
         }
         double top = Math.max(RobotConstants.Mechanisms.Lift.MAX_IN, 0);
         view = Kinetic.mechanismView(NAME, DRAW_WIDTH_IN, DRAW_BASE_IN + top + 2);
@@ -411,7 +411,7 @@ public class Lift {
         double p = control.update(pos - ZERO.ticks(), vel, batt);
         double wanted = control.appliedVolts();
         double volts = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), pos, control.position(),
-                goal(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN, wanted, RobotConstants.Mechanisms.Lift.KV, weight);
+                goal(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN, wanted, RobotConstants.Mechanisms.Lift.KS, RobotConstants.Mechanisms.Lift.KV, weight);
         if (Double.isNaN(volts)) {
             giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH));
         } else {
@@ -450,7 +450,7 @@ public class Lift {
     /** The switch says that this is the bottom, whatever the count says. */
     private void correctZero(double ticks) {
         ZERO.set(ticks);
-        encoderWatch.restart(true, encoderWatch.rightWay());
+        encoderWatch.restart(false, encoderWatch.rightWay());
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -459,7 +459,7 @@ public class Lift {
         homing.markHomed();
         zeroLost = false;
         bottomSwitch.homed();
-        encoderWatch.restart(false, false);
+        encoderWatch.restart(true, false);
         ZERO.rightWay(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }

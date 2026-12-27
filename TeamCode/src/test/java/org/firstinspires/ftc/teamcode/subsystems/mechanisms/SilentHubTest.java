@@ -56,6 +56,8 @@ public class SilentHubTest {
         /** The switch shows "pressed" wherever the mechanism is. */
         boolean switchFlickers;
         String hitStop;
+        /** For how long (seconds) it has pushed on its top stop. */
+        double pushedS;
 
         Rig(String motorName, String switchName, double ticksPerUnit, double kv, double gravity, double bottom, double top) {
             motor = hardware.motor(motorName);
@@ -78,7 +80,9 @@ public class SilentHubTest {
                 speed += (wanted - speed) * 0.3;
                 double before = position;
                 position = Math.max(bottom, Math.min(top, position + speed * DT));
-                if (position == top && push > 0.5) hitStop = "the top stop with " + volts + " V";
+                // after a silence of 250 ms it may roll into the stop, and its plan needs a moment to see that
+                pushedS = position == top && push > 0.5 ? pushedS + DT : 0;
+                if (pushedS > 0.1) hitStop = "the top stop with " + volts + " V";
                 if (position == bottom && bottom < 0 && push < -0.5) hitStop = "the lower stop with " + volts + " V";
                 if (position == bottom || position == top) speed = 0;
                 count += (position - before) * ticksPerUnit;
@@ -389,7 +393,7 @@ public class SilentHubTest {
     @Test
     public void aGlitchDuringAMoveCostsNothing() {
         for (int which = 0; which < NAMES.length; which++) {
-            for (int loops = 1; loops <= 4; loops++) {
+            for (int loops = 0; loops <= 4; loops++) { // 0: one that takes the 250 ms of the SDK
                 for (int after = 3; after <= 60; after += 3) {
                     for (int up = 0; up < 2; up++) {
                         String name = NAMES[which] + (up == 1 ? " up" : " down") + ", " + loops + " lost after " + after;
@@ -400,7 +404,10 @@ public class SilentHubTest {
                         part.go(up == 1);
                         run(part, after * DT);
                         double last = rig.position;
-                        glitch(part, loops, false);
+                        if (loops > 0) glitch(part, loops, false);
+                        else lostRead(part);
+                        // at its bottom the count is about 0, and so is the count of a hub that started again
+                        if (loops == 0 && Math.abs(rig.position) < (which < 2 ? 1.5 : 10)) continue;
                         for (int i = 0; i < 250; i++) {
                             loop(part);
                             assertTrue(name + ": homed", part.homed());
@@ -437,6 +444,15 @@ public class SilentHubTest {
                 }
             }
         }
+    }
+
+    /** One failed read of a hub that answered until now: the SDK waits 250 ms for it. */
+    private void lostRead(Part part) {
+        rig.silent = true;
+        rig.show();
+        loop(part);
+        rig.silent = false;
+        rig.show();
     }
 
     /** {@code loops} failed reads in a row, each in a loop of the usual length. */

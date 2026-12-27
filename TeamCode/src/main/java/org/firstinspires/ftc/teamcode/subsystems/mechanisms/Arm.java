@@ -218,7 +218,7 @@ public class Arm {
         applyGains();
         if (ZERO.known() && ZERO.carryOver(firstTicks(), SLACK_DEG * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG)) {
             homing.markHomed();
-            encoderWatch.restart(true, ZERO.rightWay());
+            encoderWatch.restart(false, ZERO.rightWay());
         }
         view = Kinetic.mechanismView(NAME, DRAW_SIZE_IN, DRAW_SIZE_IN);
         link = view.root("Pivot", DRAW_SIZE_IN / 2, DRAW_SIZE_IN / 2).ligament("Arm", DRAW_LENGTH_IN, 0).weight(6);
@@ -426,7 +426,7 @@ public class Arm {
         double wanted = power * batt; // the motor gets power times the battery volts the IO reported
         double watched = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), inputs.positionTicks,
                 control.position(), goal(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG, wanted,
-                RobotConstants.Mechanisms.Arm.KV, weight);
+                RobotConstants.Mechanisms.Arm.KS, RobotConstants.Mechanisms.Arm.KV, weight);
         if (Double.isNaN(watched)) {
             giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH));
         } else {
@@ -464,7 +464,7 @@ public class Arm {
     /** The switch says that this is the bottom, whatever the count says. */
     private void correctZero(double ticks) {
         ZERO.set(ticks);
-        encoderWatch.restart(true, encoderWatch.rightWay());
+        encoderWatch.restart(false, encoderWatch.rightWay());
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -473,7 +473,7 @@ public class Arm {
         homing.markHomed();
         zeroLost = false;
         bottomSwitch.homed();
-        encoderWatch.restart(false, false);
+        encoderWatch.restart(true, false);
         ZERO.rightWay(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
