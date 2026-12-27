@@ -57,8 +57,22 @@ public final class ExampleConstants {
         RobotConstants.Vision.FUSION_ENABLED = false;
         RobotConstants.Field.ALLIANCE = RobotConstants.Alliance.RED;
         RobotConstants.Auto.DEFAULT_AUTO = "";
+        controls();
         moving();
         return this;
+    }
+
+    /** The template's buttons, on two gamepads. */
+    private static void controls() {
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        RobotConstants.Controls.DRIVER_SLOW_MODE = RobotConstants.Button.RIGHT_TRIGGER;
+        RobotConstants.Controls.DRIVER_RESET_HEADING = RobotConstants.Button.BACK;
+        RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC = RobotConstants.Button.LEFT_STICK_BUTTON;
+        RobotConstants.Controls.OPERATOR_INTAKE = RobotConstants.Button.RIGHT_BUMPER;
+        RobotConstants.Controls.OPERATOR_EJECT = RobotConstants.Button.LEFT_BUMPER;
+        RobotConstants.Controls.OPERATOR_SCORE = RobotConstants.Button.Y;
+        RobotConstants.Controls.OPERATOR_STOW = RobotConstants.Button.A;
+        RobotConstants.Controls.OPERATOR_REHOME = RobotConstants.Button.DPAD_DOWN;
     }
 
     /** The template's example lift, arm, and turret: their sizes, limits, positions, and gains. */

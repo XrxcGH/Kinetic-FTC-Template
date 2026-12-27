@@ -129,6 +129,7 @@ public class SetupReportTest {
                 HardwareValidation.Level.WARNING).get(0).startsWith("Autos would drive too slowly: "));
 
         in.projectMaxWheelSpeedProvenance = "measured"; // the team's own number
+        in.driveGearRatio = 1.3;
         assertEquals(0, HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
                 HardwareValidation.Level.WARNING).size());
     }
@@ -186,6 +187,20 @@ public class SetupReportTest {
             String warning = HardwareFixtures.messages(r.problems(), HardwareValidation.Level.WARNING).get(0);
             assertTrue(warning, warning.contains("far too low") && warning.contains("odometry wheel"));
         }
+    }
+
+    /** The check for a wrong drive encoder compares with the top speed, so one that is twice too high hides it. */
+    @Test
+    public void aTopSpeedThatNoDriveReachesIsAWarning() {
+        HardwareSelection.Inputs in = plain();
+        in.projectMaxWheelSpeedProvenance = "measured";
+        in.projectMaxWheelSpeedIn = 90; // a bit faster than the data sheet says
+        assertEquals(0, HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).size());
+        in.projectMaxWheelSpeedIn = 140;
+        String warning = HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).get(0);
+        assertTrue(warning, warning.contains("140") && warning.contains("give only 66.88 in/s"));
     }
 
     @Test

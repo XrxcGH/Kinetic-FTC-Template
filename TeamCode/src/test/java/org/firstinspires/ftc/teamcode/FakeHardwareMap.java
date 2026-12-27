@@ -148,6 +148,11 @@ public final class FakeHardwareMap {
         }
     }
 
+    /** Adds a device that the test made itself. */
+    public void add(String name, HardwareDevice device) {
+        devices.put(name, device);
+    }
+
     /** Adds a digital input under this configuration name. */
     public Input input(String name) {
         Input input = new Input();

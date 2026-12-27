@@ -15,10 +15,11 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 import java.util.List;
 
 /**
- * A Limelight 3A running an AprilTag pipeline, read through the FTC SDK's {@code Limelight3A} driver. The robot pose is
- * the Limelight's MegaTag2 pose ({@code getBotpose_MT2()}), which needs the robot's heading every loop
- * ({@code updateRobotOrientation}, from {@link #setRobotHeading}); Kinetic's Limelight readout is not used, so the
- * values the app shows are the ones the robot code fuses.
+ * A Limelight 3A running an AprilTag pipeline, read through the FTC SDK's {@code Limelight3A} driver. While the robot
+ * gives its heading every loop ({@code updateRobotOrientation}, from {@link #setRobotHeading}), the robot pose is the
+ * Limelight's MegaTag2 pose ({@code getBotpose_MT2()}). Without one, as in the Vision check OpMode, it is the MegaTag1
+ * pose ({@code getBotpose()}), which measures the heading from the tags; with one tag, that heading can be far off.
+ * Kinetic's Limelight readout is not used, so the values the app shows are the ones the robot code fuses.
  *
  * <p>Set up the Limelight in its own web interface: an AprilTag pipeline at index
  * {@code RobotConstants.Vision.PIPELINE}, the field map of the current game, and the camera's position on the robot

@@ -68,6 +68,8 @@ jobs:
             change: 's/\(static final String [A-Z_]* = "\)\([a-z][A-Za-z0-9]*\|Webcam 1\)";/\1my \2";/'
           - name: localizer and camera on auto
             change: 's/String TYPE = "pinpoint"/String TYPE = "auto"/; s/String BACKEND = "webcam"/String BACKEND = "auto"/'
+          - name: another button for slow mode
+            change: 's/DRIVER_SLOW_MODE = Button.RIGHT_TRIGGER/DRIVER_SLOW_MODE = Button.LEFT_BUMPER/'
           - name: tank drive
             file: TeamCode/src/main/assets/kinetic/kinetic.project.json
             change: 's/"drivetrain": "mecanum"/"drivetrain": "tank"/'
@@ -88,8 +90,11 @@ jobs:
           FILE: ${{ matrix.file || 'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java' }}
         run: |
           sed -i 's/"00000"/"12345"/' TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java
-          cp "$FILE" /tmp/before; sed -i "$CHANGE" "$FILE"
-          if cmp -s "$FILE" /tmp/before; then echo "The change did not apply: $CHANGE"; exit 1; fi
+          # one part at a time, so a part that does not match any more is noticed too
+          printf '%s\n' "$CHANGE" | sed 's|; s/|\ns/|g' | while IFS= read -r part; do
+            cp "$FILE" /tmp/before; sed -i "$part" "$FILE"
+            if cmp -s "$FILE" /tmp/before; then echo "The change did not apply: $part"; exit 1; fi
+          done
 
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew

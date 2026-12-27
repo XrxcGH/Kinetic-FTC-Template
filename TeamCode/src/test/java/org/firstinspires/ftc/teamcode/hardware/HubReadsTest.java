@@ -2,10 +2,14 @@ package org.firstinspires.ftc.teamcode.hardware;
 
 import com.kinetic.auto.KineticClock;
 import com.kinetic.auto.KineticCommands;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.hardware.lynx.LynxUsbDevice;
+import com.qualcomm.hardware.lynx.commands.core.LynxGetBulkInputDataResponse;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.usb.RobotArmingStateNotifier;
+import com.qualcomm.robotcore.util.SerialNumber;
 
 import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.FakeHardwareMap;
@@ -13,13 +17,18 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIOHardware;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Proxy;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -89,6 +98,116 @@ public class HubReadsTest {
         assertFalse(HubReads.isReal(false, null));
     }
 
+    /** A hub of the SDK that is not there: a bulk read gives fake data, or the hub is not armed. */
+    private static final class Hub extends LynxModule {
+        private boolean fake;
+        private ARMINGSTATE state = ARMINGSTATE.ARMED;
+        private BulkCachingMode mode;
+
+        Hub() {
+            super((LynxUsbDevice) Proxy.newProxyInstance(LynxUsbDevice.class.getClassLoader(),
+                    new Class<?>[]{LynxUsbDevice.class}, (proxy, method, args) ->
+                            method.getName().equals("getSerialNumber") ? SerialNumber.createFake() : null), 2, true, true);
+        }
+
+        /** Its threads need Android. */
+        @Override
+        protected void startExecutor() {
+        }
+
+        @Override
+        public BulkData getBulkData() {
+            try {
+                Constructor<BulkData> c = BulkData.class.getDeclaredConstructor(LynxGetBulkInputDataResponse.class,
+                        boolean.class);
+                c.setAccessible(true);
+                return c.newInstance(null, fake);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        }
+
+        @Override
+        public ARMINGSTATE getArmingState() {
+            return state;
+        }
+
+        @Override
+        public String getConnectionInfo() {
+            return FakeHardwareMap.HUB;
+        }
+
+        @Override
+        public void setBulkCachingMode(BulkCachingMode mode) {
+            this.mode = mode;
+        }
+    }
+
+    /** The whole way from the SDK's hub to a part. */
+    @Test
+    public void theHubsOfTheRobotAreAskedWhetherTheyAnswer() {
+        Hub module = new Hub();
+        hardware.add("Expansion Hub 2", module);
+        HubReads[] hubs = HubReads.open(hardware.map);
+        assertEquals(1, hubs.length);
+        assertEquals("Expansion Hub 2", hubs[0].name());
+        assertEquals("one read for the whole loop", LynxModule.BulkCachingMode.MANUAL, module.mode);
+        assertSame(hubs[0], HubReads.of(motor("m")));
+        assertTrue("a real read", hubs[0].answers());
+        module.fake = true;
+        hubs[0].read();
+        assertFalse("a read that failed", hubs[0].answers());
+        module.fake = false;
+        hubs[0].read();
+        assertTrue("it answers again", hubs[0].answers());
+        module.state = RobotArmingStateNotifier.ARMINGSTATE.PRETENDING;
+        hubs[0].read();
+        assertFalse("the SDK plays a hub whose cable came out", hubs[0].answers());
+    }
+
+    /** The flywheel must not spin up without its encoder, and its speed controller starts again afterward. */
+    @Test
+    public void aFlywheelOfASilentHubGetsNoPower() {
+        final double[] wheel = {0, 0, 0}; // ticks, the power, and the speed
+        final double[] now = {100};
+        KineticCommands.setClock(() -> now[0]);
+        Flywheel flywheel = new Flywheel(new Flywheel.FlywheelIO() {
+            @Override
+            public double positionTicks() {
+                return wheel[0];
+            }
+
+            @Override
+            public double velocityTicksPerSec() {
+                return wheel[2];
+            }
+
+            @Override
+            public double batteryVolts() {
+                return 12;
+            }
+
+            @Override
+            public void setPower(double power) {
+                wheel[1] = power;
+            }
+        });
+        try {
+            flywheel.spinRpm(3000);
+            for (int i = 0; i < 300; i++) { // 2 s, 2 s without the hub, and the first moment after it
+                now[0] += 0.02;
+                boolean silent = i >= 100 && i < 200;
+                wheel[0] = silent ? Double.NaN : i * 10;
+                wheel[2] = silent || i == 200 ? 0 : 500; // a hub that starts again gives no speed at first
+                flywheel.update();
+                assertNull("loop " + i, flywheel.problem());
+                if (silent) assertEquals(0, wheel[1], 0);
+                else if (i % 100 > 1) assertTrue("loop " + i + ": it spins up", wheel[1] > 0);
+            }
+        } finally {
+            KineticCommands.setClock(null);
+        }
+    }
     /** The switch and its motor can be on two hubs. A silent hub reads 0, which can mean "pressed". */
     @Test
     public void aSwitchOfASilentHubIsNotPressed() {

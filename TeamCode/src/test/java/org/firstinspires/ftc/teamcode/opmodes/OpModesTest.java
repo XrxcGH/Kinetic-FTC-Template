@@ -10,6 +10,7 @@ import com.kinetic.ftc.KineticAutoOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.TemplateAssets;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
@@ -84,6 +85,7 @@ public class OpModesTest {
             return now;
         }
     };
+    private final ExampleConstants constants = new ExampleConstants();
     private String defaultAuto;
     private RobotConstants.Alliance fieldAlliance;
     private boolean fieldCentric;
@@ -91,6 +93,7 @@ public class OpModesTest {
 
     @Before
     public void setUp() {
+        constants.install();
         KineticCommands.setClock(clock);
         defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
         fieldAlliance = RobotConstants.Field.ALLIANCE;
@@ -103,6 +106,7 @@ public class OpModesTest {
     public void tearDown() {
         KineticCommands.setClock(null);
         RobotConstants.Auto.DEFAULT_AUTO = defaultAuto;
+        constants.restore();
         RobotConstants.Field.ALLIANCE = fieldAlliance;
         RobotConstants.Drive.FIELD_CENTRIC = fieldCentric;
         RobotConstants.Controls.OPERATOR_GAMEPAD = operatorGamepad;

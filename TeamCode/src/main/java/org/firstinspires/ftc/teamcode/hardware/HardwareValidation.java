@@ -222,7 +222,7 @@ public final class HardwareValidation {
     /**
      * The follower turns a speed into motor power with the project file's top wheel speed. Changing the motor, the gearing,
      * or the wheel in RobotConstants does not change that file, so an auto would drive too fast or too slowly. A speed
-     * that was measured or typed is the team's own and is left alone.
+     * that was measured or typed is the team's own and is left alone, unless no such drive can reach it.
      */
     private static void checkWheelSpeed(Derived d, HardwareSelection.Inputs in, List<Problem> out) {
         double project = in.projectMaxWheelSpeedIn;
@@ -236,7 +236,15 @@ public final class HardwareValidation {
             return;
         }
         String from = in.projectMaxWheelSpeedProvenance;
-        if (!("estimated".equals(from) || "datasheet".equals(from)) || !usable(project) || !usable(derived)) return;
+        boolean calculated = "estimated".equals(from) || "datasheet".equals(from);
+        if (!calculated && usable(derived) && project > FASTEST_SHARE * derived) {
+            out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json has a top wheel speed of " + num(project)
+                    + " in/s, but this motor, gear ratio, and wheel give only " + num(derived) + " in/s. Autos would drive too "
+                    + "slowly, and they notice a wrong drive encoder late or not at all. Run Drive Tuning, or correct the "
+                    + "motor speed, gear ratio, and wheel diameter in the Auto Builder, Project settings, Robot tab, and deploy."));
+            return;
+        }
+        if (!calculated || !usable(project) || !usable(derived)) return;
         if (Math.abs(project - derived) <= TICKS_TOLERANCE * derived) return;
         out.add(new Problem(Level.WARNING, Part.DRIVE, "Autos would drive too " + (derived > project ? "fast" : "slowly")
                 + ": kinetic.project.json has a top wheel speed of " + num(project) + " in/s, but this motor, gear ratio, "
@@ -416,22 +424,36 @@ public final class HardwareValidation {
 
     /**
      * With {@code Controls.OPERATOR_GAMEPAD = 1}, one gamepad carries both sets of buttons: each operator button that
-     * is also a driver button would run both actions at once. {@code NONE} is no button, so it never collides.
+     * is also a driver button would run both actions at once. So would two actions of one person on the same button. {@code NONE} is no button, so it never collides.
      */
     private static void checkControls(HardwareSelection.Inputs in, List<Problem> out) {
-        if (in.operatorGamepad != 1) return;
         String[] driverNames = {"DRIVER_SLOW_MODE", "DRIVER_RESET_HEADING", "DRIVER_TOGGLE_FIELD_CENTRIC"};
         RobotConstants.Button[] driver = {in.driverSlowMode, in.driverResetHeading, in.driverToggleFieldCentric};
         String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW",
                 "OPERATOR_REHOME"};
         RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow,
                 in.operatorRehome};
+        checkTwice(driverNames, driver, "gamepad 1", out);
+        checkTwice(operatorNames, operator, "the operator's gamepad", out);
+        if (in.operatorGamepad != 1) return;
         for (int i = 0; i < operator.length; i++) {
             if (operator[i] == null || operator[i] == RobotConstants.Button.NONE) continue;
             for (int j = 0; j < driver.length; j++) {
                 if (operator[i] != driver[j]) continue;
                 out.add(new Problem(Level.WARNING, Part.CONTROLS, "Controls.OPERATOR_GAMEPAD = 1: " + operatorNames[i]
                         + " and " + driverNames[j] + " are both " + operator[i] + " on gamepad 1."));
+            }
+        }
+    }
+
+    /** Two actions of the same person on one button run both at once. */
+    private static void checkTwice(String[] names, RobotConstants.Button[] buttons, String gamepad, List<Problem> out) {
+        for (int i = 0; i < buttons.length; i++) {
+            if (buttons[i] == null || buttons[i] == RobotConstants.Button.NONE) continue;
+            for (int j = 0; j < i; j++) {
+                if (buttons[i] != buttons[j]) continue;
+                out.add(new Problem(Level.WARNING, Part.CONTROLS, "Controls: " + names[j] + " and " + names[i]
+                        + " are both " + buttons[i] + " on " + gamepad + ". Give one of them another button, or NONE."));
             }
         }
     }
@@ -639,6 +661,8 @@ public final class HardwareValidation {
 
     /** Hardly any FTC drive has a lower top wheel speed than this (in/s). Used when the motor is not known. */
     private static final double SLOWEST_TOP_SPEED_IN = 20;
+    /** No drive is this many times as fast as its motor, gear ratio, and wheel say. */
+    private static final double FASTEST_SHARE = 1.5;
 
     private static boolean usable(double v) {
         return v > 0 && !Double.isInfinite(v);

@@ -1,7 +1,10 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -26,6 +29,19 @@ import static org.junit.Assert.assertTrue;
  */
 public class GamepadCollisionTest {
     private static final Inventory ROBOT = driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build();
+
+    private final ExampleConstants constants = new ExampleConstants();
+
+    /** The template's own buttons, whatever the team chose. */
+    @Before
+    public void setUp() {
+        constants.install();
+    }
+
+    @After
+    public void tearDown() {
+        constants.restore();
+    }
 
     private static HardwareSelection.Inputs oneGamepad() {
         HardwareSelection.Inputs in = plain();
@@ -73,6 +89,23 @@ public class GamepadCollisionTest {
                 "Controls.OPERATOR_GAMEPAD = 1: OPERATOR_SCORE and DRIVER_TOGGLE_FIELD_CENTRIC are both "
                         + "LEFT_STICK_BUTTON on gamepad 1."),
                 messages(check(in, ROBOT), HardwareValidation.Level.WARNING));
+    }
+
+    /** Two gamepads or one: a rehome on the score button would drive the lift up and then down. */
+    @Test
+    public void twoActionsOfOnePersonOnOneButtonAreAWarning() {
+        for (int gamepad = 1; gamepad <= 2; gamepad++) {
+            HardwareSelection.Inputs in = plain();
+            in.operatorGamepad = gamepad;
+            in.operatorScore = in.operatorRehome = Button.DPAD_DOWN;
+            in.driverSlowMode = in.driverResetHeading = Button.BACK;
+            assertEquals(java.util.Arrays.asList(
+                    "Controls: DRIVER_SLOW_MODE and DRIVER_RESET_HEADING are both BACK on gamepad 1. Give one of them "
+                            + "another button, or NONE.",
+                    "Controls: OPERATOR_SCORE and OPERATOR_REHOME are both DPAD_DOWN on the operator's gamepad. Give one "
+                            + "of them another button, or NONE."),
+                    messages(check(in, ROBOT), HardwareValidation.Level.WARNING));
+        }
     }
 
     @Test
