@@ -219,4 +219,30 @@ public class SavedZeroTest {
         assertFalse("0 is suspicious", zero.carryOver(0, SLACK));
         assertFalse("and forgotten", zero.known());
     }
+
+    /** It falls or coasts past 0 faster than planned, and its motor gets no volts: only its speed says how far it can go. */
+    @Test
+    public void itsSpeedSaysHowFarACoastCanGo() {
+        standAt(1060);
+        for (double at = 710; at > -400; at -= 350) assertSame("at " + at, SavedZero.Check.GOOD, read(0.1, at, 0));
+    }
+
+    /** The hub started again, and the mechanism then moves away from 0: the counts fit no better while it goes on. */
+    @Test
+    public void countsThatMoveAwayFromZeroDoNotHideARestart() {
+        standAt(300);
+        assertSame(SavedZero.Check.WAIT, read(0.02, 0));
+        assertSame(SavedZero.Check.WAIT, read(0.02, 70));
+        assertSame(SavedZero.Check.LOST, read(0.02, 140));
+    }
+
+    /** It stood still when the hub answered again, so the speed from before the silence allows no jump to 0. */
+    @Test
+    public void aGapEndsTheSpeedFromBefore() {
+        standAt(1410);
+        for (double at = 1060; at >= 360; at -= 350) assertSame(SavedZero.Check.GOOD, read(0.1, at, 0));
+        silence();
+        assertSame(SavedZero.Check.GOOD, read(0.25, 360));
+        assertSame(SavedZero.Check.WAIT, read(0.1, 0));
+    }
 }

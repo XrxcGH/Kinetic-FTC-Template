@@ -103,4 +103,59 @@ public class EncoderWatchTest {
         }
         throw new AssertionError("20 s without a word");
     }
+
+    /** Another robot can turn a mechanism back against a weak push, so only a hard one shows a backward encoder. */
+    @Test
+    public void aWeakPushDoesNotShowABackwardEncoder() {
+        for (double volts : new double[]{1.5, 3}) {
+            watch.restart(false, false);
+            for (int i = 0; i < 20; i++) {
+                loop(90, 170, volts, LIFT);
+                ticks -= 60;
+            }
+            assertEquals(volts + " V", volts > 2, off);
+        }
+    }
+
+    /** It sinks slowly while it is held: one count in every fifth loop. Returns the least volts in the last 2 seconds. */
+    private double sink(double at, double goal, double volts, int loops, EncoderWatch.Weight weight) {
+        for (int i = 0; i < 100 && watch.notice() == null; i++) loop(at, goal, volts, weight);
+        assertNotNull(watch.notice());
+        double least = 99;
+        for (int i = 0; i < loops; i++) {
+            if (i % 5 == 0) ticks--;
+            double push = loop(at, goal, volts, weight);
+            if (i >= loops - 100) least = Math.min(least, push);
+        }
+        assertFalse(off);
+        return least;
+    }
+
+    /** A lift that sinks gets more volts than kG says, step by step, but only up to a limit. */
+    @Test
+    public void aSinkingLiftGetsMoreVoltsUpToALimit() {
+        double more = sink(90, 170, 4, 1000, LIFT);
+        assertEquals(EncoderWatch.MAX_LOAD_VOLTS, more, 0.01);
+    }
+
+    /** An arm that got less volts than its weight, to be safe, sinks because of that. It is not heavier than kG says. */
+    @Test
+    public void anArmHeldWithLessVoltsLearnsNoWeight() {
+        double more = sink(60, 170, 0.3, 400, ARM);
+        assertTrue("it holds with " + more + " V more than the weight", more < 0);
+    }
+
+    /** With loops of 0.4 seconds, a push that is right for short loops would go far before anybody looks again. */
+    @Test
+    public void slowLoopsDoNotPushFarther() {
+        double pushed = 0;
+        double atPause = 0;
+        for (int i = 0; i < 60; i++) {
+            double sent = watch.step(now += 0.4, 0, 90, 170, 2, 1, 0, KV, p -> 0);
+            pushed += sent / KV * 0.4;
+            if (atPause == 0 && watch.notice() != null) atPause = pushed;
+        }
+        assertTrue("until it paused: " + atPause, atPause > 0 && atPause < 25);
+        assertTrue("with the tries: " + pushed, pushed < 55);
+    }
 }
