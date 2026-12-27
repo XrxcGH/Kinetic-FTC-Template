@@ -101,6 +101,7 @@ public class TeleOpMain extends OpMode {
         driver.reset();
         operator.reset();
         if (!poseSet) startPose(robot, handedOff, handoff);
+        PoseHandoff.clear(); // from now on it is old; before START, the driver may press INIT once more
         forwardIsField = handedOff;
         turnAtReset = robot.visionTurnRad();
         robot.start(RobotState.Mode.TELEOP);

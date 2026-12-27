@@ -143,6 +143,22 @@ public class SensorLocalizerTest {
         assertTrue(l.headingLost());
     }
 
+    /** A pod that is gone for a moment comes back with all of its way at once. The gyro was right all the time. */
+    @Test
+    public void aPodThatComesBackWithAJumpLeavesTheHeading() {
+        for (int gone = 1; gone <= 3; gone++) {
+            PinpointLocalizer l = pinpointAt(60, 12, 1.5);
+            pinpoint.status = FakePinpoint.NO_X_POD;
+            run(l, gone);
+            pinpoint.status = FakePinpoint.READY;
+            pinpoint.pose(75, 12, 1.5);
+            run(l, 10);
+            assertTrue(gone + " bad reads: " + l.status(), l.poseLost());
+            assertFalse(gone + " bad reads", l.headingLost());
+            assertEquals(1.5, l.pose()[2], EPS);
+        }
+    }
+
     /** A Pinpoint that starts again forgets where it is and where it faces, also when that is not far from 0 degrees. */
     @Test
     public void aPinpointThatStartsAgainLosesASmallHeadingToo() {

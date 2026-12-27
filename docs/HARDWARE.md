@@ -133,15 +133,27 @@ What it checks while the robot runs:
 | `error: the encoder of ... counts backward` | That wheel rolled 9 in against its motor, about as fast as the motor turns. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. If all of them are right, another robot pushed this one. Then set the pose again: INIT, or the reset heading button in TeleOp. |
 | `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
 
-An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first: in simulated autos 6 to 18 in on most legs, up to about 3 ft on some diagonal legs, and up to 2 ft with loops of 250 ms. When the hub IMU does not turn, it turns about 90 degrees first. Test each new auto with room around the robot. TeleOp keeps driving.
+An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first. When the hub IMU does not turn, it turns about 90 degrees first. TeleOp keeps driving. The error stays until the pose is set again, also when a loose plug makes contact again, because the way in between is missing.
+
+So **test a new robot with a short straight leg and a short sideways leg first**. They show every one of these faults, except a tank's swap on one side, which does no harm there. These are the distances on a mecanum in our simulation, with some margin. They were not measured on a real robot:
+
+| Fault | Straight or sideways leg | Diagonal or turning leg |
+|---|---|---|
+| All four, one side, or one end counts backward | 2 ft | 3 ft |
+| One encoder counts backward | 2 ft | 6 ft, or it ends about 1 ft off its goal without an error |
+| Two cables swapped | see below | 9 ft, or it ends in the wrong place without an error |
+
+With loops of 250 ms, expect 4 ft on a straight leg, 7 ft on a diagonal or turning leg, and 10 ft with swapped cables. An X-drive goes about half as far again, and with swapped cables up to 17 ft on a turning leg. The checks also compare with the top wheel speed in `kinetic.project.json`: when that is twice the real one, they come late or not at all.
+
+A wheel that stops counting is named after about 1 ft in most cases, also when two or three stop together. When every wheel that drives on this leg stops counting at once, the code cannot tell it from a robot that pushes on a wall, so **the auto does not stop**. Be ready to press STOP.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 
 - One on the left and one on the right: noticed on the first straight leg.
 - Both on the same side: the robot drives straight ahead correctly, and the error shows when it strafes or turns. On a tank drive this swap does no harm.
-- On an exact 45 degree leg, a swapped pair can take up to about 7 ft to show, or it does no harm on that leg and shows on the next one.
+- On a diagonal leg, a swapped pair can take several feet to show, or it does no harm on that leg and shows on the next one.
 
-**Pushes.** Another robot that pushes yours sideways or back does not stop the auto in most cases. In a simulation of 60 random pushes, 1 to 4 looked like a broken encoder and ended the auto. After any push the wheels may have slipped, so the pose can be wrong.
+**Pushes.** Another robot that pushes yours sideways or back does not stop the auto in most cases. In simulations of 60 random pushes each, up to 6 looked like a broken encoder and ended the auto. After any push the wheels may have slipped, so the pose can be wrong.
 
 ## When the position sensor drops out
 

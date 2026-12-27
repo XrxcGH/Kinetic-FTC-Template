@@ -330,18 +330,23 @@ public class DriveEncoderLocalizerTest {
     }
 
     @Test
-    public void anUnpluggedEncoderIsNamedAndThePoseIsLostUntilItCounts() {
+    public void anUnpluggedEncoderIsNamedAndThePoseIsLostUntilItIsSet() {
         Bot b = new Bot("tank", 2, null);
         b.power(0.6);
         b.wheels[0].unplugged = true;
         for (int i = 0; i < 16; i++) b.move(0.8, 0, 0);
-        assertEquals("error: the encoder of frontLeft does not count; check its encoder cable", b.loc.status());
+        assertEquals("error: the encoder of frontLeft does not count; check its encoder cable"
+                + ". In TeleOp, the reset heading button tries again", b.loc.status());
         double[] seen = b.loc.asPoseSource().pose();
         assertTrue("the auto runner sees no pose", Double.isNaN(seen[0]) && Double.isNaN(seen[1]));
         assertEquals("the heading still comes from the IMU", 0, seen[2], 0);
         assertFalse("TeleOp's pose stays a number", Double.isNaN(b.loc.pose()[0]));
         b.wheels[0].unplugged = false;
-        b.move(0.8, 0, 0);
+        for (int i = 0; i < 50; i++) b.move(0.8, 0, 0);
+        assertTrue("it counts again, but the way before is missing: " + b.loc.status(),
+                b.loc.status().contains("frontLeft") && b.loc.poseLost());
+        b.loc.setPose(10, 0, 0);
+        for (int i = 0; i < 50; i++) b.move(0.8, 0, 0);
         assertEquals("drive encoders and the hub IMU", b.loc.status());
         assertFalse(Double.isNaN(b.loc.asPoseSource().pose()[0]));
     }
@@ -354,6 +359,34 @@ public class DriveEncoderLocalizerTest {
         b.wheels[3].unplugged = true;
         for (int i = 0; i < 16; i++) b.move(0.8, 0, 0);
         assertTrue(b.loc.status(), b.loc.status().contains("backRight"));
+    }
+
+    /** Two or three cables that share a loose connector, in the middle of an auto. */
+    @Test
+    public void severalCablesThatComeLooseTogetherAreFound() {
+        double[][] moves = {{0.8, 0}, {0, 0.8}, {-0.8, 0}, {0, -0.8}};
+        for (int dead = 1; dead < 15; dead++) { // each bit is a wheel, and at least one still counts
+            for (double[] move : moves) {
+                for (double speed : new double[]{0.25, 1}) {
+                    Bot b = new Bot("mecanum", 4, null);
+                    drive(b, 20, speed * move[0], speed * move[1], 0);
+                    for (int w = 0; w < 4; w++) b.wheels[w].unplugged = (dead >> w & 1) == 1;
+                    drive(b, (int) (12 / speed), speed * move[0], speed * move[1], 0); // 9.6 in
+                    assertTrue("wheels " + dead + ": " + b.loc.status(), b.loc.poseLost());
+                }
+            }
+        }
+    }
+
+    /** An auto or TeleOp that starts against a wall: no wheel rolled, so the pose is still right when they do. */
+    @Test
+    public void aStartAgainstAWallNeedsNoNewPose() {
+        Bot b = new Bot("mecanum", 4, null);
+        b.power(0.8);
+        for (int i = 0; i < 30; i++) b.loop();
+        assertTrue(b.loc.status(), b.loc.poseLost());
+        b.move(-0.8, 0, 0);
+        assertEquals("drive encoders and the hub IMU", b.loc.status());
     }
 
     @Test
@@ -593,7 +626,8 @@ public class DriveEncoderLocalizerTest {
             assertFalse(b.loc.status(), b.loc.poseLost());
             assertTrue("" + b.loc.podWarning(), b.loc.podWarning().contains("frontRight"));
             drive(b, 30, 0.2, 0, 0);
-            assertEquals("error: the encoder of frontRight does not count; check its encoder cable", b.loc.status());
+            assertEquals("error: the encoder of frontRight does not count; check its encoder cable"
+                + ". In TeleOp, the reset heading button tries again", b.loc.status());
             assertNull(b.loc.podWarning());
         }
         // both encoders of the front, and a push that holds one diagonal still
@@ -604,7 +638,7 @@ public class DriveEncoderLocalizerTest {
         Bot healthy = new Bot("mecanum", 4, null);
         drive(healthy, 20, 0.8, 0, 0);
         healthy.powered = false;
-        for (int i = 0; i < 20; i++) healthy.move(0.6, 0.6 / STRAFE, 0);
+        for (int i = 0; i < 20; i++) healthy.move(0.6, 0.55 / STRAFE, 0); // no push goes exactly along a diagonal
         assertEquals("drive encoders and the hub IMU", healthy.loc.status());
     }
 

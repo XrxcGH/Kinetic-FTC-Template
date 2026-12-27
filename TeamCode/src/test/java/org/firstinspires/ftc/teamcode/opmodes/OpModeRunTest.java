@@ -386,7 +386,8 @@ public class OpModeRunTest {
         hubs.setAccessible(true);
         hubs.set(teleOp.builtRobot(), new Robot.Hub[]{silent});
         rig.loop(2);
-        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Hub problem Expansion Hub 2 does not answer"));
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Hub problem Expansion Hub 2 does not answer. "
+                + "Its motors can run on for about 3 seconds: press STOP"));
         assertTrue(teleOp.builtRobot().fault());
     }
 
@@ -462,6 +463,21 @@ public class OpModeRunTest {
                 rig.stop();
                 rig = null;
             }
+        }
+    }
+
+    /** STOP before START, and INIT again: the pose from the Auto still counts. After START it does not. */
+    @Test
+    public void aSecondInitStillKnowsThePoseFromTheAuto() {
+        PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+        for (int init = 0; init < 3; init++) {
+            rig = new OpModeRig(new TeleOpMain());
+            pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+            rig.init();
+            rig.initLoop(20);
+            assertEquals("INIT " + init + ": " + rig.screen, init < 2, rig.screen.toString().contains("heading 90.0 deg"));
+            if (init == 1) rig.start();
+            rig.stop();
         }
     }
 

@@ -398,8 +398,8 @@ public final class Robot {
     public String hubProblem() {
         for (int i = 0; i < hubs.length; i++) {
             if (!hubs[i].answers()) {
-                return hubs[i].name() + " does not answer, so its motors and sensors are off. Check its power cable and its "
-                        + "data cable.";
+                return hubs[i].name() + " does not answer. Its motors can run on for about 3 seconds: press STOP and keep "
+                        + "hands away. Then check its power cable and its data cable.";
             }
         }
         return "";

@@ -26,6 +26,8 @@ final class OpModeRig {
     static final double START_X = 60;
     static final double START_Y = 12;
     private static final int LOOP_MS = 5;
+    /** The seconds of a simulated clock, so a busy computer changes nothing; null uses the real one. */
+    double[] simulatedS;
 
     final FakeHardwareMap hardware = new FakeHardwareMap();
     final FakeHardwareMap.Motor frontLeft = hardware.motor(RobotConstants.Hardware.FRONT_LEFT);
@@ -103,7 +105,8 @@ final class OpModeRig {
     private void pause() {
         screen.setLength(0);
         try {
-            Thread.sleep(LOOP_MS); // the localizers use the real clock
+            if (simulatedS != null) simulatedS[0] += LOOP_MS / 1000.0;
+            else Thread.sleep(LOOP_MS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.localization;
 
+import com.kinetic.auto.KineticCommands;
+
 import org.firstinspires.ftc.teamcode.RobotConstants;
 
 /**
@@ -100,9 +102,9 @@ public final class VisionCorrection {
         this.odometryHeadingStdDevDeg = odometryHeadingStdDevDeg;
     }
 
-    /** The clock the timestamps use: milliseconds from {@code System.nanoTime()}. */
+    /** The clock the timestamps use, in milliseconds: Kinetic's own, which is {@code System.nanoTime()} on a robot. */
     public static double nowMs() {
-        return System.nanoTime() / 1e6;
+        return KineticCommands.nowS() * 1000;
     }
 
     /** Whether results are applied (pose fusion on). */

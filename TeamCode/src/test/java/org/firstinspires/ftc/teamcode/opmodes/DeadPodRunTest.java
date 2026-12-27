@@ -46,7 +46,9 @@ public class DeadPodRunTest {
     /** Whose wheel each drive encoder counts (front left, front right, back left, back right), and in which direction. */
     private int[] countsWheel = {0, 1, 2, 3};
     private double[] wheelCounts = {1, 1, 1, 1};
-    private long lastNs, startNs;
+    /** A simulated clock (seconds): the distances must not depend on how busy the computer is. */
+    private final double[] nowS = {1000};
+    private double lastS, startS;
     /** Something moves the whole robot with it: inches per second forward and to the left, from when to when (seconds). */
     private double pushForward, pushLeft, pushFromS, pushToS;
 
@@ -55,7 +57,7 @@ public class DeadPodRunTest {
         constants.install();
         RobotConstants.Localizer.DEAD_WHEEL_TICKS_PER_IN = TICKS_PER_IN;
         OpModeRig.installFiles("none");
-        KineticCommands.setClock(null);
+        KineticCommands.setClock(() -> nowS[0]);
         KineticAuto.reset();
         PoseHandoff.clear();
     }
@@ -67,12 +69,14 @@ public class DeadPodRunTest {
         KineticAuto.reset();
         Kinetic.setAlliance(null);
         PoseHandoff.clear();
+        KineticCommands.setClock(null);
         constants.restore();
     }
 
     private void start(String localizer) {
         RobotConstants.Localizer.TYPE = localizer;
         rig = new OpModeRig(new AutoMain());
+        rig.simulatedS = nowS;
         left = rig.hardware.motor(RobotConstants.Hardware.PAR_LEFT);
         right = rig.hardware.motor(RobotConstants.Hardware.PAR_RIGHT);
         perp = rig.hardware.motor(RobotConstants.Hardware.PERP);
@@ -80,22 +84,21 @@ public class DeadPodRunTest {
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         imu.yawRad = real[2];
         rig.initAndStart();
-        startNs = lastNs = System.nanoTime();
+        startS = lastS = nowS[0];
     }
 
     /** Runs the auto for up to this many seconds, or until it ends. */
     private void run(double seconds) {
-        long end = System.nanoTime() + (long) (seconds * 1e9);
-        while (System.nanoTime() < end && "running".equals(KineticAuto.status())) {
+        double end = nowS[0] + seconds;
+        while (nowS[0] < end && "running".equals(KineticAuto.status())) {
             move();
             rig.loop(1);
         }
     }
 
     private void move() {
-        long now = System.nanoTime();
-        double dt = (now - lastNs) / 1e9;
-        lastNs = now;
+        double dt = nowS[0] - lastS;
+        lastS = nowS[0];
         FakeHardwareMap.Motor[] m = {rig.frontLeft, rig.frontRight, rig.backLeft, rig.backRight};
         double fl = m[0].power, fr = m[1].power, bl = m[2].power, br = m[3].power;
         double share = Math.min(1, dt / 0.1);
@@ -104,7 +107,7 @@ public class DeadPodRunTest {
         speed[2] += share * ((-fl + fr - bl + br) / 4 * TOP_SPEED_IN / 13.5 - speed[2]);
         if (wall && real[1] > 20) speed[0] = speed[1] = speed[2] = 0;
         double dx = speed[0] * dt, dy = speed[1] * dt, turn = speed[2] * dt;
-        double t = (now - startNs) / 1e9;
+        double t = nowS[0] - startS;
         if (t > pushFromS && t < pushToS) {
             dx += pushForward * dt;
             dy += pushLeft * dt;
@@ -285,6 +288,28 @@ public class DeadPodRunTest {
             wheelCounts = pair == 0 ? new double[]{-1, 1, 1, -1} : new double[]{1, -1, -1, 1};
             start("driveEncoders");
             assertStopped("counts backward", 24);
+        }
+    }
+
+    /** A loose plug that makes contact again while the robot rolls out: the way before is missing in the pose all the same. */
+    @Test
+    public void theReasonStaysAndTeleOpGetsNoWrongPose() {
+        driveEncoders = true;
+        for (int dead = 1; dead <= 3; dead++) {
+            again("mecanum", 90);
+            start("driveEncoders");
+            run(0.4);
+            for (int i = 0; i < dead; i++) wheelCounts[i] = 0;
+            assertStopped("does not count", 24);
+            wheelCounts = new double[]{1, 1, 1, 1};
+            for (int i = 0; i < 300; i++) {
+                move();
+                rig.loop(1);
+            }
+            String screen = rig.screen.toString();
+            assertTrue(screen, screen.contains("does not count") && screen.contains("does not know where it is"));
+            rig.stop();
+            assertFalse(PoseHandoff.take(KineticCommands.nowS(), new double[3]));
         }
     }
 

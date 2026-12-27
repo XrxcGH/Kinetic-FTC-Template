@@ -17,11 +17,13 @@ public class PoseHandoffTest {
     }
 
     @Test
-    public void aFreshPoseIsTakenOnce() {
+    public void aFreshPoseStaysUntilTeleOpStarts() {
         PoseHandoff.save(12, -30, 1.5, 100);
         double[] out = new double[3];
         assertTrue(PoseHandoff.take(100 + PoseHandoff.MAX_AGE_S, out));
         assertArrayEquals(new double[]{12, -30, 1.5}, out, EPS);
+        assertTrue("INIT was pressed again", PoseHandoff.take(101, new double[3]));
+        PoseHandoff.clear(); // START
         assertFalse("a second TeleOp does not reuse it", PoseHandoff.take(101, out));
     }
 

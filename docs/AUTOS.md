@@ -81,14 +81,15 @@ Check the Driver Station before each match: it must show the auto and alliance y
 
 ## From the Auto to TeleOp
 
-When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). TeleOp takes it during INIT and, if it is fresh, sets it at once. The position sensor then counts on from there, so you can push or turn the robot during INIT. Do not lift it: a sensor with wheels on the floor cannot see that. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
+When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). TeleOp reads it during INIT and, if it is fresh, sets it at once. The position sensor then counts on from there, so you can push or turn the robot during INIT. Do not lift it: a sensor with wheels on the floor cannot see that. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
 
 | Case | What TeleOp does |
 |---|---|
 | The Auto ran and stopped, and TeleOp starts INIT within 30 seconds | Uses the Auto's pose. |
+| The driver presses STOP before START, and INIT again within the same 30 seconds | Uses the Auto's pose again. Do not move the robot in between. |
 | TeleOp alone, a wait longer than 30 seconds, an Auto stopped during INIT, or an Auto that lost its pose | Treats the robot's heading at START as forward, as the reset heading button does. |
 
-The pose lives in memory for as long as the Robot Controller app runs, and TeleOp uses it once. Restarting the app forgets it. It needs no storage on the robot, and it works in competition mode, because it does not use the Kinetic server.
+The pose lives in memory for as long as the Robot Controller app runs, and TeleOp forgets it at START. Restarting the app forgets it. It needs no storage on the robot, and it works in competition mode, because it does not use the Kinetic server.
 
 ## On the Driver Station during an auto
 
