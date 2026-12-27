@@ -34,7 +34,7 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 **Field-centric and robot-centric.** `Drive.FIELD_CENTRIC` picks the mode TeleOp starts in. The driver's toggle button, or the Drive mode card in the Kinetic app, changes it, and the choice lasts until the Robot Controller app restarts. A tank drive has no sideways motion, so it ignores the left stick's sideways movement and always drives robot-centric.
 
-**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button. When the position sensor drops out, the robot drives robot-centric until the sensor answers again and you press the reset heading button.
+**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button. When the position sensor drops out and the heading is lost, the robot drives robot-centric until the sensor answers again and you press the reset heading button.
 
 ## Operating
 
@@ -48,9 +48,11 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 A mechanism that is off (`ENABLED` is false, or its device was missing) is skipped. The rows describe the shipped example. The table in `Superstructure.java` is the one to change for your game.
 
-**When the Driver Station shows `Hub problem`.** That hub does not answer, so its motors and sensors are off. Check its power cable and its data cable. When it answers again, the lift and the arm may move down slowly to find zero again (`Homing`): keep hands away.
+**When the Driver Station shows `Hub problem`.** That hub does not answer, so its motors and sensors are off. Check its power cable and its data cable. When it answers again, the lift and the arm may move down slowly to find zero again (the `Mechanism note` line says so): keep hands away.
 
 **When the Driver Station shows `Mechanism problem`.** That mechanism is switched off, and the line says why. The others keep working. SCORE does not release the piece while a mechanism it needs is off; use eject. After you fixed the cause, hold `OPERATOR_REHOME` for 1 second. See [When a mechanism switches itself off](TUNING.md#when-a-mechanism-switches-itself-off).
+
+**When the Driver Station shows `Mechanism note`.** A mechanism homes again, so keep hands away, or it stopped before its goal. In that case its encoder stands still, and the motor only holds the weight. Check whether something blocks it, then its encoder cable. A new goal tries again.
 
 ## The indicator light
 

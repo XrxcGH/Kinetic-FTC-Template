@@ -74,9 +74,11 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
-- The hub did not answer for a while, and the count is not the same as before. The Driver Station then shows `Homing`. A lift that did not move, and whose hub kept its power, goes on without homing.
+- The hub did not answer for a while, and the count is not the same as before. The Driver Station then shows `Mechanism note`. A lift that did not move, and whose hub kept its power, goes on without homing.
 
-A pressed limit switch also corrects a wrong zero. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
+A restart of the hub close to zero can go unnoticed, because the count then looks almost right. With a loop of 20 ms, the error can be up to 1 in (lift), 6 degrees (arm), or 7 degrees (turret). With a slow loop of 100 ms it can be up to 3 in, 21 degrees, or 27 degrees. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
+
+A pressed limit switch also corrects a wrong zero, but only when the mechanism really comes down to it. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
 
 **The turret** has no stop to look for. It must face forward at the first INIT after the robot starts: that is 0 degrees. INIT shows its angle. If the angle is wrong, turn the turret to face forward and hold `OPERATOR_REHOME` for 1 second during INIT. In the Auto, that button is always on gamepad 2, because gamepad 1 picks the auto. When the count does not fit any more, the turret stays off, and the Driver Station tells you to turn it forward and press INIT again.
 
@@ -96,7 +98,7 @@ A mechanism whose code throws an exception is switched off the same way. An exce
 
 A raised lift or arm that is switched off only has the motor brake. The brake slows it, but a heavy one can still come down by itself. Keep hands out from under it.
 
-The watch has limits. Once the encoder has counted, a push of less than 2 volts more than before is not noticed, because a heavy load looks the same. A turret that a driver turns with a stick is only watched above 3 volts. The intake has no such watch. All of this was tested with simulated mechanisms, not on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
+The watch has limits. Once the encoder has counted, a push of less than 2 volts more than before does not switch the motor off, because a heavy load looks the same. Instead, when the encoder stands still before the goal for half a second, the motor only holds the weight, and the Driver Station shows `Mechanism note`. If the mechanism then sinks, it was healthy and only needed the push. It gets the push back and is not stopped this way again in that OpMode, unless it stops very suddenly. With slow loops (100 ms), a mechanism whose encoder dies on the way can still touch its end stop before the push ends. **Press STOP when a mechanism moves past its goal.** A turret that a driver turns with a stick is only watched above 3 volts. The intake has no such watch. All of this was tested with simulated mechanisms, not on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
 
 ## Vision
 

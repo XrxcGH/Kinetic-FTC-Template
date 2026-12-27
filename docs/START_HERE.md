@@ -110,7 +110,7 @@ Device status:
 
 | Line | What it says |
 |---|---|
-| `drivetrain` | The drivetrain, and where it came from: `project` means `robot.drivetrain` in `kinetic.project.json`. |
+| `drivetrain` | The drivetrain, and where it came from: `project` means `robot.drivetrain` in `kinetic.project.json`, and `default` means that this file is not on the robot. |
 | `drive motor` | The `Setup.DRIVE_MOTOR` value, where it came from (`typed`), the source of its numbers (`datasheet` for a catalog id, `sdk` for the configured motor type), and the ticks per turn and free speed it gives. With `custom`, it shows the `Drive.TICKS_PER_REV` you typed. |
 | `wheel` | The wheel diameter you typed, the ticks per inch of wheel travel it gives with the gear ratio, and the top wheel speed. The part in parentheses is what `kinetic.project.json` holds for the top speed and how it got there (`estimated`, `datasheet`, `typed`, or `measured`). |
 | `odometry` | The localizer, and for a Pinpoint or dead wheels the pod resolution in use. `(SDK pod, field is 0)` means the number was derived. `(Localizer.PINPOINT_POD_TICKS_PER_MM, typed)` means your typed number is in use. |

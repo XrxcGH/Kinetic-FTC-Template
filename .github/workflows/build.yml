@@ -62,6 +62,10 @@ jobs:
             change: 's/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "gobilda-5203-435"/; s/WHEEL_DIAMETER_IN = 4.094/WHEEL_DIAMETER_IN = 3.78/'
           - name: every mechanism and vision on
             change: 's/boolean ENABLED = false/boolean ENABLED = true/'
+          - name: every device renamed
+            change: 's/\(static final String [A-Z_]* = "\)\([a-z][A-Za-z0-9]*\|Webcam 1\)";/\1my \2";/'
+          - name: localizer and camera on auto
+            change: 's/String TYPE = "pinpoint"/String TYPE = "auto"/; s/String BACKEND = "webcam"/String BACKEND = "auto"/'
           - name: tank drive
             file: TeamCode/src/main/assets/kinetic/kinetic.project.json
             change: 's/"drivetrain": "mecanum"/"drivetrain": "tank"/'

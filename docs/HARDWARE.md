@@ -130,13 +130,14 @@ What it checks while the robot runs:
 |---|---|
 | `roll the robot to check its encoders; no count yet from ...` | Shown at INIT until each wheel has turned. Roll the robot by hand: the names go away. A name that stays has no encoder signal. |
 | `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. |
+| `error: the encoder of ... counts backward` | That wheel rolled 3 in against its motor. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. Then set the pose again: INIT, or the reset heading button in TeleOp. |
 | `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
 
-An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Test each new auto with room around the robot. TeleOp keeps driving.
+An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Two swapped encoder cables look right while the robot drives straight ahead: they show when it strafes or turns. Test each new auto with room around the robot. TeleOp keeps driving.
 
 ## When the position sensor drops out
 
-**At START.** Wait until the Device status line says `READY` before you press START. When the sensor is not ready yet, the auto waits up to a second for it, with the robot standing still. If it is still not ready then, the auto ends with an error and does not drive.
+**At START.** Wait until the Device status line has no error (a Pinpoint or an OTOS says `READY`) before you press START. When the sensor is not ready yet, the auto waits up to a second for it, with the robot standing still. If it is still not ready then, the auto ends with an error and does not drive.
 
 **The mechanisms.** When the auto ends this way, the flywheel and the intake stop. A raised lift or arm holds its place, and the claw keeps its piece.
 
@@ -150,15 +151,16 @@ A cable can come loose in a match. The robot then does not know where it is, and
 | An odometry wheel or a gyro does not count, or counts the wrong way (checked in autos) | When the auto asked it to roll 12 in and it rolled less than 1.2 in the right way. |
 | Nothing counts at all, and no drive encoder says that the wheels roll (checked in autos) | After 18 in. The robot may be pushing a wall. |
 
-In an auto, the drive stops, the Driver Station shows `POSE LOST` and the reason, and the auto ends with an error. It does not go on by itself when the sensor answers again, because the robot moved while nobody measured it. The mechanisms hold their positions.
+In an auto, the drive stops, the Driver Station shows `POSE LOST` and the reason, and the auto ends with an error. It does not go on by itself when the sensor answers again, because the robot moved while nobody measured it.
 
-In TeleOp, the robot keeps driving, but robot-centric. A Pinpoint with a missing wheel is different: its heading comes from its own gyro, so field-centric driving stays. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward.
+In TeleOp, the robot keeps driving, but robot-centric. It stays field-centric while the heading is still measured: a Pinpoint with a missing wheel has its own gyro, and dead wheels or drive encoders that fail leave the hub IMU. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward.
 
 Good to know:
 
 - A robot that stands still never loses its pose. An auto on blocks does: the wheels roll and the pose stands still, so it stops after 12 to 18 in of wheel travel. An auto that pushes against a wall with spinning wheels stops for the same reason.
 - Before the check notices a dead wheel, the robot can drive a few feet the wrong way. Roll the robot by hand before each match and watch the pose.
 - A wheel is only judged when the auto asks it to roll. A dead sideways wheel is not noticed while the auto drives straight ahead, and on a tank drive it is never noticed.
+- Motion slower than 8 in/s, or a leg shorter than 12 in, is not judged. The auto then ends normally, although the robot may stand in the wrong place. When a wheel did not count at the end of an auto, the Kinetic log has a warning.
 - Without drive encoders, the code cannot tell a robot that pushes a wall from a robot with a dead wheel. It stops the auto in both cases. Drive encoders help with a Pinpoint or an OTOS. With dead wheels they are not used, because dead wheels often take their ports.
 - "Counts the wrong way" can also mean that the drive motors turn the wrong way. Check both.
 - These checks were tested on a laptop with the SDK's own sensor drivers, not with a real sensor. Test them on your robot, on blocks: start an auto and unplug the sensor. Keep hands away from the wheels.
