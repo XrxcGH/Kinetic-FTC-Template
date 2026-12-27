@@ -52,7 +52,7 @@ A mechanism that is off (`ENABLED` is false, or its device was missing) is skipp
 
 **When the Driver Station shows `Mechanism problem`.** That mechanism is switched off, and the line says why. The others keep working. SCORE does not release the piece while a mechanism it needs is off; use eject. After you fixed the cause, hold `OPERATOR_REHOME` for 1 second. See [When a mechanism switches itself off](TUNING.md#when-a-mechanism-switches-itself-off).
 
-**When the Driver Station shows `Mechanism note`.** A mechanism homes again, so keep hands away, or it stopped before its goal. In that case its encoder stands still, and the motor only holds the weight. It tries again by itself a few times, and at once when you press the button again. If it does not move, check whether something blocks it, then its encoder cable.
+**When the Driver Station shows `Mechanism note`.** A mechanism homes again, so keep hands away, or it stopped before its goal. In that case its encoder stands still, and the motor only holds the weight. It tries again by itself a few times, and at once when you press the button again. After three failed tries in a row, the button does not start another push. Check its encoder cable first, then whether something blocks it. Then rehome or press INIT again.
 
 ## The indicator light
 

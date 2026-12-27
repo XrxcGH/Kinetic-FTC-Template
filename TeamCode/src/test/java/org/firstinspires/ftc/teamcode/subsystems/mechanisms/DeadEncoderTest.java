@@ -909,7 +909,7 @@ public class DeadEncoderTest {
         }
     }
 
-    /** Something held it for so long that its tries came to an end: the same button starts it again. */
+    /** Something held it for a moment: the same button starts it again, before the clock does. */
     @Test
     public void theSameButtonTriesAgainAtOnce() {
         Lift lift = lift(0.3, 0.6);
@@ -917,14 +917,77 @@ public class DeadEncoderTest {
         run(lift, 5);
         real.jammed = true;
         lift.goTo(Lift.Setpoint.SCORE);
-        run(lift, 60);
-        assertNull(lift.problem());
+        run(lift, 2.4);
         assertNotNull(lift.notice());
         real.jammed = false;
-        run(lift, 5);
-        assertEquals("after a minute it waits for the driver", 20, real.position, 0.5);
         lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 0.7);
+        assertEquals(22, real.position, 0.5);
+        assertNull(lift.notice());
+    }
+
+    /** Three tries in a row failed, so it may be a dead encoder: the button alone does not push any more. */
+    @Test
+    public void afterThreeFailedTriesTheSameButtonDoesNotPush() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(20);
+        run(lift, 5);
+        real.jammed = true;
+        for (int press = 0; press < 3; press++) { // each press is a failed try too, and the clock may add one
+            lift.goTo(Lift.Setpoint.SCORE);
+            run(lift, 2);
+        }
+        assertNull("friction could hold it against this small push", lift.problem());
+        assertTrue(lift.notice(), lift.notice().contains("encoder cable first, then rehome or press INIT again"));
+        real.jammed = false;
+        for (int press = 0; press < 10; press++) {
+            lift.goTo(press % 2 == 0 ? 22 : 21.5); // another goal that is not farther away does not help either
+            for (int i = 0; i < 100; i++) {
+                run(lift, DT);
+                assertEquals("press " + press + " only holds the weight", 0.6, real.volts, 0.01);
+            }
+        }
+        lift.rehome();
+        run(lift, 20);
+        assertTrue(lift.isHomed());
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 5);
+        assertEquals("a rehome starts the count again", 22, real.position, 0.5);
+        assertNull(lift.notice());
+    }
+
+    /** Friction can hold a lift against the small push of a short move, so that does not use up the tries of a long one. */
+    @Test
+    public void aGoalFartherAwayGetsItsOwnTries() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(20);
+        run(lift, 5);
+        real.jammed = true;
+        lift.goTo(21);
+        run(lift, 10);
+        lift.goTo(5);
+        run(lift, 1);
+        real.jammed = false;
         run(lift, 1.5);
+        assertTrue("it goes on by itself, at " + real.position, real.position < 18);
+        run(lift, 4);
+        assertNull(lift.problem());
+        assertEquals(5, real.position, 0.5);
+    }
+
+    /** When something moves the encoder, it works, so the tries start again. */
+    @Test
+    public void countsOfTheEncoderStartTheTriesAgain() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(20);
+        run(lift, 5);
+        real.jammed = true;
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 20);
+        real.encoder += 5; // a hand moved it a little
+        run(lift, 1);
+        real.jammed = false;
+        run(lift, 4);
         assertEquals(22, real.position, 0.5);
         assertNull(lift.notice());
     }

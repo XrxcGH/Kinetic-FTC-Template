@@ -337,6 +337,51 @@ public class RandomMechanismsTest {
     }
 
     /**
+     * Its encoder died while it rested below its highest point, and the driver presses the score button every 2 seconds.
+     * After the move itself, three presses may each give a short push, and the later ones none. (From about 90 degrees on, the move and these
+     * pushes together can still take the arm over its highest point.)
+     */
+    @Test
+    public void pressingAgainDoesNotTakeAnArmWithADeadEncoderOverTheTop() {
+        for (double loop : new double[]{0.02, 0.05, 0.1}) {
+            for (double faster : new double[]{0.8, 1, 1.2}) {
+                for (double at = 81; at <= 108; at += 3) {
+                    Lift.forgetZero();
+                    Arm.forgetZero();
+                    Plant real = new Plant(ARM, RobotConstants.Mechanisms.Arm.TICKS_PER_DEG);
+                    real.kv /= faster;
+                    real.friction = 0.1;
+                    Arm arm = new Arm(real);
+                    arm.goTo(at);
+                    for (double t = 0; t < 8; t += loop) step(arm, real, loop);
+                    real.deadCount = real.positionTicks();
+                    double reads = arm.position();
+                    String name = loop + " s loops, motor x" + faster + ", at rest at " + at + ": ";
+                    // one that sinks to its switch sets zero there, and starts again
+                    for (int press = 0; press < 20 && arm.position() == reads; press++) {
+                        arm.goTo(Arm.Setpoint.SCORE);
+                        for (double t = 0; t < 2 && arm.position() == reads; t += loop) {
+                            step(arm, real, loop);
+                            if (press > 3 && arm.position() == reads) assertEquals(name + "press " + press + " pushes", 0, real.volts, 0.6);
+                        }
+                        if (at <= 87 && faster <= 1) {
+                            assertTrue(name + "press " + press + " took it to " + real.position, real.position < 150);
+                        }
+                    }
+                    assertTrue(name + "it says what to do", arm.position() != reads
+                            || (arm.problem() + arm.notice()).contains("rehome or press INIT again"));
+                }
+            }
+        }
+    }
+
+    private void step(Arm arm, Plant real, double loop) {
+        arm.update();
+        real.step(loop);
+        clock.advance(loop);
+    }
+
+    /**
      * The arm's weight pulls it over when it gets past its highest point, so it must stop before that. This is an arm as its
      * gains say, sent straight up. (With a motor 25% faster than kV says, it can still fall over.)
      */

@@ -15,9 +15,11 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  *       dead encoder.</li>
  *   <li><b>It tries again.</b> After 0.5, 1, and 2 seconds, and at once when somebody asks for a goal, it gives a short,
  *       weak push. When the encoder counts, whatever held the mechanism is gone, and the move goes on.</li>
- *   <li><b>It gives up.</b> When {@link #TRIES} tries did not help, a mechanism that still wants a hard push is switched off.
- *       With a small push it stays paused, because friction alone can hold a healthy mechanism that long. It tries again when
- *       somebody asks, or when the push has grown (kI).</li>
+ *   <li><b>It gives up.</b> When {@link #TRIES} tries in a row failed, whether the clock or a button started them, a
+ *       mechanism that still wants a hard push is switched off. With a small push it stays paused, because friction alone
+ *       can hold a healthy mechanism that long. So does an arm that would fall over its highest point without volts. Asking
+ *       again does not start another try then, unless the push grew (kI) or the goal is farther away than the ones that
+ *       failed. The encoder, a rehome, or the next INIT starts the count again.</li>
  * </ol>
  *
  * <p>Only the encoder starts the guess again, never a new goal. So a mechanism with a dead encoder cannot be sent to its
@@ -117,12 +119,15 @@ final class EncoderWatch {
     private double standingPush;
     /** The motor held all of the weight, so when it sinks anyway, it is heavier than kG says. */
     private boolean sureHold;
+    /** The tries that failed in a row since the encoder last counted, whoever started them: the clock or a button. */
     private int tries;
     private double waitS;
     private double tryS;
     private double tried;
-    /** The push the last try wanted. One that grew since (kI) gets another try. */
+    /** The hardest push that failed. One that is harder (kI) gets another try. */
     private double triedPush;
+    /** The goal farthest away that a try did not reach (inches or degrees from here). */
+    private double triedWay;
 
     private double lastGoal = Double.NaN;
     private boolean asked;
@@ -153,6 +158,7 @@ final class EncoderWatch {
         backward = false;
         load = 0;
         noReading();
+        goOn();
     }
 
     /** Whether the encoder was seen to count the way the motor pushes. */
@@ -167,16 +173,22 @@ final class EncoderWatch {
         stillTicks = Double.NaN;
         lastS = Double.NaN;
         push = 0;
-        goOn();
+        guessAgain();
     }
 
-    private void goOn() {
+    private void guessAgain() {
         guess = 0;
         paused = false;
         trying = false;
         newGoals = false;
-        tries = 0;
         waitS = 0;
+    }
+
+    private void goOn() {
+        guessAgain();
+        tries = 0;
+        triedPush = 0;
+        triedWay = 0;
     }
 
     /** Somebody asked for a goal, maybe the same one again: a paused mechanism tries at once. */
@@ -229,10 +241,12 @@ final class EncoderWatch {
         offGoal = stick || Math.abs(goal - position) > tolerance;
         goalWay = !offGoal ? 0 : stick ? way : Math.signum(goal - position);
         double room = left - guess * way;
-        if (newGoal && room >= TRY_SHARE * range) paused = false;
-        if (newGoal) { // three tries for the new goal, but the guess stays: only the encoder can start it again
+        if (newGoal) { // the guess and the failed tries stay: only the encoder can start them again
             load = 0; // it may have dropped the game piece
-            tries = 0;
+            // friction can explain a short move that failed, so a goal farther away gets its own three tries
+            if (Math.abs(goal - position) > 1.1 * triedWay) tries = 0;
+            if (tries >= TRIES) waitS = 0; // a new goal makes the push jump for a moment, and that is not kI
+            else if (room >= TRY_SHARE * range) paused = false;
             newGoals = paused;
         }
         if (!paused) {
@@ -247,13 +261,15 @@ final class EncoderWatch {
         if (!offGoal) return send(0, hold);
 
         double most = TRY_SHARE * range * Math.min(TRIES, tries + 1);
+        // past its highest point an arm falls by itself: only a driver who asks again may try there, with the shortest push
+        boolean mayFall = weight.volts(position) * weight.volts(position + HOLD_SHARE * guess + way * most) < 0;
+        if (mayFall) most = TRY_SHARE * range;
         double end = way > 0 ? highest - position : position - lowest;
         double after = Math.abs(guess) + most;
         boolean first = tries < TRIES && (!newGoals || after <= END_SHARE * end);
-        boolean more = after <= Math.min(END_SHARE * end, MORE_SHARE * range);
-        // past its highest point an arm falls by itself: only a driver who asks again may try there
-        if (!pressed && weight.volts(position) * weight.volts(position + HOLD_SHARE * guess + way * most) < 0) first = more = false;
-        boolean grew = Math.abs(wantedPush) > 1.1 * Math.abs(triedPush);
+        boolean harder = Math.abs(wantedPush) > 1.05 * triedPush;
+        boolean more = tries >= TRIES && harder && after <= END_SHARE * end && (newGoals || after <= MORE_SHARE * range);
+        if (mayFall && !pressed) first = more = false;
         if (trying) {
             tryS += dt;
             if (tryS >= TRY_S && tried >= most || tryS >= 1) {
@@ -263,16 +279,18 @@ final class EncoderWatch {
             }
         } else {
             waitS += dt;
-            if (tries >= TRIES && Math.abs(wantedPush) >= (counted ? HARD_PUSH_VOLTS : FIRST_PUSH_VOLTS)) return Double.NaN;
+            double hard = counted ? HARD_PUSH_VOLTS : FIRST_PUSH_VOLTS;
+            if (tries >= TRIES && !more && !mayFall && Math.abs(wantedPush) >= hard) return Double.NaN;
             boolean due = waitS >= Math.min(LONGEST_WAIT_S, FIRST_WAIT_S * (1 << Math.min(tries, 8)));
-            if (first && (pressed || due) || more && (pressed || due && grew)) {
+            if (first && (pressed || due) || more && due) {
                 trying = true;
                 tryS = 0;
                 tried = 0;
-                triedPush = wantedPush;
+                if (!stick) triedWay = Math.max(triedWay, Math.abs(goal - position));
             }
         }
         if (!trying) return send(0, hold);
+        triedPush = Math.max(triedPush, Math.abs(wantedPush));
         double limit = most * this.kV / Math.max(TRY_S, dt / 2);
         double p = Math.max(-limit, Math.min(limit, wantedPush));
         return send(p, weight.volts(position) + load + p);
@@ -309,10 +327,15 @@ final class EncoderWatch {
 
     /**
      * The volts that hold the weight for sure. Nobody knows where an arm with a dead encoder is, and past its highest point
-     * the weight pulls the other way. So this is the smaller of the volts here and where it may be by now.
+     * the weight pulls the other way. So this is the smaller of the volts here and where it may be by now. An arm that
+     * already was past its highest point is held where the guess says, because without volts it falls.
      */
     private double hold(double position, Weight weight) {
         double here = weight.volts(position);
+        if (here < 0) {
+            sureHold = false;
+            return weight.volts(position + guess);
+        }
         double there = weight.volts(position + HOLD_SHARE * guess);
         sureHold = Math.abs(here - there) <= Math.abs(standingPush) / 2;
         if (here * there <= 0) return 0;
@@ -332,8 +355,11 @@ final class EncoderWatch {
 
     /** What the Driver Station shows while the motor only holds the weight although the goal is not reached; else null. */
     String notice() {
-        return paused && offGoal ? "it stopped before its goal, and the encoder stands still, so the motor only holds its "
-                + "weight and tries again by itself. Check whether something blocks it, then the encoder cable" : null;
+        if (!paused || !offGoal) return null;
+        return tries < TRIES ? "it stopped before its goal, and the encoder stands still, so the motor only holds its weight. "
+                + "Check whether something blocks it, then the encoder cable" : "it stopped before its goal. The motor tried "
+                + TRIES + " times, but the encoder did not count, so it only holds the weight, and the same button does not "
+                + "start it again. Check the encoder cable first, then rehome or press INIT again";
     }
 
     /**
@@ -368,7 +394,7 @@ final class EncoderWatch {
 
     /** The Driver Station's message for a mechanism that was switched off. */
     static String message(String constants) {
-        return "switched off: the motor pushed but the encoder did not count. Check the encoder cable, then whether it "
-                + "is jammed, then the gains in Mechanisms." + constants;
+        return "switched off: the motor pushed but the encoder did not count. Check the encoder cable first, then whether "
+                + "it is jammed. Then rehome or press INIT again. If it happens again, check the gains in Mechanisms." + constants;
     }
 }

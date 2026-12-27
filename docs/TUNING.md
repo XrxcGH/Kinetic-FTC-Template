@@ -109,13 +109,14 @@ A raised lift or arm that is switched off only has the motor brake. The brake sl
 
 1. It works out how far the push would have moved the mechanism. At 3/4 of the way to the goal, or at 6% of the whole travel, it pauses. The motor then only holds the weight, and the Driver Station shows `Mechanism note`.
 2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and at once when you press the button again. When the encoder counts, the move goes on.
-3. When three tries did not help and the mechanism still wants a hard push (3 volts or more), it is switched off. That is about 4 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long.
+3. When three tries in a row failed, no matter whether the clock or a button started them, and the mechanism still wants a hard push (3 volts or more), it is switched off, and the Driver Station shows `Mechanism problem`. That is about 4 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long. An arm close to its highest point stays paused too, because without power it falls.
+4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** The tries also start again when the encoder counts. A goal farther away than the ones that failed gets three tries of its own, and a push that `KI` made harder gets one more.
 
 The limits of this, measured with simulated mechanisms and the example constants:
 
 - With loops up to 100 ms, a lift or a turret whose encoder dies stops before its end stop. With loops of 250 ms, a lift in a fast move can still touch its top.
 - An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
-- A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again. When its encoder is dead, do not: each press gives another short push, and enough of them take the arm over the top.
+- A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 30 degrees below the highest point, the move and these pushes can still take it over the top.
 - With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
 - A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused.
 - An encoder that counts backward is noticed only until it counted the right way once.
