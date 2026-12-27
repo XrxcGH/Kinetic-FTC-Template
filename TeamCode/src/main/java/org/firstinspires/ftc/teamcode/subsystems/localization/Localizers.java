@@ -162,7 +162,8 @@ public final class Localizers {
     public abstract static class Base implements Localizer {
         /** One slow loop counts as at most this long when a pod's travel is added up. */
         private static final double MAX_LOOP_S = 0.1;
-        /** A heading that steps farther than this (radians) in one loop comes from a gyro that started again. */
+        /** A heading that steps farther than a fast robot turns, plus this much, comes from a gyro that started again. */
+        private static final double HEADING_SLACK_RAD = 0.1;
         private static final double HEADING_STEP_RAD = 0.6;
 
         /** {x, y, heading}: inches and radians, heading wrapped to [-pi, pi]. */
@@ -179,8 +180,14 @@ public final class Localizers {
         private boolean headingGood;
         /** True until the first heading after the start or after {@link #setPose}. */
         private boolean headingSet = true;
-        /** Set by {@link #read} before it throws, when the heading is good all the same; else "not a number". */
+        /**
+         * Set by {@link #read} as soon as it has measured the heading, so the heading stays good when the rest of the read
+         * fails; else "not a number".
+         */
         protected double headingAnyway = Double.NaN;
+        /** When the heading was last measured, and how many reads in a row did not measure it. */
+        private double headingMs = Double.NaN;
+        private int headingMisses;
         private final double[] before = new double[3];
         private KineticOdometry odometry;
         private boolean fresh;
@@ -258,6 +265,11 @@ public final class Localizers {
         }
 
         @Override
+        public String podWarning() {
+            return pods == null || watch.lost() ? null : pods.warning();
+        }
+
+        @Override
         public final void update() {
             update(VisionCorrection.nowMs());
         }
@@ -278,12 +290,14 @@ public final class Localizers {
                 watch.good(nowMs);
                 watchPods(nowMs);
                 if (watch.lost()) {
-                    judgeHeading(pose[2]);
+                    judgeHeading(pose[2], nowMs);
                     stopVelocity();
                     return;
                 }
                 headingGood = true;
                 headingSet = false;
+                headingMs = nowMs;
+                headingMisses = 0;
                 correction.record(pose, nowMs);
                 if (correction.apply(pose, nowMs)) {
                     writePose(pose[0], pose[1], pose[2]);
@@ -293,7 +307,8 @@ public final class Localizers {
                 System.arraycopy(before, 0, pose, 0, 3);
                 watch.bad(nowMs, e.getMessage() == null ? e.toString() : e.getMessage());
                 if (!watch.trusted()) stopVelocity();
-                judgeHeading(headingAnyway);
+                if (!watch.trusted()) judgeHeading(headingAnyway, nowMs);
+                else if (Double.isNaN(headingAnyway)) headingMisses++;
             }
         }
 
@@ -309,13 +324,19 @@ public final class Localizers {
             if (pods.headingBroken()) headingGood = false;
         }
 
-        /** Keeps a heading that is still measured while x and y are not; NaN when it is not measured. */
-        private void judgeHeading(double heading) {
+        /** Keeps a heading that is still measured while x and y are lost; NaN when it is not measured. */
+        private void judgeHeading(double heading, double nowMs) {
+            double ms = Double.isNaN(headingMs) ? 0 : nowMs - headingMs;
             if (Double.isNaN(heading)) {
-                if (!watch.trusted()) headingGood = false;
+                // one or two failed reads are a glitch, as for the pose
+                headingMisses++;
+                if (headingMisses >= PoseWatch.LOST_AFTER_READS && ms >= PoseWatch.LOST_AFTER_MS) headingGood = false;
                 return;
             }
-            boolean near = Math.abs(DeadWheelMath.wrap(heading - before[2])) <= HEADING_STEP_RAD;
+            double step = Math.min(HEADING_STEP_RAD, HEADING_SLACK_RAD + PoseWatch.FAST_RAD_PER_S * ms / 1000);
+            boolean near = headingSet || Math.abs(DeadWheelMath.wrap(heading - before[2])) <= step;
+            headingMs = nowMs;
+            headingMisses = 0;
             headingGood = near && (headingGood || headingSet);
             headingSet = false;
             if (headingGood) pose[2] = heading;
@@ -365,7 +386,11 @@ public final class Localizers {
 
         @Override
         public String status() {
-            if (watch.lost()) return "POSE LOST: " + watch.reason() + ". Check the sensor's cable, then set the pose again.";
+            if (watch.lost()) {
+                String why = watch.reason();
+                return "POSE LOST: " + why + (why.contains("check") ? "" : ". Check the sensor's cable")
+                        + ". In TeleOp, press the reset heading button to try again.";
+            }
             return watch.reason() != null ? "error: " + watch.reason() : deviceStatus();
         }
 

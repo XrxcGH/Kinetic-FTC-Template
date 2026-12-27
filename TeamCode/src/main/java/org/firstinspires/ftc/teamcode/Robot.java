@@ -412,6 +412,12 @@ public final class Robot {
         poseWasLost = lost;
     }
 
+    /** Logs one line at the end of an auto when an odometry wheel may be broken but was not asked enough to be sure. */
+    private void warnAboutPods() {
+        String warning = state.mode == RobotState.Mode.AUTO ? localizer.podWarning() : null;
+        if (warning != null) log("warn", "The auto may have ended in the wrong place: " + warning + ".");
+    }
+
     /** Logs one line when a mechanism is switched off. */
     private void watchMechanisms() {
         String problem = superstructure.problem();
@@ -420,8 +426,12 @@ public final class Robot {
     }
 
     private static void logProblem(String line) {
+        log("error", line);
+    }
+
+    private static void log(String level, String line) {
         try {
-            Kinetic.log("error", NAME, line);
+            Kinetic.log(level, NAME, line);
         } catch (RuntimeException ignored) {
             // the log line is a courtesy; the Driver Station shows the problem either way
         }
@@ -466,6 +476,7 @@ public final class Robot {
      * one of them fails, the others are stopped all the same.
      */
     public void stop() {
+        warnAboutPods();
         started = false;
         state.mode = RobotState.Mode.STOPPED;
         try {

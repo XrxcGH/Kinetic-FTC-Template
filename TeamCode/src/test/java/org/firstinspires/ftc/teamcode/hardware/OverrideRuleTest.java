@@ -12,6 +12,10 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PERP;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.check;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
@@ -228,7 +232,7 @@ public class OverrideRuleTest {
         HardwareSelection.Inputs in = plain();
         in.deadWheelTicksPerIn = 400;
         in.odometry = "deadWheels3";
-        Inventory inv = driveMotors(GOBILDA).motor("parLeft", null).motor("parRight", null).motor("perp", null)
+        Inventory inv = driveMotors(GOBILDA).motor(PAR_LEFT, null).motor(PAR_RIGHT, null).motor(PERP, null)
                 .build();
         List<String> warnings = messages(check(in, inv), Level.WARNING);
         assertEquals(1, warnings.size());
@@ -240,7 +244,7 @@ public class OverrideRuleTest {
         HardwareSelection.Inputs in = plain();
         in.armEnabled = true;
         in.armTicksPerDeg = 3.96;
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         for (double kv : new double[]{0, 0.0171, 0.02, 5}) {
             in.armKv = kv;
             List<HardwareValidation.Problem> problems = check(in, inv);

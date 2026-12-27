@@ -6,9 +6,12 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 
 import org.firstinspires.ftc.teamcode.Superstructure.State;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Arm;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Claw;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -193,6 +196,156 @@ public class SuperstructureFaultTest {
         intakeIO.distanceCm = 0; // the piece is stuck
         step();
         assertEquals(2, run(s.command(State.EJECT)), 0.1);
+    }
+
+    /** An arm that follows its volts, with a switch at the bottom. */
+    private static final class FakeArmIO implements Arm.ArmIO {
+        double ticks;
+        double velocity;
+        double volts;
+        boolean switchBroken;
+
+        void step() {
+            double before = ticks;
+            ticks = Math.max(0, ticks + volts * 20 * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG * DT);
+            velocity = (ticks - before) / DT;
+        }
+
+        @Override
+        public void updateInputs(Arm.ArmInputs inputs) {
+            inputs.positionTicks = ticks;
+            inputs.velocityTicks = velocity;
+            inputs.batteryVolts = 12;
+            inputs.limitPressed = ticks <= 0 && !switchBroken;
+            inputs.motorVolts = volts;
+        }
+
+        @Override
+        public void setVolts(double v) {
+            volts = v;
+        }
+    }
+
+    /** A turret that follows its motor. */
+    private static final class FakeTurretIO implements Turret.TurretIO {
+        double ticks;
+        double velocity;
+        double power;
+
+        void step() {
+            velocity = power * 200 * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
+            ticks += velocity * DT;
+        }
+
+        @Override
+        public double positionTicks() {
+            return ticks;
+        }
+
+        @Override
+        public double velocityTicksPerSec() {
+            return velocity;
+        }
+
+        @Override
+        public double batteryVolts() {
+            return 12;
+        }
+
+        @Override
+        public void setPower(double p) {
+            power = p;
+        }
+    }
+
+    private void armLimits() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        RobotConstants.Mechanisms.Arm.KG = 0; // the fake arm weighs nothing
+        Arm.forgetZero();
+        Turret.forgetZero();
+    }
+
+    /** After an auto error, an arm and a turret on their way must stay where they are now. */
+    @Test
+    public void holdStillStopsAnArmAndATurretOnTheirWay() {
+        armLimits();
+        FakeArmIO armIO = new FakeArmIO();
+        FakeTurretIO turretIO = new FakeTurretIO();
+        Arm arm = new Arm(armIO);
+        Turret turret = new Turret(turretIO);
+        s = new Superstructure(null, arm, null, turret, null, null);
+        for (int i = 0; i < 100; i++) {
+            step();
+            armIO.step();
+            turretIO.step();
+        }
+        assertTrue(arm.isHomed());
+        s.score();
+        turret.aim(60);
+        for (int i = 0; i < 500 && (arm.position() < 40 || turret.position() < 20); i++) {
+            step();
+            armIO.step();
+            turretIO.step();
+        }
+        assertEquals(s.problem(), "", s.problem());
+        double armAt = arm.position();
+        double turretAt = turret.position();
+        assertTrue("on their way: " + armAt + ", " + turretAt, armAt >= 40 && armAt < 100 && turretAt >= 20);
+        s.holdStill();
+        assertEquals(armAt, arm.goal(), 1e-6);
+        assertEquals(turretAt, turret.goal(), 1e-6);
+        for (int i = 0; i < 200; i++) {
+            step();
+            armIO.step();
+            turretIO.step();
+        }
+        assertEquals(armAt, arm.position(), 12);
+        assertEquals(turretAt, turret.position(), 12);
+        Arm.forgetZero();
+        Turret.forgetZero();
+    }
+
+    @Test
+    public void rehomeStartsTheArmAndTheFlywheelAgain() {
+        armLimits();
+        FakeArmIO armIO = new FakeArmIO();
+        armIO.switchBroken = true;
+        final double[] spin = new double[2]; // the wheel's speed, and the power
+        Flywheel flywheel = new Flywheel(new Flywheel.FlywheelIO() {
+            @Override
+            public double positionTicks() {
+                return 0;
+            }
+
+            @Override
+            public double velocityTicksPerSec() {
+                return spin[0];
+            }
+
+            @Override
+            public double batteryVolts() {
+                return 12;
+            }
+
+            @Override
+            public void setPower(double power) {
+                spin[1] = power;
+            }
+        });
+        s = new Superstructure(null, new Arm(armIO), flywheel, null, null, null);
+        flywheel.spinRpm(3000);
+        for (int i = 0; i < 500; i++) step(); // neither encoder counts
+        assertTrue(s.problem(), s.problem().contains("Arm: ") && s.problem().contains("Flywheel: "));
+        assertEquals(0, armIO.volts, 0);
+        assertEquals(0, spin[1], 0);
+        s.rehome();
+        assertEquals("", s.problem());
+        flywheel.spinRpm(3000);
+        step();
+        step();
+        assertTrue("the arm homes again", armIO.volts < 0);
+        assertTrue("the flywheel spins again", spin[1] > 0);
+        Arm.forgetZero();
     }
 
     @Test

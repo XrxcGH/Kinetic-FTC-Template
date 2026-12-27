@@ -26,7 +26,8 @@ import org.firstinspires.ftc.teamcode.hardware.Resolved;
  * an OTOS, or dead wheels are better for autos.
  *
  * <p>A wheel with power whose encoder does not count (an unplugged cable), or wheels that turn the robot while the
- * IMU's heading stays put (wrong hub facings), would make an auto drive on with a wrong pose. Both are watched for:
+ * IMU's heading stays put (wrong hub facings), or a wheel that rolls against its motor (an encoder cable on another
+ * motor's port), would make an auto drive on with a wrong pose. They are watched for:
  * {@link #status()} says what to check, and the pose the drive reads becomes "not a number", on which the auto runner
  * stops the robot. TeleOp keeps driving.
  */
@@ -53,6 +54,14 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private static final double TURN_CHECK_MS = 3000;
     private static final double MIN_IMU_SHARE = 0.25;
 
+    // A wheel rolls the way its motor pushes. Judged only while all motors get power, and about the same.
+    private static final double DIRECTION_POWER = 0.15;
+    private static final double DIRECTION_SHARE = 0.5;
+    /** Rolling this far (inches) against its motor means that the encoder counts backward; this far with it, that it is right. */
+    private static final double DIRECTION_IN = 3;
+    /** After the drive changed its direction, the robot still rolls the old way for about this long. */
+    private static final double COAST_MS = 400;
+
     private static final int FL = 0, FR = 1, BL = 2, BR = 3;
 
     private final Wheel[] wheels;
@@ -65,11 +74,24 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private final boolean[] counted;
     /** Travel or speed of the four corners (inches), and the {forward, left, turn} they give. */
     private final double[] corners = new double[4], twist = new double[3];
+    private final ImuHeading heading = new ImuHeading();
     private double lastHeading, lastMs, omega;
     private boolean started;
 
+    /**
+     * How the drive moves: each corner's sign when it drives straight, strafes, and turns. Two swapped encoder cables look
+     * right in one of them and wrong in another, so each is judged by itself.
+     */
+    private static final int[][] MOVES = {{1, 1, 1, 1}, {-1, 1, 1, -1}, {-1, 1, -1, 1}};
+    /** Per move and wheel: how far it rolled with its motor (less than 0: against it), and whether it was right once. */
+    private final double[][] withPower = new double[MOVES.length][4];
+    private final boolean[][] directionSeen = new boolean[MOVES.length][4];
+    /** The move of the last loop, 1 to 3, negative the other way around; 0 for none. */
+    private int lastMove;
+    private double coastMs;
+
     private double wheelTurn, imuTurn, turnCheckMs;
-    private String encoderProblem, imuProblem;
+    private String encoderProblem, imuProblem, directionProblem;
 
     /** The drive motors and the hub IMU named in {@code RobotConstants.Hardware}, for this project's drivetrain. */
     public DriveEncoderLocalizer(HardwareMap hardwareMap, KineticProject project, Resolved resolved) {
@@ -158,9 +180,10 @@ public class DriveEncoderLocalizer extends Localizers.Base {
                     "check Drive.WHEEL_DIAMETER_IN, Drive.GEAR_RATIO, and the drive motor's ticks");
         }
         double h = imu.headingRad();
-        double dTheta = DeadWheelMath.wrap(h - (started ? lastHeading : h));
+        requireTurn(heading.turnedTo(h), nowMs);
+        headingAnyway = heading.read(h, pose[2]); // from here on the heading is good, whatever the wheels say
         // a failed read changes nothing, so the next good one measures the whole way since the last good one
-        requireTurn(dTheta, nowMs);
+        double dTheta = DeadWheelMath.wrap(h - (started ? lastHeading : h));
         for (int i = 0; i < wheels.length; i++) {
             ticks[i] = wheels[i].position();
             rolled[i] = started ? (ticks[i] - lastTicks[i]) * inPerTick : 0;
@@ -172,9 +195,12 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             DeadWheelMath.integrate(pose, twist[0], twist[1], dTheta);
             double dt = nowMs - lastMs;
             if (dt > 0) omega = dTheta / (dt / 1000.0);
-            checkEncoders(Math.max(0, Math.min(MAX_LOOP_MS, dt)));
+            double loopMs = Math.max(0, Math.min(MAX_LOOP_MS, dt));
+            checkEncoders(loopMs);
+            checkDirections(loopMs);
             checkImu(twist[2], dTheta, nowMs);
         } else {
+            pose[2] = headingAnyway;
             turnCheckMs = nowMs;
         }
         lastHeading = h;
@@ -218,12 +244,71 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         }
     }
 
+    /** Names a wheel that rolls against its motor: its encoder counts backward, or its cable is on another motor's port. */
+    private void checkDirections(double dtMs) {
+        int move = move();
+        if (move != lastMove) {
+            boolean rolls = false;
+            for (double r : rolled) rolls |= r != 0;
+            coastMs = rolls ? COAST_MS : 0;
+        }
+        lastMove = move;
+        if (move == 0) return;
+        if (coastMs > 0) {
+            coastMs -= dtMs;
+            return;
+        }
+        int m = Math.abs(move) - 1;
+        for (int i = 0; i < wheels.length; i++) {
+            withPower[m][i] += rolled[i] * Math.signum(wheels[i].power());
+            if (withPower[m][i] >= DIRECTION_IN) directionSeen[m][i] = true;
+            if (directionSeen[m][i]) withPower[m][i] = 0; // from now on it was pushed by another robot
+            if (withPower[m][i] <= -DIRECTION_IN && directionProblem == null) {
+                directionProblem = "the encoder of " + wheels[i].name() + " counts backward; check that every encoder "
+                        + "cable is on the same port number as its motor, then the motor's two power wires";
+                imuProblem = null; // it was the wheels that turned the wrong way
+            }
+        }
+    }
+
+    /** Which of {@link #MOVES} the powers ask for: 1 to 3, negative the other way around, or 0 for none of them. */
+    private int move() {
+        double least = Double.MAX_VALUE, most = 0;
+        for (Wheel w : wheels) {
+            double p = Math.abs(w.power());
+            least = Math.min(least, p);
+            most = Math.max(most, p);
+        }
+        if (!(least >= DIRECTION_POWER) || least < DIRECTION_SHARE * most) return 0;
+        for (int m = 0; m < MOVES.length; m++) {
+            if (tank && m == 1) continue; // a tank drive cannot strafe
+            double sign = Math.signum(wheels[0].power()) * MOVES[m][0];
+            boolean same = true;
+            for (int i = 0; i < wheels.length; i++) same &= wheels[i].power() * MOVES[m][i] * sign > 0;
+            if (same) return (int) sign * (m + 1);
+        }
+        return 0;
+    }
+
+    /** A pose that is set again gives the encoders another chance: somebody may have repaired a cable. */
+    @Override
+    public void setPose(double x, double y, double headingRad) {
+        directionProblem = null;
+        for (int m = 0; m < MOVES.length; m++) {
+            for (int i = 0; i < 4; i++) {
+                withPower[m][i] = 0;
+                directionSeen[m][i] = false;
+            }
+        }
+        super.setPose(x, y, headingRad);
+    }
+
     /** Compares the turn the wheels made with the turn the IMU saw. */
     private void checkImu(double byWheels, double byImu, double nowMs) {
         wheelTurn += byWheels;
         imuTurn += byImu;
         boolean enough = Math.abs(wheelTurn) >= TURN_CHECK_RAD;
-        if (enough && encoderProblem == null) {
+        if (enough && encoderProblem == null && directionProblem == null) {
             imuProblem = imuTurn / wheelTurn >= MIN_IMU_SHARE ? null
                     : "the wheels turn the robot but the hub IMU does not see it; check Localizer.IMU_LOGO_FACING, "
                             + "Localizer.IMU_USB_FACING, and the drive motor directions";
@@ -236,6 +321,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     }
 
     private String problem() {
+        if (directionProblem != null) return directionProblem;
         return encoderProblem != null ? encoderProblem : imuProblem;
     }
 
@@ -254,11 +340,12 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     @Override
     protected void startAgain() {
         started = false;
+        heading.forget();
     }
 
     @Override
     protected void writePose(double x, double y, double headingRad) {
-        // the pose lives here; later IMU readings count from the new heading
+        heading.set(headingRad); // the pose lives here
     }
 
     @Override

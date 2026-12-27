@@ -64,6 +64,27 @@ public class PodWatchTest {
         assertNull(run(20, 40, 30, 3, false));
     }
 
+    /** Too slow or too short to stop an auto for: a line in the log at its end. */
+    @Test
+    public void aSlowOrShortMotionWithADeadPodGivesAWarning() {
+        assertNull(run(4, 5, 0, 0, false));
+        assertNull("a healthy robot", watch.warning());
+        x = 0;
+        assertNull(run(1.5, 5, 0, 0, false));
+        assertNotNull(watch.warning());
+        assertTrue(watch.warning(), watch.warning().startsWith("x pod did not count at the end"));
+        x = 1;
+        run(1, 5, 0, 0, false);
+        assertNull("it counts again", watch.warning());
+        x = 0;
+        assertNull(run(0.5, 20, 0, 0, true));
+        assertNotNull(watch.warning());
+        watch.restart();
+        assertNull("the pose was set", watch.warning());
+        assertNull(run(0.4, 5, 0, 0, false));
+        assertNull("2 in says nothing", watch.warning());
+    }
+
     @Test
     public void aDeadPodIsNamed() {
         x = 0;

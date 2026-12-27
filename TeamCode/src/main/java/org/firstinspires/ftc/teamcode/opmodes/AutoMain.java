@@ -132,7 +132,7 @@ public class AutoMain extends KineticAutoOpMode {
                 telemetry.addLine("WAIT with START: the position sensor is not ready yet. Keep the robot still.");
             }
             if (defaultAutoProblem != null) telemetry.addLine(defaultAutoProblem);
-            TeleOpMain.addInitReport(telemetry, robot);
+            TeleOpMain.addInitReport(telemetry, robot, 2);
         } else if (initProblem != null) {
             telemetry.addLine(initProblem);
         }

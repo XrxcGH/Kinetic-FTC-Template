@@ -3,18 +3,24 @@ package org.firstinspires.ftc.teamcode.opmodes;
 import com.kinetic.Kinetic;
 import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticCommands;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.LogSink;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.FakeHardwareMap;
 import org.firstinspires.ftc.teamcode.FakePinpoint;
 import org.firstinspires.ftc.teamcode.PoseHandoff;
+import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -245,6 +251,7 @@ public class OpModeRunTest {
             turret.rawTicks += 8 * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
             rig.initLoop(5);
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("8 deg from forward"));
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("on gamepad 2 for 1 second"));
             rig.operator.dpad_down = true;
             long end = System.nanoTime() + 1200000000L;
             while (System.nanoTime() < end) rig.initLoop(1);
@@ -252,6 +259,160 @@ public class OpModeRunTest {
             assertEquals("nothing moves during INIT", 0, turret.power, 0);
             rig.stop();
             rig = null;
+        }
+    }
+
+    /** One person drives and operates. In the Auto, gamepad 1 picks the auto, so the turret's button stays on gamepad 2. */
+    @Test
+    public void initNamesTheGamepadThatSetsTheTurretsZero() {
+        for (int opMode = 0; opMode < 2; opMode++) {
+            Turret.forgetZero();
+            RobotConstants.Mechanisms.Turret.ENABLED = true;
+            RobotConstants.Controls.OPERATOR_GAMEPAD = 1;
+            rig = new OpModeRig(opMode == 0 ? new TeleOpMain() : new AutoMain());
+            pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+            rig.hardware.motor(RobotConstants.Hardware.TURRET);
+            rig.init();
+            rig.initLoop(3);
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains(
+                    opMode == 0 ? "on gamepad 1 for 1 second" : "on gamepad 2 for 1 second"));
+            rig.stop();
+            rig = null;
+        }
+    }
+
+    /** What the drivers must read before START. */
+    @Test
+    public void initShowsWhatIsWrong() {
+        RobotConstants.Auto.DEFAULT_AUTO = "No such auto";
+        RobotConstants.Mechanisms.Claw.ENABLED = true; // and no claw servo in the configuration
+        auto();
+        rig.init();
+        rig.initLoop(20);
+        String s = rig.screen.toString();
+        assertTrue(s, s.contains("Auto.DEFAULT_AUTO is \"No such auto\""));
+        assertTrue(s, s.contains("Claw is off: "));
+        assertFalse(s, s.contains("WAIT with START"));
+        assertFalse(s, s.contains("kinetic.project.json is not on the robot"));
+        pinpoint.unplugged = true;
+        rig.initLoop(60);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("WAIT with START"));
+        rig.stop();
+
+        OpModeRig.installFiles("none", null, 90); // the project file is missing
+        KineticAuto.reset();
+        rig = new OpModeRig(new TeleOpMain());
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.init();
+        rig.initLoop(5);
+        s = rig.screen.toString();
+        assertTrue(s, s.contains("kinetic.project.json is not on the robot"));
+        assertTrue(s, s.contains("drivetrain: mecanum (default)"));
+    }
+
+    /** A mechanism that is switched off: the Driver Station, the log, and the light say so. */
+    @Test
+    public void teleOpShowsAMechanismThatIsSwitchedOff() {
+        final List<String> log = new ArrayList<String>();
+        TeleOpMain teleOp = new TeleOpMain();
+        rig = new OpModeRig(teleOp);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        FakeHardwareMap.Motor lift = lift();
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                if (Robot.NAME.equals(src)) log.add(level + ": " + msg);
+            }
+        });
+        try {
+            rig.initAndStart();
+            rig.loop(3);
+            assertFalse(rig.screen.toString(), rig.screen.toString().contains("Mechanism problem"));
+            assertFalse(teleOp.builtRobot().fault());
+            assertTrue(log.toString(), log.isEmpty());
+            lift.throwing = true;
+            rig.loop(5);
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("Mechanism problem Lift: "));
+            assertTrue(teleOp.builtRobot().fault());
+            assertEquals("one line, not one per loop: " + log, 1, log.size());
+            assertTrue(log.get(0), log.get(0).startsWith("error: Lift: "));
+        } finally {
+            KineticCore.get().setLogSink(null);
+        }
+    }
+
+    /** TeleOp after an Auto for red, facing 90 degrees: away from red's wall is to the robot's right. */
+    private TeleOpMain teleOpAfterAnAuto() {
+        Kinetic.setAlliance("red");
+        PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+        TeleOpMain teleOp = new TeleOpMain();
+        rig = new OpModeRig(teleOp);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.initAndStart();
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        rig.driver.left_stick_y = -1;
+        rig.loop(5);
+        assertDrivesRight();
+        return teleOp;
+    }
+
+    private void assertDrivesRight() {
+        assertTrue("sideways: " + rig.frontLeft.power + ", " + rig.frontRight.power,
+                rig.frontLeft.power > 0.2 && rig.frontRight.power < -0.2);
+    }
+
+    private void assertDrivesForward() {
+        assertTrue("forward: " + rig.frontLeft.power + ", " + rig.frontRight.power, rig.frontLeft.power > 0.2
+                && rig.frontRight.power > 0.2 && Math.abs(rig.frontLeft.power - rig.frontRight.power) < 0.05);
+    }
+
+    private void turnPoseByCamera(TeleOpMain teleOp, double deg) {
+        for (int i = 0; i < 9; i++) {
+            teleOp.builtRobot().localizer().visionCorrection().addCorrection(0, 0, Math.toRadians(deg / 9));
+            rig.loop(3);
+        }
+    }
+
+    /** With a wrong heading, field-centric driving goes where the driver does not expect it. */
+    @Test
+    public void aLostHeadingDrivesRobotCentric() {
+        teleOpAfterAnAuto();
+        pinpoint.unplugged = true;
+        rig.loop(60);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("robot-centric (heading lost"));
+        assertDrivesForward();
+    }
+
+    /** After an Auto, forward follows the field: a camera fix makes it better. */
+    @Test
+    public void aCameraFixAfterAnAutoCorrectsForward() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        turnPoseByCamera(teleOpAfterAnAuto(), -90); // the robot really faces away from the wall
+        assertDrivesForward();
+    }
+
+    /** Once the driver chose forward, with the gamepad's button or the app's, a camera fix must not turn it. */
+    @Test
+    public void aCameraFixDoesNotTurnAForwardThatTheDriverChose() {
+        for (int button = 0; button < 2; button++) {
+            for (double before : new double[]{0, 45}) {
+                RobotConstants.Vision.FUSION_ENABLED = true;
+                TeleOpMain teleOp = teleOpAfterAnAuto();
+                if (before != 0) turnPoseByCamera(teleOp, before);
+                if (button == 0) {
+                    RobotConstants.Controls.DRIVER_RESET_HEADING = RobotConstants.Button.BACK;
+                    rig.driver.back = true;
+                } else {
+                    Kinetic.resetHeading();
+                }
+                rig.loop(4);
+                rig.driver.back = false;
+                assertDrivesForward();
+                turnPoseByCamera(teleOp, 90);
+                assertDrivesForward();
+                rig.stop();
+                rig = null;
+            }
         }
     }
 

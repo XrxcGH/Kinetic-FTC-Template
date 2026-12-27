@@ -15,6 +15,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.IMU;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_LEFT;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -39,6 +41,11 @@ public class DeadPodRunTest {
     /** How each pod counts: 1 is right, 0 is dead, and -1 is backward. */
     private double leftCounts = 1, rightCounts = 1, perpCounts = 1;
     private boolean imuDead, driveEncoders, wall;
+    /** The Pinpoint's x and y stand still. */
+    private boolean pinpointFrozen;
+    /** Whose wheel each drive encoder counts (front left, front right, back left, back right), and in which direction. */
+    private int[] countsWheel = {0, 1, 2, 3};
+    private double[] wheelCounts = {1, 1, 1, 1};
     private long lastNs;
 
     @Before
@@ -101,13 +108,15 @@ public class DeadPodRunTest {
         perp.rawTicks += perpCounts * TICKS_PER_IN * (dy + RobotConstants.Localizer.PERP_X_IN * turn);
         imu.yawRad = DeadWheelMath.wrap(real[2]);
         imu.failing = imuDead;
-        pinpoint.pose(real[0], real[1], real[2]);
+        if (pinpointFrozen) pinpoint.headingRad = (float) real[2];
+        else pinpoint.pose(real[0], real[1], real[2]);
         if (!driveEncoders) return;
         double[] wheels = {speed[0] - speed[1] - 13.5 * speed[2], speed[0] + speed[1] + 13.5 * speed[2],
                 speed[0] + speed[1] - 13.5 * speed[2], speed[0] - speed[1] + 13.5 * speed[2]};
         for (int i = 0; i < 4; i++) {
-            double ticksPerS = wheels[i] / (Math.PI * 4.094) * 537.7;
+            double ticksPerS = wheelCounts[i] * wheels[countsWheel[i]] / (Math.PI * 4.094) * 537.7;
             m[i].rawTicksPerS = m[i].direction == DcMotorSimple.Direction.REVERSE ? -ticksPerS : ticksPerS;
+            m[i].rawTicks += m[i].rawTicksPerS * dt;
         }
     }
 
@@ -139,19 +148,100 @@ public class DeadPodRunTest {
         assertFinished();
     }
 
+    /** Ends this run and puts the robot back on the start, for another one in the same test. */
+    private void again(String drivetrain, int headingDeg) {
+        if (rig != null) rig.stop();
+        rig = null;
+        tearDown();
+        setUp();
+        OpModeRig.installFiles("none", drivetrain, headingDeg);
+        KineticAuto.reset();
+        real[0] = OpModeRig.START_X;
+        real[1] = OpModeRig.START_Y;
+        real[2] = Math.toRadians(headingDeg);
+        speed[0] = speed[1] = speed[2] = 0;
+        leftCounts = rightCounts = perpCounts = 1;
+        pinpointFrozen = false;
+    }
+
     @Test
     public void aHealthyPinpointFinishesTheAutoWithAndWithoutDriveEncoders() {
         start("pinpoint");
         assertFinished();
-        rig.stop();
-        tearDown();
-        setUp();
-        real[0] = OpModeRig.START_X;
-        real[1] = OpModeRig.START_Y;
-        real[2] = Math.PI / 2;
+        again("mecanum", 90);
         driveEncoders = true;
         start("pinpoint");
         assertFinished();
+    }
+
+    /** The drive encoders only say whether the wheels roll. One that counts backward must not stop a healthy auto. */
+    @Test
+    public void backwardDriveEncodersDoNotStopAHealthyAuto() {
+        driveEncoders = true;
+        for (double[] counts : new double[][]{{-1, 1, 1, 1}, {-1, 1, -1, 1}, {-1, -1, -1, -1}}) {
+            again("mecanum", 90);
+            wheelCounts = counts;
+            start("pinpoint");
+            assertFinished();
+        }
+    }
+
+    /** Two swapped encoder cables: driving sideways, the wheels then seem to turn the robot. */
+    @Test
+    public void swappedDriveEncodersDoNotHideADeadPod() {
+        driveEncoders = true;
+        countsWheel = new int[]{1, 0, 3, 2};
+        again("mecanum", 0);
+        start("pinpoint");
+        assertFinished();
+        again("mecanum", 0);
+        start("pinpoint");
+        run(0.4);
+        pinpointFrozen = true;
+        assertStopped("does not count", 30);
+    }
+
+    @Test
+    public void aTankDriveStopsForADeadOrReversedPodToo() {
+        again("tank", 90);
+        start("deadWheels3");
+        assertFinished();
+        again("tank", 90);
+        start("deadWheels3");
+        run(0.4);
+        leftCounts = 0;
+        assertStopped("the left dead wheel (" + PAR_LEFT + ") does not count", 24);
+        again("tank", 90);
+        leftCounts = -1;
+        start("deadWheels3");
+        assertStopped("the left dead wheel (" + PAR_LEFT + ") counts the wrong way", 24);
+    }
+
+    @Test
+    public void aTankDriveAgainstAWallKeepsItsPose() {
+        again("tank", 90);
+        driveEncoders = true;
+        wall = true;
+        start("pinpoint");
+        run(2);
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("POSE LOST"));
+        assertTrue("it reached the wall", real[1] > 20);
+    }
+
+    /** The localizer that lives on the drive encoders: it must finish, or stop and name the encoder. */
+    @Test
+    public void theDriveEncoderLocalizerNoticesEncodersThatCountBackward() {
+        driveEncoders = true;
+        for (String drivetrain : new String[]{"mecanum", "tank"}) {
+            again(drivetrain, 90);
+            wheelCounts = new double[]{1, 1, 1, 1};
+            start("driveEncoders");
+            assertFinished();
+            again(drivetrain, 90);
+            wheelCounts = new double[]{-1, -1, -1, -1};
+            start("driveEncoders");
+            assertStopped("counts backward", 24);
+        }
     }
 
     @Test
@@ -159,14 +249,14 @@ public class DeadPodRunTest {
         start("deadWheels3");
         run(0.4);
         leftCounts = 0;
-        assertStopped("the left dead wheel (parLeft) does not count", 24);
+        assertStopped("the left dead wheel (" + PAR_LEFT + ") does not count", 24);
     }
 
     @Test
     public void aReversedParallelPodOfThreeStopsTheAuto() {
         leftCounts = -1;
         start("deadWheels3");
-        assertStopped("the left dead wheel (parLeft) counts the wrong way", 24);
+        assertStopped("the left dead wheel (" + PAR_LEFT + ") counts the wrong way", 24);
     }
 
     @Test
@@ -174,14 +264,14 @@ public class DeadPodRunTest {
         start("deadWheels2");
         run(0.4);
         leftCounts = 0;
-        assertStopped("the parallel dead wheel (parLeft) does not count", 40);
+        assertStopped("the parallel dead wheel (" + PAR_LEFT + ") does not count", 40);
     }
 
     @Test
     public void aReversedParallelPodOfTwoStopsTheAuto() {
         leftCounts = -1;
         start("deadWheels2");
-        assertStopped("the parallel dead wheel (parLeft) counts the wrong way", 36);
+        assertStopped("the parallel dead wheel (" + PAR_LEFT + ") counts the wrong way", 36);
     }
 
     @Test

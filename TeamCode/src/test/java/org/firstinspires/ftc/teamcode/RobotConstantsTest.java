@@ -265,11 +265,11 @@ public class RobotConstantsTest {
 
     @Test
     public void choicesUseKnownIds() {
-        assertTrue("Localizer.TYPE is a Drive Tuning localizer id: " + RobotConstants.Localizer.TYPE,
-                Arrays.asList("pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders")
+        assertTrue("Localizer.TYPE is a Drive Tuning localizer id, or auto: " + RobotConstants.Localizer.TYPE,
+                Arrays.asList("auto", "pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders")
                         .contains(RobotConstants.Localizer.TYPE));
-        assertTrue("Vision.BACKEND is limelight or webcam: " + RobotConstants.Vision.BACKEND,
-                Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
+        assertTrue("Vision.BACKEND is limelight, webcam, or auto: " + RobotConstants.Vision.BACKEND,
+                Arrays.asList("auto", "limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
         assertTrue("Setup.DRIVE_MOTOR is a catalog id, sdk, or custom: " + RobotConstants.Setup.DRIVE_MOTOR,
                 Catalog.motorSelectorIds().contains(RobotConstants.Setup.DRIVE_MOTOR));
         assertTrue("Setup.ODOMETRY_POD is a goBILDA pod or custom: " + RobotConstants.Setup.ODOMETRY_POD,

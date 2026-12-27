@@ -119,6 +119,7 @@ public class PinpointLocalizer extends Localizers.Base {
         pose[0] = x;
         pose[1] = y;
         pose[2] = DeadWheelMath.wrap(h);
+        headingAnyway = pose[2]; // a pod that answers again brings a wrong place, but not a wrong heading
         // the Pinpoint reports field-relative velocity
         double vx = pinpoint.getVelX(DistanceUnit.INCH);
         double vy = pinpoint.getVelY(DistanceUnit.INCH);

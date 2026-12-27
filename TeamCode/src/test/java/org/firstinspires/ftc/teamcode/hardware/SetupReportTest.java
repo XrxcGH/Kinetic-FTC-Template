@@ -9,6 +9,13 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.FRONT_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.FRONT_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.IMU;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PERP;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.plain;
@@ -29,7 +36,7 @@ public class SetupReportTest {
     }
 
     private static Inventory pinpointRobot() {
-        return driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build();
+        return driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build();
     }
 
     /** The message INIT stops with, or fails when INIT goes on. */
@@ -72,6 +79,33 @@ public class SetupReportTest {
                 lines.get(3));
         assertEquals("  odometry: pinpoint (typed) 19.95 ticks/mm (Localizer.PINPOINT_POD_TICKS_PER_MM, typed)",
                 lines.get(4));
+    }
+
+    /** Without the project file the values are the library's own, so the report must not name the project. */
+    @Test
+    public void withoutAProjectFileTheReportSaysDefault() {
+        HardwareSelection.Inputs in = plain();
+        in.projectMaxWheelSpeedIn = 66.88;
+        in.projectMissing = true;
+        String text = report(in, pinpointRobot(), null).text();
+        assertTrue(text, text.contains("drivetrain: mecanum (default)"));
+        assertTrue(text, text.contains("(default: 66.88 in/s)"));
+        assertFalse(text, text.contains("(project"));
+    }
+
+    /** A slow gearmotor that is set correctly in both places: nothing to warn about. */
+    @Test
+    public void aSlowDriveIsNotAWarning() {
+        HardwareSelection.Inputs in = plain();
+        in.driveMotor = "gobilda-5203-60";
+        in.projectMaxWheelSpeedIn = 12.86;
+        in.projectMaxWheelSpeedProvenance = "estimated";
+        assertEquals(0, HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).size());
+        in.driveMotor = Catalog.CUSTOM; // now nobody knows how fast the motor is
+        in.driveTicksPerRev = 2786.2;
+        assertTrue(HardwareFixtures.messages(report(in, pinpointRobot(), null).problems(),
+                HardwareValidation.Level.WARNING).get(0).contains("far too low"));
     }
 
     @Test
@@ -190,9 +224,9 @@ public class SetupReportTest {
         SetupReport r = report(plain(), Inventory.empty(), null);
         String m = stopMessage(r);
         assertTrue(m, m.startsWith("5 hardware problems stop INIT:\n"));
-        assertTrue(m, m.contains("Drive (mecanum): no motor named \"frontLeft\"."));
-        assertTrue(m, m.contains("Drive (mecanum): no motor named \"backRight\"."));
-        assertTrue(m, m.contains("Odometry (pinpoint): no goBILDA Pinpoint named \"pinpoint\"."));
+        assertTrue(m, m.contains("Drive (mecanum): no motor named \"" + FRONT_LEFT + "\"."));
+        assertTrue(m, m.contains("Drive (mecanum): no motor named \"" + BACK_RIGHT + "\"."));
+        assertTrue(m, m.contains("Odometry (pinpoint): no goBILDA Pinpoint named \"" + PINPOINT + "\"."));
     }
 
     @Test
@@ -200,8 +234,8 @@ public class SetupReportTest {
         HardwareSelection.Inputs in = plain();
         in.drivetrain = "tank";
         in.holonomic = true;
-        Inventory inv = Inventory.builder().motors(GOBILDA, "frontLeft", "frontRight").pinpoint("pinpoint").build();
-        assertEquals("1 hardware problem stop INIT:\nrobot.drivetrain is tank but kinetic.project.json sets "
+        Inventory inv = Inventory.builder().motors(GOBILDA, FRONT_LEFT, FRONT_RIGHT).pinpoint(PINPOINT).build();
+        assertEquals("1 hardware problem stops INIT:\nrobot.drivetrain is tank but kinetic.project.json sets "
                         + "holonomic true. Set the drivetrain in the Auto Builder's Project settings (one setting), or "
                         + "set holonomic to false by hand.",
                 stopMessage(report(in, inv, null)));
@@ -222,7 +256,7 @@ public class SetupReportTest {
         assertTrue(lines.toString(), lines.contains("  warn: xdrive: TeleOp only until Kinetic's X-drive follower "
                 + "kinematics ship; autos plan as mecanum."));
         for (String l : lines) assertFalse(lines.toString(), l.startsWith("  warn: xdrive with driveEncoders:"));
-        assertTrue(lines.toString(), lines.contains("  heading: hub IMU \"imu\""));
+        assertTrue(lines.toString(), lines.contains("  heading: hub IMU \"" + IMU + "\""));
     }
 
     @Test
@@ -230,10 +264,10 @@ public class SetupReportTest {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.SDK;
         String series = stopMessage(report(in, pinpointRobot(), null));
-        assertTrue(series, series.contains("Setup.DRIVE_MOTOR = sdk, but frontLeft is configured as \"GoBILDA "
+        assertTrue(series, series.contains("Setup.DRIVE_MOTOR = sdk, but " + FRONT_LEFT + " is configured as \"GoBILDA "
                 + "5202/3/4 series\", one SDK type for every ratio."));
         Inventory.MotorType g5201 = Inventory.MotorType.ofSdkClass(GoBILDA5201Series.class);
-        String unsettled = stopMessage(report(in, driveMotors(g5201).pinpoint("pinpoint").build(), null));
+        String unsettled = stopMessage(report(in, driveMotors(g5201).pinpoint(PINPOINT).build(), null));
         assertTrue(unsettled, unsettled.contains("whose SDK values are not confirmed for one ratio."));
     }
 
@@ -242,7 +276,7 @@ public class SetupReportTest {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.SDK;
         Inventory.MotorType rev20 = Inventory.MotorType.ofSdkClass(RevRobotics20HdHexMotor.class);
-        SetupReport r = report(in, driveMotors(rev20).pinpoint("pinpoint").build(), null);
+        SetupReport r = report(in, driveMotors(rev20).pinpoint(PINPOINT).build(), null);
         r.requireDriveReady();
         assertEquals("  drive motor: sdk (typed; sdk " + rev20.label() + ") 560 ticks/rev, 300 rpm", r.line(2));
     }
@@ -262,9 +296,10 @@ public class SetupReportTest {
     public void aHubImuHeadingStopsInitWithoutAnImuNamedImu() {
         HardwareSelection.Inputs in = plain();
         in.odometry = "deadWheels2";
-        Inventory inv = driveMotors(GOBILDA).motor("parLeft", null).motor("perp", null).build();
-        assertEquals("1 hardware problem stop INIT:\nOdometry deadWheels2 needs a heading, and no IMU named \"imu\" is "
-                        + "configured. Configure the hub IMU as \"imu\", or use a localizer with its own heading "
+        Inventory inv = driveMotors(GOBILDA).motor(PAR_LEFT, null).motor(PERP, null).build();
+        assertEquals("1 hardware problem stops INIT:\nOdometry deadWheels2 needs a heading, and no IMU named \"" + IMU
+                + "\" is "
+                        + "configured. Configure the hub IMU as \"" + IMU + "\", or use a localizer with its own heading "
                         + "(pinpoint, otos, or deadWheels3).",
                 stopMessage(report(in, inv, null)));
     }

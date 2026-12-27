@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode;
 /**
  * Carries the robot's pose from the end of the Auto to the start of TeleOp, so field-centric "forward" and the pose
  * are right from TeleOp's first loop. The Auto saves the localizer's pose when it stops ({@code AutoMain.onStop()});
- * TeleOp takes it during INIT and, when it is fresh, sets it at START ({@code TeleOpMain}). Without a fresh pose
+ * TeleOp takes it at INIT and, when it is fresh, sets it as soon as the sensor is ready ({@code TeleOpMain}). Without a fresh pose
  * (TeleOp alone, or a long wait after the Auto), TeleOp makes the robot's heading at START "forward" instead, as the
  * driver's reset heading button does.
  *

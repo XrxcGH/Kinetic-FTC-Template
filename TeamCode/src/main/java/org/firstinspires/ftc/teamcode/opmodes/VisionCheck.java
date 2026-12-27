@@ -26,7 +26,7 @@ import java.util.Locale;
  */
 @TeleOp(name = "Vision check", group = "Diagnostics")
 public class VisionCheck extends OpMode {
-    /** Where the rest of the robot is checked (one line; it names Kinetic's Robot Check once that ships). */
+    /** Where the rest of the robot is checked (one line). */
     static final String ROBOT_CHECK = "To check the rest of the robot, open Hardware > Robot health in the Kinetic "
             + "app, and test each device with the Device Tester.";
 

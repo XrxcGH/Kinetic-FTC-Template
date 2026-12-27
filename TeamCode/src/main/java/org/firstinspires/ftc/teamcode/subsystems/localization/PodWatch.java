@@ -27,6 +27,8 @@ final class PodWatch {
     static final double LIMIT_IN = 12;
     /** The same while no pod moves and no drive encoder says that the wheels roll: the robot may push a wall. */
     static final double ALL_STILL_LIMIT_IN = 18;
+    /** At the end of an auto, a pod asked to roll this far, also slowly, that rolled less than a tenth of it is named. */
+    static final double WARN_IN = 5;
     /** Rolling this far the right way shows that a pod works. Vibration rolls it back and forth, which adds up to less. */
     static final double MOVED_IN = 1.2;
     /** The other pods rolled this far: the robot moves. */
@@ -50,6 +52,9 @@ final class PodWatch {
     private final double[] moved;
     private final double[] othersMoved;
     private final boolean[] worked;
+    /** The same sums with the slow motion too, for {@link #warning}. */
+    private final double[] slowAsked;
+    private final double[] slowMoved;
     private boolean watching;
     private boolean wheelsCount;
     private boolean headingBroken;
@@ -66,11 +71,13 @@ final class PodWatch {
         moved = new double[names.length];
         othersMoved = new double[names.length];
         worked = new boolean[names.length];
+        slowAsked = new double[names.length];
+        slowMoved = new double[names.length];
     }
 
     /**
      * What the drive does now, as {forward, left, turn} in inches and radians per second: {@code powers} is what its
-     * motor powers ask for, and {@code wheels} what its encoders measure, or null when they are not all plugged in. Both
+     * motor powers ask for, and {@code wheels} the part of it that its wheels really turn, or null when they are not all plugged in. Both
      * null: do not watch (a driver may push whatever they like).
      */
     void driveMotion(double[] powers, double[] wheels) {
@@ -87,7 +94,10 @@ final class PodWatch {
 
     /** Forgets what was added up, for example because the pose was set. */
     void restart() {
-        for (int i = 0; i < asked.length; i++) restart(i);
+        for (int i = 0; i < asked.length; i++) {
+            restart(i);
+            slowAsked[i] = slowMoved[i] = 0;
+        }
         for (int i = 0; i < 3; i++) motion[i] = 0;
     }
 
@@ -137,7 +147,11 @@ final class PodWatch {
         double all = Math.abs(motion[0]) + Math.abs(motion[1]) + Math.abs(motion[2]) * GYRO_RADIUS_IN;
         for (int i = 0; i < names.length; i++) {
             double e = expected[i];
-            if (Math.abs(e) < MIN_SPEED || Math.abs(e) < MIN_SHARE * all) continue;
+            if (e == 0 || Math.abs(e) < MIN_SHARE * all) continue;
+            slowAsked[i] += Math.abs(e) * dtS;
+            slowMoved[i] += rolled[i] * Math.signum(e);
+            if (slowMoved[i] >= MOVED_IN) slowAsked[i] = slowMoved[i] = 0;
+            if (Math.abs(e) < MIN_SPEED) continue;
             asked[i] += Math.abs(e) * dtS;
             moved[i] += rolled[i] * Math.signum(e);
             double others = 0;
@@ -158,6 +172,20 @@ final class PodWatch {
             }
             return names[i] + " does not count although the robot drives; check its cable"
                     + (robotMoves ? "" : ", and whether the robot pushed against something");
+        }
+        return null;
+    }
+
+    /**
+     * A pod that may be broken, although the motion was too slow or too short for {@link #check}, or null. Friction can
+     * hold a slow robot too, so this is only a warning for the log at the end of an auto.
+     */
+    String warning() {
+        for (int i = 0; i < names.length; i++) {
+            if (slowAsked[i] >= WARN_IN && slowMoved[i] < slowAsked[i] / 10) {
+                return names[i] + " did not count at the end of the auto, although the robot should have moved. Check its "
+                        + "cable and " + directions[i] + ", and whether the robot really moved";
+            }
         }
         return null;
     }

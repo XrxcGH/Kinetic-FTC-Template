@@ -11,6 +11,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -95,6 +96,41 @@ public class DeadWheelLocalizerTest {
         loc.update(1200);
         assertPose(20, 20, Math.PI, loc.pose());
         assertEquals(Localizers.DEAD_WHEELS_3, loc.type());
+    }
+
+    /** The pods jump and the hub IMU is well: the driver keeps field-centric driving. */
+    @Test
+    public void aPodThatJumpsLeavesTheImusHeading() {
+        FakeEncoder par = new FakeEncoder(), perp = new FakeEncoder();
+        FakeImu imu = new FakeImu();
+        TwoDeadWheelLocalizer loc = new TwoDeadWheelLocalizer(par, perp, imu, null);
+        for (int i = 0; i < 20; i++) loc.update(i * 20);
+        par.rollInches(100);
+        for (int i = 20; i < 60; i++) {
+            imu.heading += 0.02;
+            loc.update(i * 20);
+        }
+        assertTrue(loc.poseLost());
+        assertFalse(loc.status(), loc.headingLost());
+        assertEquals(0.8, loc.pose()[2], 1e-6);
+    }
+
+    /** A hub that restarts gives a heading of 0 again, while the robot faces 90 degrees. */
+    @Test
+    public void anImuThatStartsAgainLosesTheHeading() {
+        FakeImu imu = new FakeImu();
+        TwoDeadWheelLocalizer loc = new TwoDeadWheelLocalizer(new FakeEncoder(), new FakeEncoder(), imu, null);
+        loc.update(0);
+        for (int i = 1; i <= 45; i++) {
+            imu.heading = Math.toRadians(2 * i);
+            loc.update(i * 20);
+        }
+        assertFalse(loc.poseLost());
+        imu.heading = 0;
+        for (int i = 46; i < 70; i++) loc.update(i * 20);
+        assertTrue(loc.poseLost());
+        assertTrue(loc.headingLost());
+        assertTrue(loc.status(), loc.status().contains("heading jumped"));
     }
 
     @Test

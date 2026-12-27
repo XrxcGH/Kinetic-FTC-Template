@@ -292,6 +292,7 @@ final class FakeRobotParts implements Robot.Parts {
         final VisionCorrection correction = new VisionCorrection();
         int setPoses;
         boolean lost;
+        String podWarning;
         double[] askedMotion;
         double[] measuredMotion;
         /** Runs inside publish() (tests check what is published by then). */
@@ -354,6 +355,11 @@ final class FakeRobotParts implements Robot.Parts {
         }
 
         @Override
+        public String podWarning() {
+            return podWarning;
+        }
+
+        @Override
         public VisionCorrection visionCorrection() {
             return correction;
         }
@@ -387,6 +393,8 @@ final class FakeRobotParts implements Robot.Parts {
         /** The robot pose the camera measures, {x, y, heading} in the FTC frame; null: no tag in view. */
         double[] sees;
         int reads;
+        /** What the camera says instead of {@link #EVEN} and {@link #ODD}. */
+        String status;
         boolean stopped;
         boolean failing;
 
@@ -402,7 +410,7 @@ final class FakeRobotParts implements Robot.Parts {
             inputs.clearTarget();
             inputs.connected = true;
             inputs.fresh = true;
-            inputs.status = reads % 2 == 0 ? EVEN : ODD;
+            inputs.status = status != null ? status : reads % 2 == 0 ? EVEN : ODD;
             if (sees == null) return;
             inputs.addTag(3);
             inputs.valid = inputs.hasPose = true;

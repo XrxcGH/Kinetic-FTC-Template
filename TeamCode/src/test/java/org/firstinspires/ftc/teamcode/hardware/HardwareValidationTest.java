@@ -19,6 +19,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.FRONT_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.FRONT_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.IMU;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.OTOS;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PERP;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.check;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
@@ -46,10 +56,10 @@ public class HardwareValidationTest {
     }
 
     private static List<String> missingDriveMotors() {
-        return Arrays.asList(missingMotor("mecanum", "frontLeft", "FRONT_LEFT"),
-                missingMotor("mecanum", "frontRight", "FRONT_RIGHT"),
-                missingMotor("mecanum", "backLeft", "BACK_LEFT"),
-                missingMotor("mecanum", "backRight", "BACK_RIGHT"));
+        return Arrays.asList(missingMotor("mecanum", FRONT_LEFT, "FRONT_LEFT"),
+                missingMotor("mecanum", FRONT_RIGHT, "FRONT_RIGHT"),
+                missingMotor("mecanum", BACK_LEFT, "BACK_LEFT"),
+                missingMotor("mecanum", BACK_RIGHT, "BACK_RIGHT"));
     }
 
     // ------------------------------------------------------------------------------------------------ phases
@@ -62,7 +72,8 @@ public class HardwareValidationTest {
     public void shippedConstantsOnAnEmptyConfigurationBeforeFbT4() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         List<String> expected = new java.util.ArrayList<String>(missingDriveMotors());
-        expected.add("Odometry (pinpoint): no goBILDA Pinpoint named \"pinpoint\". Configured odometry devices: none. "
+        expected.add("Odometry (pinpoint): no goBILDA Pinpoint named \"" + PINPOINT
+                + "\". Configured odometry devices: none. "
                 + "Configure it, or set Localizer.TYPE to the odometry the robot has (\"driveEncoders\" when it has no "
                 + "odometry sensor).");
         assertEquals(expected, messages(check(shipped(), Inventory.empty()), Level.ERROR));
@@ -75,15 +86,16 @@ public class HardwareValidationTest {
         HardwareSelection.Inputs in = shipped();
         in.odometry = HardwareSelection.AUTO;
         List<String> expected = new java.util.ArrayList<String>(missingDriveMotors());
-        expected.add("Odometry driveEncoders needs a heading, and no IMU named \"imu\" is configured. Configure the hub "
-                + "IMU as \"imu\", or use a localizer with its own heading (pinpoint, otos, or deadWheels3).");
+        expected.add("Odometry driveEncoders needs a heading, and no IMU named \"" + IMU
+                + "\" is configured. Configure the hub "
+                + "IMU as \"" + IMU + "\", or use a localizer with its own heading (pinpoint, otos, or deadWheels3).");
         assertEquals(expected, messages(check(in, Inventory.empty()), Level.ERROR));
     }
 
     @Test
     public void theDefaultConfigurationNamesPass() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build();
         List<Problem> problems = check(shipped(), inv);
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.ERROR));
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.WARNING));
@@ -98,7 +110,7 @@ public class HardwareValidationTest {
     public void anUnknownDriveMotorListsEveryValidId() {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = "gobilda-312";
-        List<String> errors = messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build()), Level.ERROR);
+        List<String> errors = messages(check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build()), Level.ERROR);
         assertEquals(1, errors.size());
         String m = errors.get(0);
         assertTrue(m, m.startsWith("Setup.DRIVE_MOTOR is \"gobilda-312\"; use one of gobilda-5203-6000, "));
@@ -118,7 +130,7 @@ public class HardwareValidationTest {
     public void anUnknownOrReservedDrivetrainIsRefused() {
         HardwareSelection.Inputs in = plain();
         in.drivetrain = "hdrive";
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         assertEquals(Collections.singletonList("kinetic.project.json robot.drivetrain is \"hdrive\"; use mecanum, "
                 + "tank, or xdrive."), messages(check(in, inv), Level.ERROR));
         in.drivetrain = "swerve";
@@ -133,7 +145,7 @@ public class HardwareValidationTest {
         HardwareSelection.Inputs in = plain();
         in.drivetrain = "tank";
         in.holonomic = true;
-        Inventory inv = Inventory.builder().motors(GOBILDA, "frontLeft", "frontRight").pinpoint("pinpoint").build();
+        Inventory inv = Inventory.builder().motors(GOBILDA, FRONT_LEFT, FRONT_RIGHT).pinpoint(PINPOINT).build();
         List<String> errors = messages(check(in, inv), Level.ERROR);
         assertEquals(1, errors.size());
         assertTrue(errors.get(0).startsWith("robot.drivetrain is tank but kinetic.project.json sets holonomic true."));
@@ -146,9 +158,10 @@ public class HardwareValidationTest {
         HardwareSelection.Inputs in = plain();
         in.drivetrain = "tank";
         in.holonomic = false;
-        Inventory inv = Inventory.builder().motors(GOBILDA, "frontLeft", "frontRight", "backLeft")
-                .pinpoint("pinpoint").build();
-        assertEquals(Collections.singletonList("Drive (tank): backLeft is configured but backRight is not. Configure "
+        Inventory inv = Inventory.builder().motors(GOBILDA, FRONT_LEFT, FRONT_RIGHT, BACK_LEFT)
+                .pinpoint(PINPOINT).build();
+        assertEquals(Collections.singletonList("Drive (tank): " + BACK_LEFT + " is configured but " + BACK_RIGHT
+                + " is not. Configure "
                 + "both or neither."), messages(check(in, inv), Level.ERROR));
     }
 
@@ -156,7 +169,7 @@ public class HardwareValidationTest {
     public void xdriveWarnsTeleOpOnly() {
         HardwareSelection.Inputs in = plain();
         in.drivetrain = "xdrive";
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build();
         List<String> teleOpOnly = Collections.singletonList("xdrive: TeleOp only until Kinetic's X-drive follower "
                 + "kinematics ship; autos plan as mecanum.");
         assertEquals(teleOpOnly, messages(check(in, inv), Level.WARNING));
@@ -170,7 +183,7 @@ public class HardwareValidationTest {
     private static String sdkError(Inventory.MotorType type) {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.SDK;
-        List<String> errors = messages(check(in, driveMotors(type).pinpoint("pinpoint").build()), Level.ERROR);
+        List<String> errors = messages(check(in, driveMotors(type).pinpoint(PINPOINT).build()), Level.ERROR);
         assertEquals(errors.toString(), 1, errors.size());
         return errors.get(0);
     }
@@ -178,7 +191,8 @@ public class HardwareValidationTest {
     @Test
     public void sdkIsRefusedOnTypesTheSdkCannotGive() {
         String series = sdkError(GOBILDA);
-        assertEquals("Setup.DRIVE_MOTOR = sdk, but frontLeft is configured as \"GoBILDA 5202/3/4 series\", one SDK "
+        assertEquals("Setup.DRIVE_MOTOR = sdk, but " + FRONT_LEFT
+                + " is configured as \"GoBILDA 5202/3/4 series\", one SDK "
                 + "type for every ratio. Set the catalog id, or custom with the ticks field.", series);
         assertTrue(sdkError(ULTRA).contains("one SDK type for every UltraPlanetary stack"));
         assertTrue(sdkError(Inventory.MotorType.ofSdkClass(UnspecifiedMotor.class))
@@ -191,7 +205,7 @@ public class HardwareValidationTest {
     public void sdkOnAnExactTypePasses() {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.SDK;
-        List<Problem> problems = check(in, driveMotors(REV_20).pinpoint("pinpoint").build());
+        List<Problem> problems = check(in, driveMotors(REV_20).pinpoint(PINPOINT).build());
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.ERROR));
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.WARNING));
     }
@@ -200,21 +214,23 @@ public class HardwareValidationTest {
     public void sdkWithMotorsOfDifferentTypesIsAnError() {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.SDK;
-        Inventory inv = Inventory.builder().motors(REV_20, "frontLeft", "frontRight", "backRight")
-                .motor("backLeft", REV_40).pinpoint("pinpoint").build();
-        assertEquals(Collections.singletonList("Setup.DRIVE_MOTOR = sdk: frontLeft is RevRobotics20HDHexMotor but "
-                + "backLeft is RevRobotics40HDHexMotor."), messages(check(in, inv), Level.ERROR));
+        Inventory inv = Inventory.builder().motors(REV_20, FRONT_LEFT, FRONT_RIGHT, BACK_RIGHT)
+                .motor(BACK_LEFT, REV_40).pinpoint(PINPOINT).build();
+        assertEquals(Collections.singletonList("Setup.DRIVE_MOTOR = sdk: " + FRONT_LEFT
+                + " is RevRobotics20HDHexMotor but "
+                + BACK_LEFT + " is RevRobotics40HDHexMotor."), messages(check(in, inv), Level.ERROR));
     }
 
     @Test
     public void sdkOnTheNeveRest20TypeAddsTheOrbitalNote() {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.SDK;
-        Inventory inv = driveMotors(Inventory.MotorType.ofSdkClass(NeveRest20Gearmotor.class)).pinpoint("pinpoint")
+        Inventory inv = driveMotors(Inventory.MotorType.ofSdkClass(NeveRest20Gearmotor.class)).pinpoint(PINPOINT)
                 .build();
         List<Problem> problems = check(in, inv);
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.ERROR));
-        assertEquals(Collections.singletonList("frontLeft is configured as \"NeveRest 20 Gearmotor\": using the SDK's "
+        assertEquals(Collections.singletonList(FRONT_LEFT
+                + " is configured as \"NeveRest 20 Gearmotor\": using the SDK's "
                         + "560 ticks and 315 rpm, which are AndyMark am-3102's. An Orbital 20 has no SDK type; if that is "
                         + "the motor, set custom and type its counts."),
                 messages(problems, Level.INFO));
@@ -225,9 +241,9 @@ public class HardwareValidationTest {
     @Test
     public void aConfiguredExactTypeThatIsNotTheSelectedMotorWarns() {
         HardwareSelection.Inputs in = plain();
-        assertEquals(Collections.singletonList("frontLeft is configured as RevRobotics40HDHexMotor, but "
+        assertEquals(Collections.singletonList(FRONT_LEFT + " is configured as RevRobotics40HDHexMotor, but "
                         + "Setup.DRIVE_MOTOR is gobilda-5203-312."),
-                messages(check(in, driveMotors(REV_40).pinpoint("pinpoint").build()), Level.WARNING));
+                messages(check(in, driveMotors(REV_40).pinpoint(PINPOINT).build()), Level.WARNING));
     }
 
     @Test
@@ -237,12 +253,12 @@ public class HardwareValidationTest {
         assertEquals(Collections.singletonList("rev-hd-hex-up-20: catalog 529.2 ticks/rev, 317 rpm; the SDK's "
                         + "RevRoboticsUltraplanetaryHDHexMotor type says 560, 300. Using the catalog; Drive Tuning "
                         + "measures the truth."),
-                messages(check(in, driveMotors(ULTRA).pinpoint("pinpoint").build()), Level.INFO));
+                messages(check(in, driveMotors(ULTRA).pinpoint(PINPOINT).build()), Level.INFO));
     }
 
     @Test
     public void theGoBildaSeriesTypeIsNeverComparedWithTheCatalog() {
-        List<Problem> problems = check(plain(), driveMotors(GOBILDA).pinpoint("pinpoint").build());
+        List<Problem> problems = check(plain(), driveMotors(GOBILDA).pinpoint(PINPOINT).build());
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.WARNING));
         assertEquals(Collections.<String>emptyList(), messages(problems, Level.INFO));
     }
@@ -252,38 +268,40 @@ public class HardwareValidationTest {
     @Test
     public void aMissingPinpointNamesTheConfiguredOtos() {
         HardwareSelection.Inputs in = plain();
-        assertEquals(Collections.singletonList("Odometry (pinpoint): no goBILDA Pinpoint named \"pinpoint\". "
-                        + "Configured odometry devices: otos. Set Localizer.TYPE = \"otos\"."),
-                messages(check(in, driveMotors(GOBILDA).otos("otos").build()), Level.ERROR));
+        assertEquals(Collections.singletonList("Odometry (pinpoint): no goBILDA Pinpoint named \"" + PINPOINT + "\". "
+                        + "Configured odometry devices: " + OTOS + ". Set Localizer.TYPE = \"otos\"."),
+                messages(check(in, driveMotors(GOBILDA).otos(OTOS).build()), Level.ERROR));
     }
 
     @Test
     public void aPinpointUnderAnotherNameGetsTheRenameFix() {
-        assertEquals(Collections.singletonList("Found a goBILDA Pinpoint named \"odo\". Rename it to \"pinpoint\" in "
+        assertEquals(Collections.singletonList("Found a goBILDA Pinpoint named \"" + PINPOINT + "2\". Rename it to \""
+                + PINPOINT + "\" in "
                         + "the configuration, or change RobotConstants.Hardware.PINPOINT."),
-                messages(check(plain(), driveMotors(GOBILDA).pinpoint("odo").build()), Level.ERROR));
+                messages(check(plain(), driveMotors(GOBILDA).pinpoint(PINPOINT + "2").build()), Level.ERROR));
     }
 
     @Test
     public void deadWheelsNeedTheirEncoderPorts() {
         HardwareSelection.Inputs in = plain();
         in.odometry = "deadWheels3";
-        List<String> errors = messages(check(in, driveMotors(GOBILDA).motor("parLeft", null).build()), Level.ERROR);
+        List<String> errors = messages(check(in, driveMotors(GOBILDA).motor(PAR_LEFT, null).build()), Level.ERROR);
         assertEquals(2, errors.size());
-        assertTrue(errors.get(0).startsWith("Odometry (deadWheels3): no encoder port named \"parRight\"."));
-        assertTrue(errors.get(1).startsWith("Odometry (deadWheels3): no encoder port named \"perp\"."));
+        assertTrue(errors.get(0).startsWith("Odometry (deadWheels3): no encoder port named \"" + PAR_RIGHT + "\"."));
+        assertTrue(errors.get(1).startsWith("Odometry (deadWheels3): no encoder port named \"" + PERP + "\"."));
     }
 
     @Test
     public void aHubImuHeadingNeedsAnImuNamedImu() {
         HardwareSelection.Inputs in = plain();
         in.odometry = "deadWheels2";
-        Inventory.Builder b = driveMotors(GOBILDA).motor("parLeft", null).motor("perp", null);
-        assertEquals(Collections.singletonList("Odometry deadWheels2 needs a heading, and no IMU named \"imu\" is "
-                        + "configured. Configure the hub IMU as \"imu\", or use a localizer with its own heading "
+        Inventory.Builder b = driveMotors(GOBILDA).motor(PAR_LEFT, null).motor(PERP, null);
+        assertEquals(Collections.singletonList("Odometry deadWheels2 needs a heading, and no IMU named \"" + IMU
+                + "\" is "
+                        + "configured. Configure the hub IMU as \"" + IMU + "\", or use a localizer with its own heading "
                         + "(pinpoint, otos, or deadWheels3)."),
                 messages(check(in, b.build()), Level.ERROR));
-        assertEquals(Collections.singletonList("Found an IMU named \"imu2\". Rename it to \"imu\" in the "
+        assertEquals(Collections.singletonList("Found an IMU named \"imu2\". Rename it to \"" + IMU + "\" in the "
                         + "configuration, or change RobotConstants.Hardware.IMU."),
                 messages(check(in, b.imu("imu2").build()), Level.ERROR));
     }
@@ -292,7 +310,7 @@ public class HardwareValidationTest {
     public void driveEncodersNeedTheWheelsSize() {
         HardwareSelection.Inputs in = plain();
         in.odometry = "driveEncoders";
-        Inventory inv = driveMotors(GOBILDA).imu("imu").build();
+        Inventory inv = driveMotors(GOBILDA).imu(IMU).build();
         assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.ERROR));
         assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.INFO));
         in.wheelDiameterIn = 0;
@@ -308,17 +326,20 @@ public class HardwareValidationTest {
     public void driveEncodersNameABetterSensorThatIsConfigured() {
         HardwareSelection.Inputs in = plain();
         in.odometry = HardwareSelection.AUTO;
-        assertEquals(Collections.singletonList("Localizer.TYPE = auto found only part of a dead-wheel set (parLeft, "
-                        + "parRight), so it uses the drive encoders, which drift more. Configure parLeft, parRight, and "
-                        + "perp, or parLeft, perp, and the hub IMU."),
-                messages(check(in, driveMotors(GOBILDA).motor("parLeft", null).motor("parRight", null).imu("imu")
+        assertEquals(Collections.singletonList("Localizer.TYPE = auto found only part of a dead-wheel set ("
+                + PAR_LEFT + ", "
+                        + PAR_RIGHT + "), so it uses the drive encoders, which drift more. Configure " + PAR_LEFT
+                        + ", " + PAR_RIGHT + ", and "
+                        + PERP + ", or " + PAR_LEFT + ", " + PERP + ", and the hub IMU."),
+                messages(check(in, driveMotors(GOBILDA).motor(PAR_LEFT, null).motor(PAR_RIGHT, null).imu(IMU)
                         .build()), Level.WARNING));
         assertEquals("nothing to name", Collections.<String>emptyList(),
-                messages(check(in, driveMotors(GOBILDA).imu("imu").build()), Level.WARNING));
+                messages(check(in, driveMotors(GOBILDA).imu(IMU).build()), Level.WARNING));
         in.odometry = "driveEncoders";
-        assertEquals(Collections.singletonList("Localizer.TYPE is driveEncoders, but the configuration has pinpoint, "
+        assertEquals(Collections.singletonList("Localizer.TYPE is driveEncoders, but the configuration has "
+                + PINPOINT + ", "
                         + "which drifts less. Set Localizer.TYPE to use it."),
-                messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build()), Level.INFO));
+                messages(check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build()), Level.INFO));
     }
 
     @Test
@@ -329,11 +350,11 @@ public class HardwareValidationTest {
         in.imuUsbFacing = RobotConstants.HubFacing.DOWN;
         assertEquals(Collections.singletonList("RobotConstants.Localizer.IMU_LOGO_FACING (UP) and IMU_USB_FACING "
                         + "(DOWN) must be at right angles to each other."),
-                messages(check(in, driveMotors(GOBILDA).imu("imu").build()), Level.ERROR));
+                messages(check(in, driveMotors(GOBILDA).imu(IMU).build()), Level.ERROR));
         // A localizer with its own heading does not read the facings.
         in.odometry = "pinpoint";
         assertEquals(Collections.<String>emptyList(),
-                messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build()), Level.ERROR));
+                messages(check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build()), Level.ERROR));
     }
 
     // ------------------------------------------------------------------------------------------------ custom, ticks
@@ -342,7 +363,7 @@ public class HardwareValidationTest {
     public void customNeedsItsTicksField() {
         HardwareSelection.Inputs in = plain();
         in.driveMotor = Catalog.CUSTOM;
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         assertEquals(Collections.singletonList("Setup.DRIVE_MOTOR = custom: type Drive.TICKS_PER_REV (counts per "
                 + "output turn)."), messages(check(in, inv), Level.ERROR));
         in.driveTicksPerRev = 600;
@@ -358,7 +379,7 @@ public class HardwareValidationTest {
     @Test
     public void typedTicksMoreThanFivePercentFromDerivedWarn() {
         HardwareSelection.Inputs in = plain();
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         in.driveTicksPerRev = 600;
         assertEquals(Collections.singletonList("Drive.TICKS_PER_REV 600 typed; derived 537.7 from gobilda-5203-312."),
                 messages(check(in, inv), Level.WARNING));
@@ -375,7 +396,7 @@ public class HardwareValidationTest {
         in.liftSpoolDiameterIn = 1.496;
         in.liftTicksPerIn = 140;
         in.liftKv = 0.3;
-        List<Problem> problems = check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build());
+        List<Problem> problems = check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build());
         assertEquals(Collections.singletonList("Mechanisms.Lift.TICKS_PER_IN 140 typed; derived 114.4 from "
                 + "gobilda-5203-312, spool 1.496 in."), messages(problems, Level.WARNING));
         assertEquals(Collections.singletonList("Mechanisms.Lift.KV 0.3 typed; datasheet seed 0.491 from "
@@ -389,7 +410,7 @@ public class HardwareValidationTest {
         in.armEnabled = true;
         in.armMotor = "gobilda-117";
         in.armTicksPerDeg = 3.96;
-        List<Problem> problems = check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build());
+        List<Problem> problems = check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build());
         List<Problem> errors = HardwareValidation.at(problems, Level.ERROR);
         assertEquals(2, errors.size());
         assertEquals(Part.LIFT, errors.get(0).part);
@@ -410,10 +431,10 @@ public class HardwareValidationTest {
         in.flywheelMaxRpm = 7000;
         assertEquals(Collections.singletonList("Mechanisms.Flywheel.MAX_RPM 7000 is above the free speed 6000 rpm "
                         + "from gobilda-5203-6000; the target cannot be reached."),
-                messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build()), Level.WARNING));
+                messages(check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build()), Level.WARNING));
         in.flywheelMaxRpm = 5000;
         assertEquals(Collections.<String>emptyList(),
-                messages(check(in, driveMotors(GOBILDA).pinpoint("pinpoint").build()), Level.WARNING));
+                messages(check(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build()), Level.WARNING));
     }
 
     /**
@@ -427,7 +448,7 @@ public class HardwareValidationTest {
         in.liftSpoolDiameterIn = 1.496;
         in.liftMaxVelocity = 25.0; // the shipped Lift.MAX_VELOCITY
         in.liftMaxPower = 0.8; // the shipped Lift.MAX_POWER
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         double reachable = Derived.of(HardwareSelection.resolve(in, inv), inv).liftFreeSpeedInPerS() * in.liftMaxPower;
         assertEquals(19.55, reachable, 0.01);
         List<Problem> problems = check(in, inv);
@@ -454,7 +475,7 @@ public class HardwareValidationTest {
     public void anUnknownVisionOrLightIdTurnsOnlyThatPartOff() {
         HardwareSelection.Inputs in = plain();
         in.visionBackend = "photon";
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         assertEquals(Collections.<String>emptyList(), messages(check(in, inv), Level.ERROR)); // vision is off
         in.visionEnabled = true;
         in.leds = "neopixel";
@@ -479,7 +500,7 @@ public class HardwareValidationTest {
             String m = e.getMessage();
             assertTrue(m, m.startsWith("5 hardware problems stop INIT:\n"));
             for (String expected : missingDriveMotors()) assertTrue(m, m.contains(expected));
-            assertTrue(m, m.contains("no goBILDA Pinpoint named \"pinpoint\""));
+            assertTrue(m, m.contains("no goBILDA Pinpoint named \"" + PINPOINT + "\""));
         }
     }
 

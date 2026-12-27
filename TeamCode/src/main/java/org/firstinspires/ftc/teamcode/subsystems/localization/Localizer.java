@@ -63,6 +63,12 @@ public interface Localizer {
      */
     void driveMotion(double[] powers, double[] wheels);
 
+    /**
+     * At the end of an auto: which pod did not count in its last inches, when that was too short or too slow for
+     * {@link #poseLost()} to notice; null when all is well.
+     */
+    String podWarning();
+
     /** The vision pose correction this localizer applies in {@link #update()}; off unless pose fusion is on. */
     VisionCorrection visionCorrection();
 

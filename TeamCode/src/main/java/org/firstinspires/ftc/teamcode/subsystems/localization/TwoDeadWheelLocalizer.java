@@ -22,6 +22,7 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
     private final Localizers.HeadingSensor imu;
     private final Resolved resolved;
     private final double[] twist = new double[3];
+    private final ImuHeading heading = new ImuHeading();
     private double lastPar, lastPerp, lastHeading, lastMs, omega;
     /** How far each pod rolled (inches) and the robot turned (radians) in the last read. */
     private double rolledPar, rolledPerp, turned;
@@ -62,9 +63,11 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
 
     @Override
     protected void read(double nowMs) {
+        double h = imu.headingRad();
+        requireTurn(heading.turnedTo(h), nowMs);
+        headingAnyway = heading.read(h, pose[2]); // from here on the heading is good, whatever the pods say
         double a = par.position();
         double b = perp.position();
-        double h = imu.headingRad();
         double tpi = ThreeDeadWheelLocalizer.ticksPerInch(resolved);
         double parY = RobotConstants.Localizer.PAR_LEFT_Y_IN;
         double perpX = RobotConstants.Localizer.PERP_X_IN;
@@ -72,7 +75,6 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
         rolledPerp = started ? DeadWheelMath.inches(b - lastPerp, tpi) : 0;
         turned = DeadWheelMath.wrap(h - (started ? lastHeading : h));
         // a failed read changes nothing, so the next good one measures the whole way since the last good one
-        requireTurn(turned, nowMs);
         if (started) {
             requireRoll(rolledPar, nowMs);
             requireRoll(rolledPerp, nowMs);
@@ -81,6 +83,8 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
             if (ThreeDeadWheelLocalizer.finite(twist)) DeadWheelMath.integrate(pose, twist[0], twist[1], twist[2]);
             double dt = (nowMs - lastMs) / 1000.0;
             if (dt > 0) omega = dTheta / dt;
+        } else {
+            pose[2] = headingAnyway;
         }
         lastPar = a;
         lastPerp = b;
@@ -96,13 +100,14 @@ public class TwoDeadWheelLocalizer extends Localizers.Base {
 
     @Override
     protected void writePose(double x, double y, double headingRad) {
-        // the pose lives here; later IMU readings count from the new heading
+        heading.set(headingRad); // the pose lives here
     }
 
     /** The next read only sets the reference: nobody measured how far the encoders counted meanwhile. */
     @Override
     protected void startAgain() {
         started = false;
+        heading.forget();
     }
 
     /** Built once; the names are for the Driver Station. */

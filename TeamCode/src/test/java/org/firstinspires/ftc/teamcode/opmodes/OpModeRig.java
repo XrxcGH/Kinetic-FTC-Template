@@ -60,8 +60,8 @@ final class OpModeRig {
 
     /** INIT, and START at once: the drivers were in a hurry. */
     void initAndStartAtOnce() {
-        opMode.init();
-        opMode.start();
+        init();
+        start();
     }
 
     /** INIT, some INIT loops, and START. */
@@ -72,10 +72,12 @@ final class OpModeRig {
     }
 
     void start() {
+        KineticCore.get().setOpModeState("test", "RUNNING"); // the Robot Controller app says so on the robot
         opMode.start();
     }
 
     void init() {
+        KineticCore.get().setOpModeState("test", "INIT");
         opMode.init();
     }
 
@@ -95,6 +97,7 @@ final class OpModeRig {
 
     void stop() {
         opMode.stop();
+        KineticCore.get().setOpModeState("test", "STOPPED");
     }
 
     private void pause() {
@@ -116,16 +119,21 @@ final class OpModeRig {
 
     /** Gives the library this rig's Auto Builder files; {@code flip} is the project's allianceFlip. */
     static void installFiles(String flip) {
+        installFiles(flip, "mecanum", 90);
+    }
+
+    /** As above for another drivetrain, and with the robot facing {@code headingDeg} all the way (at 0 it strafes). */
+    static void installFiles(String flip, String drivetrain, int headingDeg) {
         final Map<String, String> files = new HashMap<String, String>();
-        files.put("kinetic/kinetic.project.json", "{\"version\":1,\"frame\":\"pedro\",\"allianceFlip\":\"" + flip
-                + "\",\"robot\":{\"drivetrain\":\"mecanum\",\"trackWidthIn\":14,\"wheelbaseIn\":13,"
+        if (drivetrain != null) files.put("kinetic/kinetic.project.json", "{\"version\":1,\"frame\":\"pedro\",\"allianceFlip\":\"" + flip
+                + "\",\"robot\":{\"drivetrain\":\"" + drivetrain + "\",\"trackWidthIn\":14,\"wheelbaseIn\":13,"
                 + "\"wheelDiameterIn\":4.094,\"maxWheelSpeedIn\":66.88,\"motor\":{\"rpm\":312,\"gearRatio\":1}}}");
         files.put("kinetic/paths/Forward.kpath", "{\"version\":1,\"name\":\"Forward\",\"frame\":\"pedro\","
                 + "\"waypoints\":[{\"anchor\":{\"x\":60,\"y\":12},\"prevControl\":null,\"nextControl\":"
                 + "{\"x\":60,\"y\":20}},{\"anchor\":{\"x\":60,\"y\":36},\"prevControl\":{\"x\":60,\"y\":28},"
                 + "\"nextControl\":null}],\"useDefaultConstraints\":true,"
-                + "\"idealStartingState\":{\"velocityIn\":0,\"rotationDeg\":90},"
-                + "\"goalEndState\":{\"velocityIn\":0,\"rotationDeg\":90},\"reversed\":false}");
+                + "\"idealStartingState\":{\"velocityIn\":0,\"rotationDeg\":" + headingDeg + "},"
+                + "\"goalEndState\":{\"velocityIn\":0,\"rotationDeg\":" + headingDeg + "},\"reversed\":false}");
         files.put("kinetic/autos/Forward.kauto", "{\"version\":1,\"name\":\"Forward\",\"startingPose\":null,"
                 + "\"resetPose\":true,\"command\":{\"type\":\"sequential\",\"children\":[{\"type\":\"path\","
                 + "\"path\":\"Forward\"}]}}");

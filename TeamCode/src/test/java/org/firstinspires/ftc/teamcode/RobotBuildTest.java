@@ -311,6 +311,51 @@ public class RobotBuildTest {
     }
 
     @Test
+    public void aLostPoseIsAFaultAndIsLoggedOnceAfterStart() {
+        Robot r = new Robot(parts);
+        update(r);
+        assertFalse(r.fault());
+        parts.localizer.lost = true;
+        update(r);
+        assertTrue(r.fault());
+        assertTrue("INIT shows it already", lines.isEmpty());
+        r.start(RobotState.Mode.TELEOP);
+        for (int i = 0; i < 5; i++) update(r);
+        assertEquals(lines.toString(), 1, lines.size());
+        assertTrue(lines.get(0), lines.get(0).startsWith("error: The robot does not know where it is. POSE LOST: "));
+        assertSame(LedSignals.Signal.FAULT, r.leds().shown());
+        parts.localizer.lost = false;
+        update(r);
+        assertFalse(r.fault());
+    }
+
+    @Test
+    public void aCameraThatStopsAnsweringIsAFault() {
+        RobotConstants.Vision.ENABLED = true;
+        Robot r = new Robot(parts);
+        for (int i = 0; i < 100; i++) update(r);
+        assertFalse(r.fault());
+        parts.camera.status = "ERROR";
+        update(r);
+        assertTrue(r.vision().failed());
+        assertTrue(r.fault());
+    }
+
+    /** A pod that did not count in a short, slow move is not enough to stop an auto, but the log says it. */
+    @Test
+    public void theEndOfAnAutoWarnsAboutAPodThatDidNotCount() {
+        for (RobotState.Mode mode : new RobotState.Mode[]{RobotState.Mode.AUTO, RobotState.Mode.TELEOP}) {
+            lines.clear();
+            Robot r = new Robot(parts);
+            r.start(mode);
+            update(r);
+            parts.localizer.podWarning = "the left pod did not count";
+            r.stop();
+            assertEquals(lines.toString(), mode == RobotState.Mode.AUTO ? 1 : 0, lines.size());
+        }
+    }
+
+    @Test
     public void theDriveHeadingIsInKineticsFieldFrame() {
         // the template names no Kinetic frame (Pedro), so a Pedro project's heading passes through
         Robot r = new Robot(parts);

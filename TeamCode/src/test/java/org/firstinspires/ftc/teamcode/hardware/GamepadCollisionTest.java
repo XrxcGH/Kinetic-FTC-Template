@@ -7,6 +7,8 @@ import org.junit.Test;
 import java.util.Collections;
 import java.util.List;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.IMU;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.check;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
@@ -23,7 +25,7 @@ import static org.junit.Assert.assertTrue;
  * bumper, left bumper, Y, A).
  */
 public class GamepadCollisionTest {
-    private static final Inventory ROBOT = driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build();
+    private static final Inventory ROBOT = driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build();
 
     private static HardwareSelection.Inputs oneGamepad() {
         HardwareSelection.Inputs in = plain();

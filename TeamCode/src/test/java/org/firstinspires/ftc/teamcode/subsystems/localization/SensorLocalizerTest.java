@@ -143,6 +143,28 @@ public class SensorLocalizerTest {
         assertTrue(l.headingLost());
     }
 
+    /** A pod's plug that makes contact again, and one bad read in between: the gyro was right all the time. */
+    @Test
+    public void aPodThatComesBackKeepsTheHeading() {
+        PinpointLocalizer l = pinpointAt(60, 12, 1.5);
+        pinpoint.status = FakePinpoint.NO_X_POD;
+        for (int i = 1; i <= 40; i++) {
+            pinpoint.throwing = i == 20;
+            pinpoint.pose(60, 12 + 0.7 * i, 1.5 + 0.02 * i);
+            run(l, 1);
+        }
+        assertTrue(l.poseLost());
+        assertFalse(l.headingLost());
+        pinpoint.status = FakePinpoint.READY;
+        for (int i = 41; i <= 60; i++) {
+            pinpoint.pose(60, 12 + 0.7 * i, 1.5 + 0.02 * i);
+            run(l, 1);
+        }
+        assertTrue("x and y are not believed again", l.poseLost());
+        assertFalse(l.headingLost());
+        assertEquals("the heading goes on", 1.5 + 0.02 * 60, l.pose()[2], EPS);
+    }
+
     @Test
     public void aGlitchAtFullSpeedLosesNothing() {
         for (int gap = 100; gap <= 200; gap += 50) {

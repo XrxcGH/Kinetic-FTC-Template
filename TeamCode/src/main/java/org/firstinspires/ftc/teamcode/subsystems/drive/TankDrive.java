@@ -207,10 +207,12 @@ public class TankDrive implements Drive {
     @Override
     public boolean measuredMotion(double[] out) {
         double inPerTick = MecanumDrive.inPerTick(resolved);
-        for (int i = 0; i < (backPair ? 4 : 2); i++) if (!counted[i]) return false;
+        int wheels = backPair ? 4 : 2;
+        for (int i = 0; i < wheels; i++) if (!counted[i]) return false;
         if (!(inPerTick > 0) || !(halfTrackIn > 0)) return false;
-        motion(sideVelocity(DriveIO.FRONT_LEFT, DriveIO.BACK_LEFT) * inPerTick,
-                sideVelocity(DriveIO.FRONT_RIGHT, DriveIO.BACK_RIGHT) * inPerTick, out);
+        askedMotion(out);
+        double share = MecanumDrive.rollingShare(powers, velocities, wheels, maxWheelSpeedIn, inPerTick);
+        for (int i = 0; i < 3; i++) out[i] *= share;
         return true;
     }
 

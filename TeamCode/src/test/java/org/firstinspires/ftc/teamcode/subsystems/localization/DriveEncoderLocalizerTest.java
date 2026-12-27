@@ -73,6 +73,11 @@ public class DriveEncoderLocalizerTest {
         final DeadWheelLocalizerTest.FakeImu imu = new DeadWheelLocalizerTest.FakeImu();
         final String drivetrain;
         final DriveEncoderLocalizer loc;
+        /** Whose wheel each encoder counts, and in which direction. */
+        int[] port = {0, 1, 2, 3};
+        double[] sign = {1, 1, 1, 1};
+        /** The motors drive the way the wheels roll (else {@link #power} says what they do). */
+        boolean powered;
         double ms;
 
         Bot(String drivetrain, int motors, VisionCorrection correction) {
@@ -91,17 +96,28 @@ public class DriveEncoderLocalizerTest {
                 move(forward / 2, left / 2, turn / 2);
                 return;
             }
+            double[] travel = travel(forward, left, turn);
+            for (int i = 0; i < wheels.length; i++) wheels[i].roll(sign[i] * travel[port[i]]);
+            if (powered) setPowers(forward, left, turn);
+            imu.heading = DeadWheelMath.wrap(imu.heading + turn);
+            loop();
+        }
+
+        void setPowers(double forward, double left, double turn) {
+            double[] travel = travel(forward, left, turn);
+            for (int i = 0; i < wheels.length; i++) wheels[i].power = 0.5 * Math.signum(travel[i]);
+        }
+
+        /** How far each corner's wheel rolls for this motion. */
+        private double[] travel(double forward, double left, double turn) {
             boolean x = drivetrain.equals("xdrive");
             boolean tank = drivetrain.equals("tank");
             double axis = x ? Math.sqrt(0.5) : 1;
             double radius = tank ? TRACK / 2 : x ? Math.hypot(TRACK, WHEELBASE) / 2 : (TRACK + WHEELBASE) / 2;
             double f = forward * axis;
             double l = tank ? 0 : left * STRAFE * axis;
-            double[] travel = {f - l - turn * radius, f + l + turn * radius, f + l - turn * radius,
+            return new double[]{f - l - turn * radius, f + l + turn * radius, f + l - turn * radius,
                     f - l + turn * radius};
-            for (int i = 0; i < wheels.length; i++) wheels[i].roll(travel[i]);
-            imu.heading = DeadWheelMath.wrap(imu.heading + turn);
-            loop();
         }
 
         void loop() {
@@ -397,6 +413,105 @@ public class DriveEncoderLocalizerTest {
         for (int i = 2; i < 10; i++) loc.update(i * 20);
         assertTrue(loc.status(), loc.status().contains("no reply"));
         assertTrue(Double.isNaN(loc.asPoseSource().pose()[0]));
+    }
+
+    private static void drive(Bot b, int loops, double forward, double left, double turn) {
+        b.powered = true;
+        for (int i = 0; i < loops; i++) b.move(forward, left, turn);
+    }
+
+    /** As above, but the motors get their power first, and the robot stands still in that loop. */
+    private static void startAndDrive(Bot b, int loops, double forward, double left, double turn) {
+        b.power(0);
+        for (int i = 0; i < 3; i++) b.loop();
+        b.powered = true;
+        b.setPowers(forward, left, turn);
+        b.loop();
+        drive(b, loops, forward, left, turn);
+    }
+
+    private static void assertNamesABackwardEncoder(Bot b) {
+        assertTrue(b.drivetrain + ": " + b.loc.status(), b.loc.status().contains("counts backward"));
+        assertTrue(b.loc.poseLost());
+        assertTrue("the auto runner sees no pose", Double.isNaN(b.loc.asPoseSource().pose()[0]));
+        assertFalse("the heading comes from the IMU", b.loc.headingLost());
+    }
+
+    @Test
+    public void encodersThatCountBackwardAreNamed() {
+        for (Bot b : everyDrivetrain()) {
+            for (int i = 0; i < 4; i++) b.sign[i] = -1;
+            startAndDrive(b, 30, 0.8, 0, 0);
+            assertNamesABackwardEncoder(b);
+        }
+        for (Bot b : everyDrivetrain()) {
+            b.sign[1] = -1;
+            startAndDrive(b, 30, 0.8, 0, 0);
+            assertNamesABackwardEncoder(b);
+            assertTrue(b.loc.status(), b.loc.status().contains("the encoder of frontRight counts"));
+        }
+    }
+
+    /** Driving straight, two swapped cables look right. They show as soon as the robot strafes or turns. */
+    @Test
+    public void swappedEncoderCablesAreNamed() {
+        for (Bot b : everyDrivetrain()) {
+            b.port = new int[]{1, 0, 2, 3};
+            startAndDrive(b, 60, 0.8, 0, 0);
+            assertFalse(b.loc.status(), b.loc.poseLost());
+            startAndDrive(b, 80, 0, 0, Math.toRadians(4));
+            assertNamesABackwardEncoder(b);
+        }
+        for (Bot b : new Bot[]{new Bot("mecanum", 4, null), new Bot("xdrive", 4, null)}) {
+            b.port = new int[]{1, 0, 3, 2};
+            startAndDrive(b, 60, 0.8, 0, 0);
+            assertFalse(b.loc.status(), b.loc.poseLost());
+            startAndDrive(b, 80, 0, 0.8, 0);
+            assertNamesABackwardEncoder(b);
+        }
+    }
+
+    /** A heavy robot rolls on for a moment after its motors turned around, and other robots push it. */
+    @Test
+    public void aHealthyRobotThatChangesDirectionOrIsPushedIsNotBlamed() {
+        for (Bot b : everyDrivetrain()) {
+            boolean tank = b.drivetrain.equals("tank");
+            double[][] motions = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 0.08}, {0, 0, -0.08}, {0, tank ? 0 : 0.8, tank ? 0.08 : 0},
+                    {0, tank ? 0 : -0.8, tank ? -0.08 : 0}, {0.7, 0, 0.03}};
+            double[] before = {0, 0, 0};
+            for (int round = 0; round < 6; round++) {
+                for (double[] m : motions) {
+                    drive(b, 1, m[0], m[1], m[2]); // the motors already push the new way
+                    b.powered = false;
+                    for (int i = 0; i < 12; i++) b.move(before[0] * (12 - i) / 12, before[1] * (12 - i) / 12,
+                            before[2] * (12 - i) / 12);
+                    drive(b, 25, m[0], m[1], m[2]);
+                    before = m;
+                }
+            }
+            assertEquals(b.drivetrain, "drive encoders and the hub IMU", b.loc.status());
+        }
+        for (Bot b : everyDrivetrain()) {
+            startAndDrive(b, 8, 0.8, 0, 0);
+            b.powered = false; // the motors push forward, and a stronger robot pushes it back 24 in
+            for (int i = 0; i < 40; i++) b.move(-0.6, 0, 0);
+            assertEquals(b.drivetrain, "drive encoders and the hub IMU", b.loc.status());
+            assertFalse(b.loc.poseLost());
+        }
+    }
+
+    @Test
+    public void aRepairedEncoderGetsAnotherChanceWhenThePoseIsSet() {
+        Bot b = new Bot("mecanum", 4, null);
+        b.sign[0] = -1;
+        drive(b, 30, 0.8, 0, 0);
+        assertNamesABackwardEncoder(b);
+        b.sign[0] = 1;
+        drive(b, 30, 0.8, 0, 0);
+        assertTrue("it does not come back by itself", b.loc.poseLost());
+        b.loc.setPose(0, 0, 0);
+        drive(b, 30, 0.8, 0, 0);
+        assertFalse(b.loc.status(), b.loc.poseLost());
     }
 
     /** The point of losing the pose: Kinetic's auto runner stops the drive instead of chasing a pose that lags. */

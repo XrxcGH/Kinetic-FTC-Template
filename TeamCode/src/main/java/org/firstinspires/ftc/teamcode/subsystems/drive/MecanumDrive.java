@@ -272,8 +272,9 @@ public class MecanumDrive implements Drive {
         double inPerTick = inPerTick(resolved);
         for (int i = 0; i < counted.length; i++) if (!counted[i]) return false;
         if (!(inPerTick > 0) || !(turnRadiusIn > 0)) return false;
-        motion(velocities[DriveIO.FRONT_LEFT] * inPerTick, velocities[DriveIO.FRONT_RIGHT] * inPerTick,
-                velocities[DriveIO.BACK_LEFT] * inPerTick, velocities[DriveIO.BACK_RIGHT] * inPerTick, out);
+        askedMotion(out);
+        double share = rollingShare(powers, velocities, 4, maxWheelSpeedIn, inPerTick);
+        for (int i = 0; i < 3; i++) out[i] *= share;
         return true;
     }
 
@@ -287,6 +288,20 @@ public class MecanumDrive implements Drive {
     /** The part of a motor power that moves the robot: friction takes the first {@link #FRICTION_POWER}. */
     static double moving(double power) {
         return Math.signum(power) * Math.max(0, Math.abs(power) - FRICTION_POWER);
+    }
+
+    /**
+     * How much of the asked wheel speed the first {@code n} wheels really turn at, from 0 to 1. Only sizes are used, not
+     * directions, so an encoder that counts backward or is on another motor's port does no harm here.
+     */
+    static double rollingShare(double[] powers, double[] velocities, int n, double maxWheelSpeedIn, double inPerTick) {
+        double asked = 0, rolls = 0;
+        for (int i = 0; i < n; i++) {
+            asked += Math.abs(moving(powers[i])) * maxWheelSpeedIn;
+            double v = Math.abs(velocities[i]) * inPerTick;
+            if (v > 0) rolls += v; // "not a number" counts as standing still
+        }
+        return asked > 0 ? Math.min(1, rolls / asked) : 0;
     }
 
     /** The robot's motion {forward, left, turn} from the four wheel speeds (inches per second). */

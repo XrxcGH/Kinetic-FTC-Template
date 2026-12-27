@@ -119,8 +119,8 @@ public final class HardwareValidation {
             n++;
         }
         if (n == 0) return;
-        throw new IllegalStateException((n == 1 ? "1 hardware problem" : n + " hardware problems")
-                + " stop INIT:" + sb);
+        throw new IllegalStateException((n == 1 ? "1 hardware problem stops" : n + " hardware problems stop")
+                + " INIT:" + sb);
     }
 
     // ------------------------------------------------------------------------------------------------ check
@@ -228,7 +228,7 @@ public final class HardwareValidation {
         double project = in.projectMaxWheelSpeedIn;
         double derived = d.maxWheelSpeedIn();
         // both the follower and the check for a dead odometry wheel (PodWatch) need this number
-        if (project < (usable(derived) ? Math.max(SLOWEST_TOP_SPEED_IN, derived / 3) : SLOWEST_TOP_SPEED_IN)) {
+        if (project < (usable(derived) ? derived / 3 : SLOWEST_TOP_SPEED_IN)) {
             out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json has a top wheel speed of " + num(project)
                     + " in/s, which is far too low" + (usable(derived) ? " (this motor, gear ratio, and wheel give "
                     + num(derived) + " in/s)" : "") + ". Autos cannot drive well with it, and they do not notice an odometry "
@@ -637,7 +637,7 @@ public final class HardwareValidation {
         return out;
     }
 
-    /** No FTC drive has a lower top wheel speed than this (in/s). */
+    /** Hardly any FTC drive has a lower top wheel speed than this (in/s). Used when the motor is not known. */
     private static final double SLOWEST_TOP_SPEED_IN = 20;
 
     private static boolean usable(double v) {

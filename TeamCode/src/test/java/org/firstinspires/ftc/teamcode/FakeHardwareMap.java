@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -114,6 +115,24 @@ public final class FakeHardwareMap {
             }
             return plain(proxy, method, args);
         }
+    }
+
+    /** A servo: {@link #position} is what it was sent last. */
+    public static final class FakeServo implements InvocationHandler {
+        public double position = Double.NaN;
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) {
+            if (method.getName().equals("setPosition")) position = (Double) args[0];
+            return plain(proxy, method, args);
+        }
+    }
+
+    /** Adds a servo under this configuration name. */
+    public FakeServo servo(String name) {
+        FakeServo servo = new FakeServo();
+        devices.put(name, device(Servo.class, servo));
+        return servo;
     }
 
     /** A digital input, such as a limit switch: {@link #state} is what it reads. */

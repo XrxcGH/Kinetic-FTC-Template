@@ -36,7 +36,7 @@ import java.util.Locale;
  * card agree: {@code Kinetic.driveMode} (starting from {@code RobotConstants.Drive.FIELD_CENTRIC} until the driver or
  * the app picks a mode, which lasts until the Robot Controller app restarts), {@code Kinetic.toggleDriveMode},
  * {@code Kinetic.resetHeading}, and {@code Kinetic.driveHeading}. Field "forward" is away from the alliance's wall
- * ({@code Kinetic.alliance()}) when the pose came from the Auto ({@link PoseHandoff}, set at START); otherwise the
+ * ({@code Kinetic.alliance()}) when the pose came from the Auto ({@link PoseHandoff}); otherwise the
  * robot's heading at START is forward, so point the robot away from the drivers before START, or press reset heading.
  *
  * <p>During INIT the Driver Station shows the INIT report: the Setup section (what each hardware choice gives, and
@@ -61,6 +61,9 @@ public class TeleOpMain extends OpMode {
     /** True while field-centric forward follows the field, not a heading the driver chose. */
     private boolean forwardIsField;
     private double turnAtReset;
+    /** The heading that "forward" pointed to in the last loop, and the alliance then. */
+    private double forwardRad = Double.NaN;
+    private String forwardAlliance;
     private Kinetic.DriveMode mode = Kinetic.DriveMode.ROBOT;
 
     @Override
@@ -109,9 +112,10 @@ public class TeleOpMain extends OpMode {
         operator.update();
         robot.update();
         findPoseAgain(driver, robot);
-        mode = drive(driver, robot.drive(), robot.localizer().headingLost(),
-                robot.driveHeadingRad() - visionTurnSinceReset(), gamepad1.left_stick_x, gamepad1.left_stick_y,
-                gamepad1.right_stick_x);
+        double heading = robot.driveHeadingRad() - visionTurnSinceReset();
+        watchForward(heading);
+        mode = drive(driver, robot.drive(), robot.localizer().headingLost(), heading, gamepad1.left_stick_x,
+                gamepad1.left_stick_y, gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
         addTelemetry();
     }
@@ -132,6 +136,22 @@ public class TeleOpMain extends OpMode {
             turnAtReset = robot.visionTurnRad();
         }
         return forwardIsField ? 0 : robot.visionTurnRad() - turnAtReset;
+    }
+
+    /**
+     * The app has a reset heading button too, and only the library sees it. So when "forward" changed while the alliance
+     * did not, the driver chose it, and it must no longer follow the field.
+     */
+    private void watchForward(double headingRad) {
+        double now = Kinetic.Units.wrapRadians(headingRad - Kinetic.driveHeading(headingRad));
+        String alliance = Kinetic.alliance();
+        boolean sameAlliance = alliance == null ? forwardAlliance == null : alliance.equals(forwardAlliance);
+        if (forwardIsField && sameAlliance && Math.abs(Kinetic.Units.wrapRadians(now - forwardRad)) > 1e-6) {
+            forwardIsField = false;
+            turnAtReset = robot.visionTurnRad();
+        }
+        forwardRad = now;
+        forwardAlliance = alliance;
     }
 
     /**
@@ -215,7 +235,7 @@ public class TeleOpMain extends OpMode {
             telemetry.addData("Forward", handedOff ? "away from the alliance's wall (pose from the Auto; do not lift the "
                     + "robot now)"
                     : "the robot's heading at START");
-            addInitReport(telemetry, robot);
+            addInitReport(telemetry, robot, RobotConstants.Controls.OPERATOR_GAMEPAD == 1 ? 1 : 2);
         }
         addProblem(telemetry, robot);
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
@@ -231,7 +251,7 @@ public class TeleOpMain extends OpMode {
         telemetry.addData("Vision", robot.vision().status());
     }
 
-    /** The Driver Station lines for hubs that do not answer, and mechanisms that are off or home again (TeleOp and Auto). */
+    /** The Driver Station lines for hubs that do not answer, and mechanisms that are off, home again, or stopped early (TeleOp, Auto). */
     static void addProblem(Telemetry telemetry, Robot robot) {
         if (!robot.offMechanisms().isEmpty()) telemetry.addData("Mechanisms off", robot.offMechanisms());
         String hub = robot.hubProblem();
@@ -239,7 +259,7 @@ public class TeleOpMain extends OpMode {
         String problem = robot.superstructure().problem();
         if (!problem.isEmpty()) telemetry.addData("Mechanism problem", problem);
         String notice = robot.superstructure().notice();
-        if (!notice.isEmpty()) telemetry.addData("Homing", notice);
+        if (!notice.isEmpty()) telemetry.addData("Mechanism note", notice);
     }
 
     /**
@@ -253,9 +273,10 @@ public class TeleOpMain extends OpMode {
 
     /**
      * The INIT report on the Driver Station (TeleOp and Auto both send it each INIT loop): the Setup section, built
-     * once ({@link Robot#setup()}), then the device status section and the turret's angle, read now.
+     * once ({@link Robot#setup()}), then the device status section and the turret's angle, read now. {@code turretGamepad}
+     * is the gamepad (1 or 2) whose rehome button sets the turret's zero in this OpMode.
      */
-    static void addInitReport(Telemetry telemetry, Robot robot) {
+    static void addInitReport(Telemetry telemetry, Robot robot, int turretGamepad) {
         SetupReport setup = robot.setup();
         for (int i = 0; i < setup.lineCount(); i++) telemetry.addLine(setup.line(i));
         for (int i = 0; i < robot.offReasons().size(); i++) telemetry.addLine(robot.offReasons().get(i));
@@ -265,7 +286,7 @@ public class TeleOpMain extends OpMode {
         double angle = robot.turret().readAngle();
         telemetry.addData("Turret", robot.turret().problem() != null ? robot.turret().problem()
                 : Double.isNaN(angle) ? "no reading, because its hub does not answer"
-                : String.format(Locale.US, "%.0f deg from forward. Wrong? Turn it to face forward and hold %s on the "
-                + "operator's gamepad for 1 second.", angle, RobotConstants.Controls.OPERATOR_REHOME));
+                : String.format(Locale.US, "%.0f deg from forward. Wrong? Turn it to face forward and hold %s on "
+                + "gamepad %d for 1 second.", angle, RobotConstants.Controls.OPERATOR_REHOME, turretGamepad));
     }
 }
