@@ -10,14 +10,16 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * the count does not fit, the zero is not used any more: the Lift and the Arm home again, and the Turret stays off.
  *
  * <p>A hub that did not answer for a while may have lost power, and nobody saw the mechanism meanwhile. After such a gap
- * ({@link #noReading}) the zero is kept only when the count is the same as before: a quarter of the slack at most.
+ * ({@link #noReading}) the zero is kept only when the count is the same as before: a quarter of the slack at most. One
+ * lost reading, or a few within {@link #GLITCH_S}, only counts as one long loop, so the mechanism may have moved on.
  *
  * <p>What it cannot see: a move by hand smaller than the slack between two OpModes, and a count that starts again while
  * it was near 0 anyway, without one failed read. "Near 0" is a quarter of the slack plus the way it can move in one loop.
- * With loops of 20 ms that is 1 inch for the example lift, 6 degrees for the arm, and 7 degrees for the turret. With slow
- * loops of 100 ms it is 3 inches, 21 degrees, and 27 degrees. The zero is then wrong by that much. The soft limit may keep
- * the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit tests check every
- * case.
+ * The zero is then wrong by that much. For the example lift, arm, and turret with loops of 20 ms, that is up to 1 inch, 6
+ * degrees, and 7 degrees at rest, and 1.5 inches, 10 degrees, and 12 degrees in a fast move. With slow loops of 100 ms it is
+ * 3 inches, 21 degrees, and 27 degrees at rest, and 8 inches, 54 degrees, and 56 degrees in a fast move. The soft limit may
+ * keep the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit tests check
+ * every case.
  */
 final class SavedZero {
     /** What the newest count says. */
@@ -37,6 +39,12 @@ final class SavedZero {
     static final double NEAR_ZERO_SHARE = 0.25;
     /** And it may have moved this part of the allowed way: about the speed it is told to move at. */
     static final double NEAR_ZERO_SPEED_SHARE = 1 / 3.0;
+    /** Or this many times as far as at the speed it had, or as its volts can move it. */
+    static final double NEAR_ZERO_FASTER = 1.5;
+    /** A silence this short (seconds) is a glitch: a hub that lost power needs longer to answer again. */
+    static final double GLITCH_S = 0.11;
+    /** So is a single lost reading in slow loops, up to this long. */
+    static final double GLITCH_ONE_READ_S = 0.25;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.5;
 
@@ -46,12 +54,15 @@ final class SavedZero {
     /** When the last good count was read in this OpMode; "not a number" before the first. */
     private double lastS = Double.NaN;
     private int misfits;
-    /** How long the loop was in which the count stopped fitting. */
+    /** How long the loop was in which the count stopped fitting, and how fast it can have moved in it. */
     private double loopS;
-    /** The hub gave no count in the last loop. */
-    private boolean gap;
-    /** The count jumped to about 0. While it stays close to 0, it gets no more room than that first count. */
-    private boolean jumpedToZero;
+    private double fastest;
+    /** For how many loops the hub gave no count. */
+    private int gap;
+    /** The last count came after a glitch, or did not fit since then. */
+    private boolean glitch;
+    /** The speed between the last two good counts (ticks per second). */
+    private double speed;
     /** The encoder was seen to count the way the motor pushes; kept into the next OpMode with the zero. */
     private boolean rightWay;
 
@@ -70,7 +81,7 @@ final class SavedZero {
         known = true;
         lastS = Double.NaN;
         misfits = 0;
-        gap = false;
+        gap = 0;
     }
 
     boolean rightWay() {
@@ -85,19 +96,19 @@ final class SavedZero {
         known = false;
         rightWay = false;
         misfits = 0;
-        gap = false;
+        gap = 0;
     }
 
     /** The hub did not answer in this loop, so there is no count. */
     void noReading() {
-        gap = true;
+        gap++;
     }
 
     /** A new OpMode begins with this count; returns whether the zero of the last one can be used. */
     boolean carryOver(double ticks, double slackTicks) {
         lastS = Double.NaN;
         misfits = 0;
-        gap = false;
+        gap = 0;
         if (known && !stillFits(ticks, slackTicks)) known = false;
         return known;
     }
@@ -119,35 +130,41 @@ final class SavedZero {
 
     /**
      * Every loop: the count, and how fast the mechanism can move at most (ticks per second; three times the speed it is
-     * told to move at). A count that does not fit gets no more room while time goes by, or a wrong count would become
-     * possible by waiting.
+     * told to move at), and how fast the volts of the last loop move it. A count that does not fit gets no more room while
+     * time goes by, or a wrong count would become possible by waiting.
      */
-    Check check(double nowS, double ticks, double slackTicks, double maxTicksPerS) {
-        if (gap) {
-            gap = false;
+    Check check(double nowS, double ticks, double slackTicks, double maxTicksPerS, double sentTicksPerS) {
+        if (gap > 0) glitch = nowS - lastS <= (gap == 1 ? GLITCH_ONE_READ_S : GLITCH_S);
+        else if (misfits == 0) glitch = false;
+        if (gap > 0 && !glitch) {
+            gap = 0;
             misfits = 0;
             if (!sameAsBefore(ticks, slackTicks)) return Check.LOST;
+            speed = 0;
             lastTicks = ticks;
             lastS = nowS;
             return Check.GOOD;
         }
+        gap = 0;
+        double jump = Math.abs(ticks - lastTicks);
         if (misfits == 0) {
             loopS = Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
-            jumpedToZero = false;
+            fastest = Math.max(maxTicksPerS * NEAR_ZERO_SPEED_SHARE,
+                    NEAR_ZERO_FASTER * Math.max(Math.abs(speed), Math.abs(sentTicksPerS)));
         }
-        double planned = maxTicksPerS * NEAR_ZERO_SPEED_SHARE * loopS;
-        double near = slackTicks * NEAR_ZERO_SHARE + planned;
+        double near = fastest * loopS;
         boolean fits;
         if (Double.isNaN(lastS)) {
             fits = stillFits(ticks, slackTicks);
-        } else if (Math.abs(ticks) <= (jumpedToZero ? near * misfits : Math.max(NEAR_ZERO_TICKS, planned))) {
-            fits = Math.abs(ticks - lastTicks) <= near;
-            jumpedToZero = true;
+        } else if (Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
+            // after a glitch it must also have gone on about as before: half as fast to one and a half times as fast
+            fits = glitch ? Math.abs(ticks - lastTicks - speed * loopS)
+                    <= slackTicks * NEAR_ZERO_SHARE + Math.abs(speed) * loopS / 2 : jump <= slackTicks * NEAR_ZERO_SHARE + near;
         } else {
-            fits = Math.abs(ticks - lastTicks) <= slackTicks
-                    + maxTicksPerS * loopS * (jumpedToZero ? misfits + 1 : 1); // it passed 0 fast, and moved on
+            fits = jump <= slackTicks + maxTicksPerS * loopS;
         }
         if (fits) {
+            speed = misfits == 0 && nowS > lastS ? (ticks - lastTicks) / (nowS - lastS) : 0;
             lastTicks = ticks;
             lastS = nowS;
             misfits = 0;

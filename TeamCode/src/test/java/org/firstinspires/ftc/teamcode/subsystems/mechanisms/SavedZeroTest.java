@@ -16,8 +16,38 @@ public class SavedZeroTest {
     private double now;
 
     private SavedZero.Check read(double dt, double ticks) {
+        return read(dt, ticks, 0);
+    }
+
+    /** {@code sent} is how fast the volts of the last loop move it (ticks per second). */
+    private SavedZero.Check read(double dt, double ticks, double sent) {
         now += dt;
-        return zero.check(now, ticks, SLACK, 3 * SPEED);
+        return zero.check(now, ticks, SLACK, 3 * SPEED, sent);
+    }
+
+    /** Slow loops, and a motor faster than planned: the counts pass 0 in large steps, but it is the same mechanism. */
+    @Test
+    public void aFastMechanismThatPassesZeroKeepsItsZero() {
+        for (double speed : new double[]{SPEED, 1.25 * SPEED, 1.6 * SPEED}) {
+            for (double first = 1000; first < 1500; first += 20) {
+                standAt(first + 1000);
+                double at = first + 1000;
+                double[] loops = {0.1, 0.06, 0.1, 0.02, 0.1, 0.1};
+                for (double dt : loops) {
+                    at -= speed * dt;
+                    assertSame(speed + " from " + first + " at " + at, SavedZero.Check.GOOD, read(dt, at, speed));
+                }
+            }
+        }
+    }
+
+    /** It starts from rest in one slow loop, so only its volts say how far it can be. */
+    @Test
+    public void theVoltsSayHowFarAStartCanGo() {
+        standAt(450);
+        assertSame(SavedZero.Check.GOOD, read(0.1, 0, 1.4 * SPEED));
+        standAt(450);
+        assertSame(SavedZero.Check.WAIT, read(0.1, 0, 0));
     }
 
     /** The lift stands at this count, known since a few loops. */
@@ -120,24 +150,51 @@ public class SavedZeroTest {
         assertSame(SavedZero.Check.WAIT, read(0.02, Double.NaN));
     }
 
+    /** More than one lost reading. */
+    private void silence() {
+        zero.noReading();
+        zero.noReading();
+    }
+
+    /** One lost reading is only one long loop. Close to 0 it must also have gone on about as before. */
+    @Test
+    public void aGlitchWhileItMovesLosesNothing() {
+        for (double dt : new double[]{0.02, 0.1}) {
+            for (double from = 60; from < 3000; from += 45) {
+                standAt(from);
+                double at = from;
+                for (int i = 0; i < 4; i++) assertSame(SavedZero.Check.GOOD, read(dt, at += SPEED * dt));
+                zero.noReading();
+                assertSame(dt + " s from " + from, SavedZero.Check.GOOD, read(2 * dt, at + 1.2 * SPEED * 2 * dt));
+                zero.noReading();
+                at += 1.2 * SPEED * 2 * dt;
+                if (at > 1.6 * SPEED * 2 * dt + SLACK) {
+                    assertSame("counts from 0 again", SavedZero.Check.WAIT, read(2 * dt, 10));
+                    read(dt, 15);
+                    assertSame(SavedZero.Check.LOST, read(dt, 20));
+                }
+            }
+        }
+    }
+
     /** After a silent hub, only the same count proves that nothing was lost, however long a loop took. */
     @Test
     public void afterAGapTheCountMustBeTheSame() {
         standAt(1900);
-        zero.noReading();
+        silence();
         assertSame("it did not move", SavedZero.Check.GOOD, read(0.25, 1900));
-        zero.noReading();
+        silence();
         assertSame("the hub counts from 0 again", SavedZero.Check.LOST, read(0.25, 0));
         standAt(1900);
-        zero.noReading();
-        assertSame("it moved while nobody looked", SavedZero.Check.LOST, read(0.02, 1700));
+        silence();
+        assertSame("it moved while nobody looked", SavedZero.Check.LOST, read(0.25, 1700));
         standAt(0);
-        zero.noReading();
+        silence();
         assertSame("at the bottom, 0 is right either way", SavedZero.Check.GOOD, read(0.25, 0));
         zero.set(-1900); // up at a count of about 0: a hub that lost power shows the same
         assertSame(SavedZero.Check.GOOD, read(0.02, -1900));
         for (double t = -1900; t <= 0; t += 50) assertSame(SavedZero.Check.GOOD, read(0.02, t));
-        zero.noReading();
+        silence();
         assertSame(SavedZero.Check.LOST, read(0.25, 0));
     }
 

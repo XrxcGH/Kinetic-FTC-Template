@@ -60,6 +60,8 @@ jobs:
             change: 's/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "sdk"/'
           - name: another motor and wheel
             change: 's/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "gobilda-5203-435"/; s/WHEEL_DIAMETER_IN = 4.094/WHEEL_DIAMETER_IN = 3.78/'
+          - name: a shorter lift and arm
+            change: 's/MAX_IN = 25\.0/MAX_IN = 14.0/; s/SCORE_IN = 22\.0/SCORE_IN = 12.0/; s/MAX_DEG = 180\.0/MAX_DEG = 90.0/; s/SCORE_DEG = 120\.0/SCORE_DEG = 80.0/'
           - name: every mechanism and vision on
             change: 's/boolean ENABLED = false/boolean ENABLED = true/'
           - name: every device renamed

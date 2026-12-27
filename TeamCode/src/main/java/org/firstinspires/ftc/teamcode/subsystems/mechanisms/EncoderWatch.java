@@ -3,103 +3,143 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 /**
  * Notices an encoder that stands still although the motor pushes. A lift whose encoder cable came loose reads "0 inches"
  * forever, so its controller pushes harder and harder until the lift slams into its top stop. The Lift, the Arm, and the
- * Turret ask this class every loop, and cut the motor's power when {@link #stuck} says so.
+ * Turret send their volts through {@link #step} every loop.
  *
- * <p>How it decides: it adds up volts times seconds while the encoder stands still. A motor turns about as far as this
- * sum says, whether it gets 1 volt for 1.5 seconds or 6 volts for a quarter second, so the sum limits how far the
- * mechanism can run away. Three counts of the encoder start the sum again.
+ * <p>No program can tell a dead encoder from a mechanism that something holds: in both cases the motor pushes and the count
+ * stays the same. So the watch does what is right for both:
+ * <ol>
+ *   <li><b>It guesses.</b> While the encoder stands still, it adds up how far the volts would have moved the mechanism
+ *       (volts divided by kV). Every {@link #MOVED_TICKS} counts start the guess again at 0.</li>
+ *   <li><b>It pauses.</b> When the guess is {@link #GOAL_SHARE} of the way to the goal, or {@link #BLIND_SHARE} of the
+ *       whole travel, the motor only holds the weight. A mechanism that something holds stays there, and so does one with a
+ *       dead encoder.</li>
+ *   <li><b>It tries again.</b> After 0.5, 1, and 2 seconds, and at once when somebody asks for a goal, it gives a short,
+ *       weak push. When the encoder counts, whatever held the mechanism is gone, and the move goes on.</li>
+ *   <li><b>It gives up.</b> When {@link #TRIES} tries did not help, a mechanism that still wants a hard push is switched off.
+ *       With a small push it stays paused, because friction alone can hold a healthy mechanism that long. It tries again when
+ *       somebody asks, or when the push has grown (kI).</li>
+ * </ol>
  *
- * <p>What must not count, or a healthy mechanism would be switched off:
- * <ul>
- *   <li>Holding still at the goal. There the encoder is supposed to stand still.</li>
- *   <li>The volts that already held the mechanism when it last moved. A heavy lift needs them just to stay up, so only
- *       the push on top of them counts. (Unless the motor pushes much harder than gravity can explain:
- *       {@link #HARD_PUSH_VOLTS}.)</li>
- *   <li>A slow mechanism. It still counts a few ticks, and that is enough.</li>
- * </ul>
+ * <p>Only the encoder starts the guess again, never a new goal. So a mechanism with a dead encoder cannot be sent to its
+ * end stop in many small steps: the tries end when the guess is {@link #END_SHARE} of the way to the soft limit.
  *
- * <p>It also notices an encoder that counts backward: the motor pushes toward the goal, and the count moves away from it.
- * That is judged only until the encoder counted the right way once, because later it may be a heavy load that sinks.
+ * <p>An arm has a highest point, and past it the weight pulls the other way. So a paused arm that may be close to it gets
+ * less volts than its weight needs, or none, and it does not try by itself.
  *
- * <p>It cannot tell a dead encoder from a mechanism that is jammed, or from gains that are much too weak. The motor should
- * stop for the first two, and the message names all three. A push below {@link #PUSH_VOLTS} does not switch it off once the
- * encoder has counted, because it may only be a heavy load, or an arm that leans on something.
+ * <p>A mechanism that is heavier than kG says sinks when it is paused. Its encoder counts then, so it goes on, and the
+ * watch remembers the volts that held it.
  *
- * <p>But a small push could still carry a mechanism with a dead encoder to its end stop. So after a while of standing
- * still, the motor gets only the volts that hold the weight ({@link #easedVolts}). A mechanism that friction holds stays
- * where it is. One that needs the push sinks a little, its encoder counts, and it gets the push back for good. The next
- * goal ends the easing.
+ * <p>It also notices an encoder that counts backward: the motor pushes one way, and the count goes the other way. That is
+ * judged only until the encoder counted the right way once, because later it may be a heavy load that sinks.
  * No hardware here, so unit tests check every case.
  */
 final class EncoderWatch {
+    /** The volts that hold the mechanism at a position: the same everywhere for a lift, less for a raised arm. */
+    interface Weight {
+        double volts(double position);
+    }
+
     /** The encoder moved when it changed by this many ticks; less may be a shaking robot. */
     static final double MOVED_TICKS = 3;
-    /** Volts more than the encoder last moved with: below this, load and friction can hold a healthy mechanism still. */
-    static final double PUSH_VOLTS = 2.0;
+    /** This many are enough in the direction of the push: a shaking robot counts back and forth. */
+    static final double PUSHED_TICKS = 1;
+    /** With the encoder standing still, the mechanism is pushed at most this part of its whole travel. */
+    static final double BLIND_SHARE = 0.06;
+    /** And this part of the way to its goal (but two tolerances are always fine): a motor may be faster than kV says. */
+    static final double GOAL_SHARE = 0.75;
+    /** The first try pushes about this part of the whole travel, the second twice, and every later one three times as far. */
+    static final double TRY_SHARE = 0.01;
+    static final int TRIES = 3;
+    /** However many goals are asked for, the tries end at this part of the way to the soft limit. */
+    static final double END_SHARE = 0.75;
+    /** After the first three, tries end when the guess is this part of the whole travel. */
+    static final double MORE_SHARE = 0.2;
+    /** The first try comes after this long (seconds), and each later one after twice as long, up to the longest. */
+    static final double FIRST_WAIT_S = 0.5;
+    static final double LONGEST_WAIT_S = 4;
+    /** A try is at least this long (seconds): a motor needs a moment to turn. */
+    static final double TRY_S = 0.05;
+    /** Friction and load can hold a healthy mechanism against a smaller push than this (volts), so it is not switched off. */
+    static final double HARD_PUSH_VOLTS = 3.0;
     /**
      * The same until the encoder counted for the first time since zero was set. The mechanism then still rests on its
      * stop, so switching it off by mistake does no harm, and a small push is enough to ask for an answer.
      */
     static final double FIRST_PUSH_VOLTS = 0.3;
-    /** Stuck after this many volts times seconds of push, and never before {@link #MIN_PUSH_S} seconds. */
-    static final double PUSH_VOLT_SECONDS = 1.5;
-    static final double MIN_PUSH_S = 0.25;
-    /** This many volts more than the gravity volts always count, whatever it last moved with. */
-    static final double HARD_PUSH_VOLTS = 3.0;
+    /** The most that a mechanism may weigh more than kG says (volts). */
+    static final double MAX_LOAD_VOLTS = 2.5;
     /** An encoder that counted this far against the motor's push is backward; this far with it, and it is right. */
     static final double BACKWARD_TICKS = 30;
     static final double RIGHT_WAY_TICKS = 10;
-    /** Only a push of this many volts more than the load is judged. */
-    static final double BACKWARD_PUSH_VOLTS = 1.0;
+    /**
+     * Only a push toward the goal is judged, because a brake pushes against a motion that is right. And it must be this
+     * hard (volts): another robot can turn a healthy mechanism back against a weak one.
+     */
+    static final double BACKWARD_PUSH_VOLTS = 2.0;
+    static final double RIGHT_WAY_PUSH_VOLTS = 1.0;
     /** A driver's stick has no goal: only a push this hard is watched, because a small one may not move it. */
     static final double STICK_VOLTS = 3.0;
-    /** After standing still this long (seconds) with a push that does not grow, only the weight is held. */
-    static final double EASE_S = 0.5;
-    /**
-     * The same when the encoder stopped at full speed. A mechanism needs time to slow down, so its cable came loose, or
-     * it ran into something.
-     */
-    static final double EASE_AFTER_SUDDEN_STOP_S = 0.2;
-    /** A smaller push than this (volts) moves nothing. */
-    static final double EASE_PUSH_VOLTS = 0.1;
-    /** A push that still grows (kI) gets more time; it grew when it is this many volts more. */
-    private static final double EASE_GROWS_VOLTS = 0.1;
-    /** Slowing down this many times faster than MAX_ACCELERATION is a sudden stop. */
-    private static final double SUDDEN = 1.5;
+    /** While an arm is held, it may be this many times as far away as the guess says. */
+    static final double HOLD_SHARE = 2.0;
+    /** A mechanism that still counts, even against the push (it brakes), is not paused; this long (seconds) without a count is. */
+    static final double STILL_S = 0.04;
+    /** A moving mechanism goes on for about this long (seconds) after the volts are gone. */
+    static final double COAST_S = 0.06;
     /** One slow loop counts as at most this long. */
-    private static final double MAX_LOOP_S = 0.1;
+    private static final double MAX_LOOP_S = 0.5;
 
-    private final double maxTicksPerS2;
-    private boolean eased;
-    /** It sank when only its weight was held, so it needs the push, and its encoder works. */
-    private boolean needsPush;
-    private boolean sudden;
-    private boolean offGoal;
-    private double easeGoal = Double.NaN;
-    private double easeS;
-    private double easePush;
+    private final double ticksPerUnit;
+    private final double lowest;
+    private final double highest;
+    private final double maxVelocity;
+
+    private double kV;
+    private double lastS = Double.NaN;
     private double stillTicks = Double.NaN;
-    private double stepTicks = Double.NaN;
-    /** The speeds in the last two loops (ticks per second). */
-    private double speed;
-    private double speedBefore;
+    /** The lowest and the highest count since then, and for how long (seconds) there was no new one. */
+    private double low;
+    private double high;
+    private double stillS;
+    /** The push of the last loop: the volts that were sent, without the volts that hold the weight. */
+    private double push;
+    private boolean pushToGoal;
+    /** How far the mechanism may have moved since the encoder last counted (inches or degrees; negative: down). */
+    private double guess;
+    /** Volts on top of the weight that hold it still; learned when it sank. */
+    private double load;
+
+    private boolean paused;
+    private boolean trying;
+    private boolean offGoal;
+    private double goalWay;
+    /** The goal changed since the encoder last counted. */
+    private boolean newGoals;
+    private double standingPush;
+    /** The motor held all of the weight, so when it sinks anyway, it is heavier than kG says. */
+    private boolean sureHold;
+    private int tries;
+    private double waitS;
+    private double tryS;
+    private double tried;
+    /** The push the last try wanted. One that grew since (kI) gets another try. */
+    private double triedPush;
+
+    private double lastGoal = Double.NaN;
+    private boolean asked;
+    private boolean askedBefore;
 
     private boolean counted;
     private boolean rightWay;
     private boolean backward;
     private double withPush;
     private double ticksBefore = Double.NaN;
-    private double lastTicks = Double.NaN;
-    private double lastMoveVolts;
-    private double lastS = Double.NaN;
-    /** How long the last loop took (seconds). */
-    private double loopS;
-    private double pushed;
-    private double pushS;
 
-    /** {@code maxTicksPerS2} is how fast the mechanism is told to speed up and slow down (ticks per second squared). */
-    EncoderWatch(double maxTicksPerS2) {
-        this.maxTicksPerS2 = maxTicksPerS2 > 0 ? maxTicksPerS2 : Double.POSITIVE_INFINITY;
+    /** The soft limits and the planned top speed, in the mechanism's units. */
+    EncoderWatch(double ticksPerUnit, double lowest, double highest, double maxVelocity) {
+        this.ticksPerUnit = ticksPerUnit;
+        this.lowest = Math.min(lowest, highest);
+        this.highest = Math.max(lowest, highest);
+        this.maxVelocity = maxVelocity;
     }
 
     /**
@@ -110,15 +150,9 @@ final class EncoderWatch {
     void restart(boolean counted, boolean rightWay) {
         this.counted = counted;
         this.rightWay = rightWay;
-        needsPush = false;
         backward = false;
-        withPush = 0;
-        ticksBefore = Double.NaN;
-        lastTicks = Double.NaN;
-        lastMoveVolts = 0;
-        lastS = Double.NaN;
-        settle();
-        stopEasing();
+        load = 0;
+        noReading();
     }
 
     /** Whether the encoder was seen to count the way the motor pushes. */
@@ -130,140 +164,176 @@ final class EncoderWatch {
     void noReading() {
         withPush = 0;
         ticksBefore = Double.NaN;
-        lastTicks = Double.NaN;
-        lastS = Double.NaN;
-        settle();
-        stopEasing();
-    }
-
-    private void stopEasing() {
-        eased = false;
-        sudden = false;
-        offGoal = false;
-        easeS = 0;
-        easePush = 0;
-        easeGoal = Double.NaN;
         stillTicks = Double.NaN;
-        stepTicks = Double.NaN;
-        speed = 0;
-        speedBefore = 0;
+        lastS = Double.NaN;
+        push = 0;
+        goOn();
     }
 
-    private void settle() {
-        pushed = 0;
-        pushS = 0;
+    private void goOn() {
+        guess = 0;
+        paused = false;
+        trying = false;
+        newGoals = false;
+        tries = 0;
+        waitS = 0;
+    }
+
+    /** Somebody asked for a goal, maybe the same one again: a paused mechanism tries at once. */
+    void ask() {
+        asked = true;
+    }
+
+    /** How fast the volts that were sent last move it (ticks per second). */
+    double sentTicksPerS() {
+        return speed(push) * ticksPerUnit;
+    }
+
+    private double speed(double volts) {
+        return kV > 0 ? volts / kV : 0;
     }
 
     /**
      * One loop.
      *
-     * @param nowS         the time in seconds
-     * @param ticks        the encoder's position
-     * @param volts        the volts the motor gets this loop
-     * @param gravityVolts the volts that hold the mechanism against gravity (0 for a turret)
-     * @param direction    1 when the goal is above the mechanism, -1 when it is below, 0 when it is there or there is
-     *                     no goal
-     * @return true when the motor must be switched off
+     * @param nowS      the time in seconds
+     * @param ticks     the encoder's position
+     * @param position  the same in the mechanism's units
+     * @param goal      where it goes, or "not a number" while a driver's stick turns it
+     * @param tolerance how close to the goal is good enough
+     * @param wanted    the volts the controller asks for
+     * @param kV        volts per unit per second; without one, a guess from the planned top speed
+     * @param weight    the volts that hold it
+     * @return the volts to send, or "not a number" when the motor must be switched off
      */
-    boolean stuck(double nowS, double ticks, double volts, double gravityVolts, double direction) {
+    double step(double nowS, double ticks, double position, double goal, double tolerance, double wanted, double kV,
+            Weight weight) {
+        this.kV = kV > 0 ? kV : MechanismBattery.orNominal(Double.NaN) / 2 / maxVelocity;
         double dt = Double.isNaN(lastS) ? 0 : Math.max(0, Math.min(MAX_LOOP_S, nowS - lastS));
         lastS = nowS;
-        loopS = dt;
-        if (Double.isNaN(lastTicks)) lastTicks = ticks;
-        if (countsBackward(ticks, direction, direction * (volts - gravityVolts))) return true;
-        boolean moved = Math.abs(ticks - lastTicks) >= MOVED_TICKS;
-        if (moved) counted = true;
-        if (moved || direction == 0) {
-            lastTicks = ticks;
-            lastMoveVolts = volts;
-            settle();
-            return false;
+        boolean stick = Double.isNaN(goal);
+        if (countsBackward(ticks)) return Double.NaN;
+        look(ticks, dt);
+        boolean newGoal = !stick && goal != lastGoal;
+        lastGoal = goal;
+        boolean pressed = asked && !askedBefore || newGoal;
+        askedBefore = asked;
+        asked = false;
+
+        double wantedPush = wanted - weight.volts(position) - load;
+        double way = Math.signum(wantedPush);
+        if (stick && Math.abs(wantedPush) < STICK_VOLTS) goOn();
+        double range = highest - lowest;
+        double left = stick ? BLIND_SHARE * range
+                : Math.min(BLIND_SHARE * range, Math.max(GOAL_SHARE * Math.abs(goal - position), 2 * tolerance));
+        offGoal = stick || Math.abs(goal - position) > tolerance;
+        goalWay = !offGoal ? 0 : stick ? way : Math.signum(goal - position);
+        double room = left - guess * way;
+        if (newGoal && room >= TRY_SHARE * range) paused = false;
+        if (newGoal) { // three tries for the new goal, but the guess stays: only the encoder can start it again
+            load = 0; // it may have dropped the game piece
+            tries = 0;
+            newGoals = paused;
         }
-        double hardPush = direction * (volts - gravityVolts);
-        // a mechanism that last moved while it slowed down got less than its weight needs, so its weight never counts
-        double push = direction * (volts - lastMoveVolts);
-        if (counted) push = Math.min(push, hardPush);
-        if (hardPush >= HARD_PUSH_VOLTS) push = Math.max(push, hardPush);
-        if (push >= (counted ? PUSH_VOLTS : FIRST_PUSH_VOLTS)) {
-            pushed += push * dt;
-            pushS += dt;
+        if (!paused) {
+            double most = Math.max(0, room) * this.kV / (dt + COAST_S);
+            if (stillS < STILL_S || guess * way <= 0 || Math.abs(wantedPush) <= most) return send(wantedPush, wanted);
+            if (room > TRY_SHARE * range) return send(way * most, weight.volts(position) + load + way * most);
+            paused = true;
+            standingPush = wantedPush;
+            waitS = 0;
         }
-        return pushed >= PUSH_VOLT_SECONDS && pushS >= MIN_PUSH_S;
+        double hold = hold(position, weight) + load;
+        if (!offGoal) return send(0, hold);
+
+        double most = TRY_SHARE * range * Math.min(TRIES, tries + 1);
+        double end = way > 0 ? highest - position : position - lowest;
+        double after = Math.abs(guess) + most;
+        boolean first = tries < TRIES && (!newGoals || after <= END_SHARE * end);
+        boolean more = after <= Math.min(END_SHARE * end, MORE_SHARE * range);
+        // past its highest point an arm falls by itself: only a driver who asks again may try there
+        if (!pressed && weight.volts(position) * weight.volts(position + HOLD_SHARE * guess + way * most) < 0) first = more = false;
+        boolean grew = Math.abs(wantedPush) > 1.1 * Math.abs(triedPush);
+        if (trying) {
+            tryS += dt;
+            if (tryS >= TRY_S && tried >= most || tryS >= 1) {
+                trying = false;
+                tries++;
+                waitS = 0;
+            }
+        } else {
+            waitS += dt;
+            if (tries >= TRIES && Math.abs(wantedPush) >= (counted ? HARD_PUSH_VOLTS : FIRST_PUSH_VOLTS)) return Double.NaN;
+            boolean due = waitS >= Math.min(LONGEST_WAIT_S, FIRST_WAIT_S * (1 << Math.min(tries, 8)));
+            if (first && (pressed || due) || more && (pressed || due && grew)) {
+                trying = true;
+                tryS = 0;
+                tried = 0;
+                triedPush = wantedPush;
+            }
+        }
+        if (!trying) return send(0, hold);
+        double limit = most * this.kV / Math.max(TRY_S, dt / 2);
+        double p = Math.max(-limit, Math.min(limit, wantedPush));
+        return send(p, weight.volts(position) + load + p);
+    }
+
+    private double send(double push, double volts) {
+        this.push = push;
+        pushToGoal = push * goalWay > 0;
+        return volts;
+    }
+
+    /** What the encoder did since the last loop, and the new guess. */
+    private void look(double ticks, double dt) {
+        double way = speed(push) * dt;
+        if (Double.isNaN(stillTicks)) stillTicks = low = high = ticks;
+        stillS = ticks < low || ticks > high ? 0 : stillS + dt;
+        low = Math.min(low, ticks);
+        high = Math.max(high, ticks);
+        double moved = ticks - stillTicks;
+        if (Math.abs(moved) < MOVED_TICKS && !(push != 0 && moved * Math.signum(push) >= PUSHED_TICKS)) {
+            guess += way;
+            tried += Math.abs(way);
+            return;
+        }
+        stillTicks = low = high = ticks;
+        counted = true;
+        if (paused && !trying) {
+            // it sank, so it needs more than its weight; or it went up, so it needs less than it did before
+            if (moved * standingPush > 0 || moved * load > 0) load = 0;
+            else if (Math.abs(load + standingPush) <= MAX_LOAD_VOLTS && sureHold) load += standingPush;
+        }
+        goOn();
     }
 
     /**
-     * The volts to send, after {@link #stuck} said that the motor may stay on: {@code volts}, or only
-     * {@code gravityVolts} after the encoder stood still for a while. NaN as the goal (a driver's stick) never eases.
+     * The volts that hold the weight for sure. Nobody knows where an arm with a dead encoder is, and past its highest point
+     * the weight pulls the other way. So this is the smaller of the volts here and where it may be by now.
      */
-    double easedVolts(double ticks, double volts, double gravityVolts, double goal, double position,
-            double tolerance) {
-        if (Double.isNaN(goal)) {
-            stopEasing();
-            return volts;
-        }
-        if (!(Math.abs(goal - easeGoal) <= tolerance)) { // also the first goal
-            eased = false;
-            sudden = false;
-            easeS = 0;
-            easePush = 0;
-            easeGoal = goal;
-        }
-        offGoal = direction(goal, position, tolerance) != 0;
-        double push = volts - gravityVolts;
-        double dt = loopS;
-        if (Double.isNaN(stillTicks)) stillTicks = stepTicks = ticks;
-        double step = Math.abs(ticks - stepTicks);
-        stepTicks = ticks;
-        speedBefore = speed;
-        speed = dt > 0 ? step / dt : 0;
-        if (Math.abs(ticks - stillTicks) >= MOVED_TICKS) {
-            if (eased) needsPush = true;
-            eased = false;
-            stillTicks = ticks;
-            easeS = 0;
-            easePush = 0;
-            double fastest = Math.max(speed, speedBefore);
-            sudden = fastest * dt >= MOVED_TICKS && fastest > SUDDEN * 2 * dt * maxTicksPerS2;
-            return volts;
-        }
-        if (eased) return gravityVolts;
-        if (Math.abs(push) < EASE_PUSH_VOLTS) {
-            easeS = 0;
-            return volts;
-        }
-        if (!sudden && Math.abs(push) > Math.abs(easePush) + EASE_GROWS_VOLTS) {
-            easePush = push;
-            easeS = 0;
-        }
-        easeS += dt;
-        eased = sudden ? easeS >= EASE_AFTER_SUDDEN_STOP_S : easeS >= EASE_S && !needsPush;
-        return eased ? gravityVolts : volts;
+    private double hold(double position, Weight weight) {
+        double here = weight.volts(position);
+        double there = weight.volts(position + HOLD_SHARE * guess);
+        sureHold = Math.abs(here - there) <= Math.abs(standingPush) / 2;
+        if (here * there <= 0) return 0;
+        return Math.abs(here) < Math.abs(there) ? here : there;
     }
 
-    /** What the Driver Station shows while the motor only holds the weight although the goal is not reached; else null. */
-    String notice() {
-        return eased && offGoal ? "it stopped before its goal, and the encoder stands still, so the motor only holds its "
-                + "weight. Check whether something blocks it, then the encoder cable" : null;
-    }
-
-    private boolean countsBackward(double ticks, double direction, double push) {
+    private boolean countsBackward(double ticks) {
         double step = Double.isNaN(ticksBefore) ? 0 : ticks - ticksBefore;
         ticksBefore = ticks;
-        withPush = push >= BACKWARD_PUSH_VOLTS ? withPush + step * direction : 0;
+        double with = step * Math.signum(push);
+        boolean judged = pushToGoal && Math.abs(push) >= (with < 0 ? BACKWARD_PUSH_VOLTS : RIGHT_WAY_PUSH_VOLTS);
+        withPush = judged ? withPush + with : 0;
         if (withPush >= RIGHT_WAY_TICKS) rightWay = true;
         backward = !rightWay && withPush <= -BACKWARD_TICKS;
         return backward;
     }
 
-    /** The direction for {@link #stuck} while a driver's stick turns the mechanism, so there is no goal. */
-    static double stickDirection(double volts) {
-        return Math.abs(volts) >= STICK_VOLTS ? Math.signum(volts) : 0;
-    }
-
-    /** 1, -1, or 0 for {@link #stuck}: where the goal is, seen from the position. A goal of NaN means none. */
-    static double direction(double goal, double position, double tolerance) {
-        double error = goal - position;
-        return Math.abs(error) > tolerance ? Math.signum(error) : 0; // NaN gives 0
+    /** What the Driver Station shows while the motor only holds the weight although the goal is not reached; else null. */
+    String notice() {
+        return paused && offGoal ? "it stopped before its goal, and the encoder stands still, so the motor only holds its "
+                + "weight and tries again by itself. Check whether something blocks it, then the encoder cable" : null;
     }
 
     /**
@@ -276,7 +346,7 @@ final class EncoderWatch {
                 + "turn a motor around, change its direction constant");
     }
 
-    /** What {@link #stuck} found, for the Driver Station; {@code homesOnStall} is a mechanism that homes without a switch. */
+    /** Why {@link #step} switched it off, for the Driver Station; {@code homesOnStall} is a mechanism that homes without a switch. */
     String problem(String constants, boolean homesOnStall) {
         return backward ? backwardMessage(constants) : message(constants, !homesOnStall);
     }

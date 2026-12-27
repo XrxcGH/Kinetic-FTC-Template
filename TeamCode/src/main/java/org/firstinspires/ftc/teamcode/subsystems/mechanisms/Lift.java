@@ -179,8 +179,15 @@ public class Lift {
     private boolean mayHome = true;
     /** Zero was lost while the lift was in use, and it is not found again yet. */
     private boolean zeroLost;
-    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Lift.MAX_ACCELERATION
-            * RobotConstants.Mechanisms.Lift.TICKS_PER_IN);
+    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Lift.TICKS_PER_IN,
+            RobotConstants.Mechanisms.Lift.MIN_IN, RobotConstants.Mechanisms.Lift.MAX_IN,
+            RobotConstants.Mechanisms.Lift.MAX_VELOCITY);
+    private final EncoderWatch.Weight weight = new EncoderWatch.Weight() {
+        @Override
+        public double volts(double position) {
+            return RobotConstants.Mechanisms.Lift.KG;
+        }
+    };
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament stage;
     private Setpoint setpoint;
@@ -228,6 +235,7 @@ public class Lift {
         setpoint = s;
         goalIn = Double.NaN;
         control.goTo(s.inches());
+        encoderWatch.ask();
     }
 
     /** Moves to a position in inches, kept inside {@code MIN_IN} to {@code MAX_IN}. NaN is ignored. */
@@ -237,6 +245,7 @@ public class Lift {
         setpoint = null;
         goalIn = inches;
         control.goTo(inches);
+        encoderWatch.ask();
     }
 
     /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
@@ -347,7 +356,7 @@ public class Lift {
         }
         if (homing.homed()) {
             SavedZero.Check count = ZERO.check(KineticCommands.nowS(), pos, SLACK_IN * perUnit,
-                    3 * RobotConstants.Mechanisms.Lift.MAX_VELOCITY * perUnit);
+                    3 * RobotConstants.Mechanisms.Lift.MAX_VELOCITY * perUnit, encoderWatch.sentTicksPerS());
             if (count == SavedZero.Check.WAIT) {
                 send(0); // the next loops tell whether the count started again
                 draw();
@@ -400,16 +409,14 @@ public class Lift {
         if (setpoint != null) control.goTo(setpoint.inches());
         else if (!Double.isNaN(goalIn)) control.goTo(goalIn);
         double p = control.update(pos - ZERO.ticks(), vel, batt);
-        double volts = control.appliedVolts();
-        double kg = RobotConstants.Mechanisms.Lift.KG;
-        if (encoderWatch.stuck(KineticCommands.nowS(), pos, volts, kg,
-                EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN))) {
+        double wanted = control.appliedVolts();
+        double volts = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), pos, control.position(),
+                goal(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN, wanted, RobotConstants.Mechanisms.Lift.KV, weight);
+        if (Double.isNaN(volts)) {
             giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH));
         } else {
             ZERO.rightWay(encoderWatch.rightWay());
-            double eased = encoderWatch.easedVolts(pos, volts, kg, goal(), control.position(),
-                    RobotConstants.Mechanisms.Lift.TOLERANCE_IN);
-            send(eased == volts ? p : MechanismBattery.clamp(eased / MechanismBattery.orNominal(batt),
+            send(volts == wanted ? p : MechanismBattery.clamp(volts / MechanismBattery.orNominal(batt),
                     RobotConstants.Mechanisms.Lift.MAX_POWER));
         }
         draw();

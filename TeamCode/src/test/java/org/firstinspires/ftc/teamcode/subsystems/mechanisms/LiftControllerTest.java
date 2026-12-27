@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.auto.KineticCommand;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -60,28 +61,21 @@ public class LiftControllerTest {
 
     private TestClock clock;
     private FakeLiftIO io;
-    private boolean hasLimit;
-    private double scoreIn;
-    private double maxIn;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
         Lift.forgetZero();
-        hasLimit = RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH;
-        scoreIn = RobotConstants.Mechanisms.Lift.SCORE_IN;
-        maxIn = RobotConstants.Mechanisms.Lift.MAX_IN;
-        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = true;
+        constants.install();
         io = new FakeLiftIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = hasLimit;
-        RobotConstants.Mechanisms.Lift.SCORE_IN = scoreIn;
-        RobotConstants.Mechanisms.Lift.MAX_IN = maxIn;
         Lift.forgetZero();
         TestClock.uninstall();
+        constants.restore();
     }
 
     private void step(Lift lift) {

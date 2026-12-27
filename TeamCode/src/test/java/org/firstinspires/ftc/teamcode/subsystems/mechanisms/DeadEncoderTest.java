@@ -20,6 +20,8 @@ import static org.junit.Assert.assertTrue;
 public class DeadEncoderTest {
     private static final double DT = 0.02;
     private static final double BATTERY = 12;
+    /** After this long (seconds) the three tries did not help, and the motor is off. Until then it only holds the weight. */
+    private static final double OFF_AFTER_S = 5;
 
     private final ExampleConstants constants = new ExampleConstants();
     private TestClock clock;
@@ -186,7 +188,7 @@ public class DeadEncoderTest {
         real.encoderDead = true;
         lift.goTo(Lift.Setpoint.SCORE);
         double highest = 0;
-        for (int i = 0; i < 100; i++) {
+        for (int i = 0; i < 300; i++) {
             run(lift, DT);
             highest = Math.max(highest, real.position);
         }
@@ -203,7 +205,7 @@ public class DeadEncoderTest {
         double at = real.position;
         assertTrue(at > 2);
         real.encoderDead = true;
-        run(lift, 1);
+        run(lift, OFF_AFTER_S);
         assertSwitchedOff(lift);
         assertTrue("it went on for " + (real.position - at), real.position - at < 12);
     }
@@ -213,7 +215,7 @@ public class DeadEncoderTest {
         Lift lift = lift(0.3, 0.6);
         real.encoderDead = true;
         lift.goTo(Lift.Setpoint.INTAKE); // 1 in
-        run(lift, 4);
+        run(lift, OFF_AFTER_S);
         assertSwitchedOff(lift);
     }
 
@@ -223,7 +225,7 @@ public class DeadEncoderTest {
         lift.goTo(Lift.Setpoint.SCORE);
         run(lift, 0.4);
         real.jammed = true;
-        run(lift, 1.5);
+        run(lift, OFF_AFTER_S);
         assertSwitchedOff(lift);
     }
 
@@ -239,7 +241,7 @@ public class DeadEncoderTest {
         Lift lift = new Lift(real);
         run(lift, 1);
         lift.goTo(Lift.Setpoint.SCORE);
-        run(lift, 3);
+        run(lift, OFF_AFTER_S);
         assertEquals("the wrong zero is noticed on the first move", 0, real.volts, 0);
         assertTrue(lift.problem(), lift.problem().contains("BEFORE you home it again, move it all the way down"));
     }
@@ -249,7 +251,7 @@ public class DeadEncoderTest {
         Lift lift = lift(0.3, 0.6);
         real.encoderDead = true;
         lift.goTo(Lift.Setpoint.SCORE);
-        run(lift, 2);
+        run(lift, OFF_AFTER_S);
         assertNotNull(lift.problem());
         real.encoderDead = false;
         lift.rehome();
@@ -261,13 +263,14 @@ public class DeadEncoderTest {
 
     @Test
     public void anArmWhoseEncoderNeverCountsStops() {
+        RobotConstants.Mechanisms.Arm.KG = 0; // the arm here weighs nothing
         real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
         real.encoderDead = true;
         Arm arm = new Arm(real);
         run(arm, 1);
         assertTrue("without a switch a dead encoder looks like the bottom stop", arm.isHomed());
         arm.goTo(Arm.Setpoint.SCORE);
-        run(arm, 3);
+        run(arm, OFF_AFTER_S);
         assertEquals(0, real.volts, 0);
         assertNotNull(arm.problem());
         assertFalse(arm.isHomed());
@@ -281,7 +284,7 @@ public class DeadEncoderTest {
         real.encoderDead = true;
         Turret turret = new Turret(real);
         turret.aim(60);
-        for (int i = 0; i < 200; i++) {
+        for (int i = 0; i < 300; i++) {
             clock.advance(DT);
             turret.update();
             real.step();
@@ -334,7 +337,7 @@ public class DeadEncoderTest {
             real.encoderBackward = fault == 2;
             Turret turret = new Turret(real);
             turret.manual(0.5);
-            run(turret, 0.6);
+            run(turret, OFF_AFTER_S);
             if (fault == 0) assertNull(turret.problem());
             else assertNotNull("fault " + fault, turret.problem());
         }
@@ -513,7 +516,7 @@ public class DeadEncoderTest {
     private static final double SLOW_LOOP_S = 0.1;
     private static final double PUSH_ENDS_S = 2.5;
     /** So few volts turn no motor. */
-    private static final double STILL_VOLTS = EncoderWatch.EASE_PUSH_VOLTS;
+    private static final double STILL_VOLTS = 0.1;
 
     /** Near the goal the push is small, so the mechanism is not switched off. It must still not travel to its top stop. */
     @Test
@@ -551,6 +554,7 @@ public class DeadEncoderTest {
         assertTrue(real.volts <= 0.6 + 1e-6);
     }
 
+    /** This arm weighs nothing; {@link RandomMechanismsTest} has the arm with weight, which can fall over the top. */
     @Test
     public void anArmWhoseEncoderDiesLateDoesNotReachItsStop() {
         RobotConstants.Mechanisms.Arm.KG = 0; // the arm here weighs nothing
@@ -572,6 +576,30 @@ public class DeadEncoderTest {
                 assertTrue(name, Math.abs(arm.position() - 120) <= 2.6 || arm.problem() != null || arm.notice() != null);
             }
         }
+    }
+
+    /** The second OpMode uses the zero of the first, and somebody plugged the encoder in the wrong way in between. */
+    @Test
+    public void aBackwardEncoderIsNamedInTheNextOpModeToo() {
+        lift(0.3, 0.6);
+        Lift lift = new Lift(real);
+        assertTrue("the zero carries over", lift.isHomed());
+        real.encoderBackward = true;
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 1);
+        assertNotNull(lift.problem());
+        assertTrue(lift.problem(), lift.problem().contains("counts the wrong way"));
+
+        real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+        RobotConstants.Mechanisms.Arm.KG = 0; // the arm here weighs nothing
+        run(new Arm(real), 1);
+        Arm arm = new Arm(real);
+        assertTrue(arm.isHomed());
+        real.encoderBackward = true;
+        arm.goTo(90);
+        run(arm, 0.6);
+        assertNotNull(arm.problem());
+        assertTrue(arm.problem(), arm.problem().contains("counts the wrong way"));
     }
 
     @Test
@@ -850,7 +878,7 @@ public class DeadEncoderTest {
                     String name = loop + " s loops, kV " + kv + ", gravity " + gravity;
                     for (double goal : new double[]{22, 1, 0.5, 2, 21, 22, 10, 11, 0}) {
                         lift.goTo(goal);
-                        run(lift, 5);
+                        run(lift, 8); // a lift that is much heavier than KG says starts late
                         assertNull(name + " to " + goal + " at " + real.position, lift.problem());
                         double hangs = Math.max(0, goal - (gravity - 0.6) / 0.8);
                         assertEquals(name + " to " + goal, hangs, real.position, 1);
@@ -858,6 +886,110 @@ public class DeadEncoderTest {
                 }
             }
         }
+    }
+
+    /** A cable that snags for a moment: nobody has to press anything. */
+    @Test
+    public void aLiftThatWasHeldForAMomentGoesOnByItself() {
+        for (double at = 19; at <= 21; at += 0.5) {
+            for (double held : new double[]{0.4, 1, 2}) {
+                forgetZeros();
+                Lift lift = lift(0.3, 0.6);
+                lift.goTo(Lift.Setpoint.SCORE);
+                for (int i = 0; i < 1000 && real.position < at; i++) run(lift, DT);
+                real.jammed = true;
+                run(lift, held);
+                real.jammed = false;
+                run(lift, 5);
+                String name = "held at " + at + " for " + held + " s";
+                assertNull(name, lift.problem());
+                assertNull(name, lift.notice());
+                assertEquals(name, 22, real.position, 0.5);
+            }
+        }
+    }
+
+    /** Something held it for so long that its tries came to an end: the same button starts it again. */
+    @Test
+    public void theSameButtonTriesAgainAtOnce() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(20);
+        run(lift, 5);
+        real.jammed = true;
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 60);
+        assertNull(lift.problem());
+        assertNotNull(lift.notice());
+        real.jammed = false;
+        run(lift, 5);
+        assertEquals("after a minute it waits for the driver", 20, real.position, 0.5);
+        lift.goTo(Lift.Setpoint.SCORE);
+        run(lift, 1.5);
+        assertEquals(22, real.position, 0.5);
+        assertNull(lift.notice());
+    }
+
+    @Test
+    public void smallStepsOfTheGoalAreFollowed() {
+        Lift lift = lift(0.3, 0.6);
+        lift.goTo(10);
+        run(lift, 5);
+        for (int step = 1; step <= 10; step++) {
+            lift.goTo(10 + 0.1 * step);
+            run(lift, 0.5);
+        }
+        run(lift, 2);
+        assertTrue("at " + real.position, lift.atTarget());
+        assertEquals(11, real.position, 0.3);
+
+        real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.02, 0);
+        real.position = 500;
+        Turret turret = new Turret(real);
+        for (double t = 0; t < 40; t += DT) { // it follows a target that turns 1 degree per second
+            turret.aim(t);
+            run(turret, DT);
+            assertEquals("after " + t + " s", 500 + t, real.position, 1.5);
+        }
+    }
+
+    /** It sinks a little when only KG is held. That proves its encoder, but only until the encoder dies. */
+    @Test
+    public void aLiftHeavierThanKgIsWatchedToo() {
+        for (double gravity : new double[]{0.7, 0.8, 0.9, 1.1}) {
+            forgetZeros();
+            Lift lift = lift(0.3, gravity);
+            lift.goTo(10);
+            run(lift, 10);
+            assertNull(lift.problem());
+            assertEquals("it does not sink", 10, real.position, 0.8);
+            lift.goTo(Lift.Setpoint.STOW);
+            run(lift, 4);
+            real.encoderDead = true;
+            lift.goTo(Lift.Setpoint.INTAKE);
+            run(lift, 120);
+            assertTrue("weight " + gravity + ": it went to " + real.position, real.position < 6);
+            assertTrue(lift.problem() != null || lift.notice() != null);
+        }
+    }
+
+    /** Another robot pushes the arm back at the start of its first move. */
+    @Test
+    public void aPushedArmIsNotCalledBackward() {
+        RobotConstants.Mechanisms.Arm.KG = 0;
+        real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+        Arm arm = new Arm(real);
+        run(arm, 1);
+        real.position += 60; // somebody raised it in small steps, so nobody saw the motor turn it
+        real.encoder += 60 * real.ticksPerUnit;
+        arm.zeroHere();
+        arm.goTo(20);
+        real.gravity = 1.9; // the push
+        run(arm, 1);
+        assertNull(arm.problem(), arm.problem());
+        real.gravity = 0;
+        run(arm, 6);
+        assertNull(arm.problem(), arm.problem());
+        assertEquals(20, arm.position(), 2.5);
     }
 
     /** Something holds it for a while: it gets its push back with the next goal, and nothing is switched off. */

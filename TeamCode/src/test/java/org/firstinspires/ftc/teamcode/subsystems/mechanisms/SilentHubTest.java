@@ -53,6 +53,8 @@ public class SilentHubTest {
         /** Only the data cable is loose: the motor goes on with the power of the last command that arrived. */
         boolean keepsPower;
         double lastPower;
+        /** The switch shows "pressed" wherever the mechanism is. */
+        boolean switchFlickers;
         String hitStop;
 
         Rig(String motorName, String switchName, double ticksPerUnit, double kv, double gravity, double bottom, double top) {
@@ -89,7 +91,7 @@ public class SilentHubTest {
             double sign = motor.direction == DcMotorSimple.Direction.REVERSE ? -1 : 1;
             motor.rawTicks = silent ? 0 : sign * count;
             motor.rawTicksPerS = silent ? 0 : sign * speed * ticksPerUnit;
-            if (bottomSwitch != null) bottomSwitch.state = !silent && position > bottom;
+            if (bottomSwitch != null) bottomSwitch.state = !silent && !switchFlickers && position > bottom;
         }
     }
 
@@ -383,6 +385,76 @@ public class SilentHubTest {
         everyOutage(false);
     }
 
+    /** One failed read, or a few, while it moves: the hub kept its counts, so the move goes on. */
+    @Test
+    public void aGlitchDuringAMoveCostsNothing() {
+        for (int which = 0; which < NAMES.length; which++) {
+            for (int loops = 1; loops <= 4; loops++) {
+                for (int after = 3; after <= 60; after += 3) {
+                    for (int up = 0; up < 2; up++) {
+                        String name = NAMES[which] + (up == 1 ? " up" : " down") + ", " + loops + " lost after " + after;
+                        Part part = build(which);
+                        run(part, 1);
+                        part.go(up == 0);
+                        run(part, 5);
+                        part.go(up == 1);
+                        run(part, after * DT);
+                        double last = rig.position;
+                        glitch(part, loops, false);
+                        for (int i = 0; i < 250; i++) {
+                            loop(part);
+                            assertTrue(name + ": homed", part.homed());
+                            double back = up == 1 ? last - rig.position : rig.position - last;
+                            assertTrue(name + ": it went back " + back, back < (which < 2 ? 0.6 : 5));
+                            last = rig.position;
+                        }
+                        assertNull(name, part.problem());
+                        double goal = which < 2 ? (up == 1 ? 22 : 0.5) : which < 4 ? (up == 1 ? 120 : 5) : up == 1 ? 80 : -10;
+                        assertEquals(name, goal, rig.position, which < 2 ? 0.6 : 3);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The same, but the hub started again meanwhile and counts from 0: the zero may be wrong by a little at most. */
+    @Test
+    public void aGlitchThatLosesTheCountsNeverCausesAWrongPlace() {
+        for (int which = 0; which < NAMES.length; which++) {
+            for (int loops = 1; loops <= 4; loops++) {
+                for (int after = 3; after <= 60; after += 3) {
+                    for (int up = 0; up < 2; up++) {
+                        String name = NAMES[which] + (up == 1 ? " up" : " down") + ", " + loops + " lost after " + after;
+                        Part part = build(which);
+                        run(part, 1);
+                        part.go(up == 0);
+                        run(part, 5);
+                        part.go(up == 1);
+                        run(part, after * DT);
+                        glitch(part, loops, true);
+                        watch(name, part, 10, which < 2 ? 0.7 + 0.4 * loops : 6 + 3.5 * loops);
+                    }
+                }
+            }
+        }
+    }
+
+    /** {@code loops} failed reads in a row, each in a loop of the usual length. */
+    private void glitch(Part part, int loops, boolean countsLost) {
+        rig.silent = true;
+        rig.powerLost = countsLost;
+        rig.show();
+        for (int i = 0; i < loops; i++) {
+            clock.advance(DT);
+            hub.read();
+            part.update();
+            rig.step(DT);
+        }
+        rig.silent = false;
+        if (countsLost) rig.count = 0;
+        rig.show();
+    }
+
     /** The lift stood still and the hub kept its count: nothing was lost, so it must not go down first. */
     @Test
     public void aLiftAtRestKeepsItsZeroWhenTheCountIsTheSame() {
@@ -431,31 +503,62 @@ public class SilentHubTest {
         }
     }
 
-    /** Homing without a switch ends when the lift stands still. A silent hub also reads "stands still". */
+    /** Homing without a switch ends when the mechanism stands still. A silent hub also reads "stands still". */
     @Test
     public void aHubThatGoesSilentDuringHomingDoesNotEndIt() {
-        for (int n = 0; n < 2 * SILENT_S.length; n++) {
-            double silent = SILENT_S[n / 2];
+        for (int n = 0; n < 4 * SILENT_S.length; n++) {
+            double silent = SILENT_S[n / 4];
+            boolean isLift = n % 4 < 2;
             hardware = new FakeHardwareMap();
             hardware.battery(BATTERY);
             forgetZeros();
-            RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = false;
-            // this lift stops when the hub loses power, so its first good read says that it stands still
-            rig = new Rig(RobotConstants.Hardware.LIFT_LEFT, null, 114.4, 0.3, 0, 0, 27);
+            RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = false;
+            // these stop when the hub loses power, so their first good read says that they stand still
+            rig = isLift ? new Rig(RobotConstants.Hardware.LIFT_LEFT, null, 114.4, 0.3, 0, 0, 27)
+                    : new Rig(RobotConstants.Hardware.ARM, null, 3.96, 0.02, 0, 0, 190);
             rig.powerLost = n % 2 == 0;
-            rig.position = 15;
+            rig.position = isLift ? 15 : 100;
             openHub();
-            final Lift lift = new Lift(hardware.map);
+            Lift lift = isLift ? new Lift(hardware.map) : null;
+            Arm arm = isLift ? null : new Arm(hardware.map);
             for (int i = 0; i < 2000; i++) {
                 clock.advance(DT);
                 rig.silent = i >= 20 && i < 20 + silent / DT;
                 rig.show();
                 hub.read();
-                lift.update();
-                if (lift.isHomed()) assertEquals("silent for " + silent, 0, rig.position, 0.1);
+                if (isLift) lift.update();
+                else arm.update();
+                if (isLift ? lift.isHomed() : arm.isHomed()) assertEquals("silent for " + silent, 0, rig.position, 0.1);
                 rig.step(DT);
             }
-            assertTrue(lift.isHomed());
+            assertTrue(isLift ? lift.isHomed() : arm.isHomed());
+        }
+    }
+
+    /** A loose wire that shows "pressed" just before and just after a silence was not pressed all the time in between. */
+    @Test
+    public void aSwitchThatFlickersAroundASilenceIsNotTheBottom() {
+        for (int which = 0; which <= 2; which += 2) {
+            Part part = build(which);
+            run(part, 1);
+            part.go(true);
+            run(part, 5);
+            double at = part.position();
+            rig.switchFlickers = true;
+            rig.show();
+            loop(part);
+            rig.silent = true;
+            rig.keepsPower = true;
+            rig.show();
+            run(part, 0.5);
+            rig.silent = false;
+            rig.show();
+            loop(part);
+            rig.switchFlickers = false;
+            rig.show();
+            run(part, 1);
+            assertEquals(NAMES[which], at, part.position(), which == 0 ? 0.5 : 3);
+            assertTrue(part.homed());
         }
     }
 
@@ -542,6 +645,31 @@ public class SilentHubTest {
     @Test
     public void aFlywheelGetsNoPowerAndThenSpinsAgain() {
         for (int loops : new int[]{1, 15, 25, 50, 100}) flywheelWithASilentHub(loops);
+    }
+
+    /** The time without a reading does not count as time in which the wheel did not turn. */
+    @Test
+    public void aSilenceIsNotAWheelThatStandsStill() {
+        RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER = false;
+        FakeHardwareMap.Motor motor = hardware.motor(RobotConstants.Hardware.FLYWHEEL);
+        final boolean[] silent = {false};
+        hub = new HubReads("Expansion Hub", FakeHardwareMap.HUB, new HubReads.Source() {
+            @Override
+            public boolean read() {
+                return !silent[0];
+            }
+        });
+        HubReads.open(hub);
+        Flywheel flywheel = new Flywheel(hardware.map);
+        flywheel.spinRpm(3000);
+        for (int i = 0; i < 135; i++) { // the wheel is heavy: it does not turn yet, before and after the silence
+            silent[0] = i >= 15 && i < 115;
+            clock.advance(DT);
+            hub.read();
+            flywheel.update();
+            assertNull("loop " + i, flywheel.problem());
+        }
+        assertTrue(motor.power > 0);
     }
 
     private void flywheelWithASilentHub(int loops) {

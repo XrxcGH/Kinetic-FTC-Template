@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.auto.KineticCommand;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -51,21 +52,21 @@ public class TurretControllerTest {
 
     private TestClock clock;
     private FakeTurretIO io;
-    private double forwardDeg;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
         Turret.forgetZero();
-        forwardDeg = RobotConstants.Mechanisms.Turret.FORWARD_DEG;
+        constants.install();
         io = new FakeTurretIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Turret.FORWARD_DEG = forwardDeg;
         Turret.forgetZero();
         TestClock.uninstall();
+        constants.restore();
     }
 
     private void step(Turret turret) {

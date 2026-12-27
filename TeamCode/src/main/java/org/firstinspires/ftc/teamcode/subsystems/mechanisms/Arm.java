@@ -181,8 +181,16 @@ public class Arm {
     private boolean mayHome = true;
     /** Zero was lost while the arm was in use, and it is not found again yet. */
     private boolean zeroLost;
-    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Arm.MAX_ACCELERATION
-            * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG);
+    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG,
+            RobotConstants.Mechanisms.Arm.MIN_DEG, RobotConstants.Mechanisms.Arm.MAX_DEG,
+            RobotConstants.Mechanisms.Arm.MAX_VELOCITY);
+    private final EncoderWatch.Weight weight = new EncoderWatch.Weight() {
+        @Override
+        public double volts(double position) {
+            return RobotConstants.Mechanisms.Arm.KG
+                    * Math.cos(Math.toRadians(position - RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG));
+        }
+    };
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament link;
     private Setpoint setpoint;
@@ -234,6 +242,7 @@ public class Arm {
         setpoint = s;
         goalDeg = Double.NaN;
         control.goTo(s.degrees());
+        encoderWatch.ask();
     }
 
     /** Moves to an angle in degrees, kept inside {@code MIN_DEG} to {@code MAX_DEG}. NaN is ignored. */
@@ -243,6 +252,7 @@ public class Arm {
         setpoint = null;
         goalDeg = degrees;
         control.goTo(degrees);
+        encoderWatch.ask();
     }
 
     /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
@@ -358,7 +368,7 @@ public class Arm {
         }
         if (homing.homed()) {
             SavedZero.Check count = ZERO.check(KineticCommands.nowS(), inputs.positionTicks, SLACK_DEG * perUnit,
-                    3 * RobotConstants.Mechanisms.Arm.MAX_VELOCITY * perUnit);
+                    3 * RobotConstants.Mechanisms.Arm.MAX_VELOCITY * perUnit, encoderWatch.sentTicksPerS());
             if (count == SavedZero.Check.WAIT) {
                 send(0); // the next loops tell whether the count started again
                 draw();
@@ -413,17 +423,15 @@ public class Arm {
         if (setpoint != null) control.goTo(setpoint.degrees());
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
         double power = control.update(inputs.positionTicks - ZERO.ticks(), inputs.velocityTicks, inputs.batteryVolts);
-        double gravityVolts = RobotConstants.Mechanisms.Arm.KG
-                * Math.cos(Math.toRadians(control.position() - RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG));
         double wanted = power * batt; // the motor gets power times the battery volts the IO reported
-        if (encoderWatch.stuck(KineticCommands.nowS(), inputs.positionTicks, wanted, gravityVolts,
-                EncoderWatch.direction(goal(), control.position(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG))) {
+        double watched = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), inputs.positionTicks,
+                control.position(), goal(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG, wanted,
+                RobotConstants.Mechanisms.Arm.KV, weight);
+        if (Double.isNaN(watched)) {
             giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH));
         } else {
             ZERO.rightWay(encoderWatch.rightWay());
-            double most = RobotConstants.Mechanisms.Arm.MAX_POWER * batt;
-            send(MechanismBattery.clamp(encoderWatch.easedVolts(inputs.positionTicks, wanted, gravityVolts, goal(),
-                    control.position(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG), most));
+            send(MechanismBattery.clamp(watched, RobotConstants.Mechanisms.Arm.MAX_POWER * batt));
         }
         draw();
     }

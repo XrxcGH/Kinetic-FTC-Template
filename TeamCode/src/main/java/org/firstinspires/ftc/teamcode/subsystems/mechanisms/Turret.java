@@ -138,8 +138,15 @@ public class Turret {
     private double goalDeg = Double.NaN;
     private double manualPower = Double.NaN;
     private double power;
-    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Turret.MAX_ACCELERATION
-            * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG);
+    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG,
+            RobotConstants.Mechanisms.Turret.MIN_DEG, RobotConstants.Mechanisms.Turret.MAX_DEG,
+            RobotConstants.Mechanisms.Turret.MAX_VELOCITY);
+    private static final EncoderWatch.Weight NO_WEIGHT = new EncoderWatch.Weight() {
+        @Override
+        public double volts(double position) {
+            return 0;
+        }
+    };
     /** Why the turret is switched off; null when all is well. */
     private String problem;
 
@@ -187,6 +194,7 @@ public class Turret {
         goalDeg = Double.NaN;
         manualPower = Double.NaN;
         control.goTo(s.degrees());
+        encoderWatch.ask();
     }
 
     /** Turns to an angle in degrees (counterclockwise positive), clamped to the soft limits. NaN is ignored. */
@@ -196,6 +204,7 @@ public class Turret {
         goalDeg = degrees;
         manualPower = Double.NaN;
         control.goTo(degrees);
+        encoderWatch.ask();
     }
 
     /**
@@ -285,7 +294,8 @@ public class Turret {
             return false;
         }
         double perDeg = RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
-        SavedZero.Check count = ZERO.check(KineticCommands.nowS(), ticks, SLACK_DEG * perDeg, FASTEST_DEG_PER_S * perDeg);
+        SavedZero.Check count = ZERO.check(KineticCommands.nowS(), ticks, SLACK_DEG * perDeg, FASTEST_DEG_PER_S * perDeg,
+                encoderWatch.sentTicksPerS());
         if (count == SavedZero.Check.WAIT) return false;
         double at = (ticks - ZERO.ticks()) / perDeg;
         if (count == SavedZero.Check.LOST || at < RobotConstants.Mechanisms.Turret.MIN_DEG - OUTSIDE_DEG
@@ -310,22 +320,19 @@ public class Turret {
             return;
         }
         double p = control.update(ticks - ZERO.ticks(), io.velocityTicksPerSec(), io.batteryVolts());
-        if (problem == null && encoderWatch.stuck(KineticCommands.nowS(), ticks, control.appliedVolts(), 0,
-                !Double.isNaN(manualPower) ? EncoderWatch.stickDirection(control.appliedVolts())
-                        : EncoderWatch.direction(goal(), control.position(),
-                        RobotConstants.Mechanisms.Turret.TOLERANCE_DEG))) {
+        double wanted = control.appliedVolts();
+        double volts = encoderWatch.step(KineticCommands.nowS(), ticks, control.position(), goal(),
+                RobotConstants.Mechanisms.Turret.TOLERANCE_DEG, wanted, RobotConstants.Mechanisms.Turret.KV, NO_WEIGHT);
+        if (Double.isNaN(volts)) {
             // nobody knows the turret's angle any more: off until the next INIT, with the turret facing forward
             problem = encoderWatch.problem(NAME, false) + ". Turn it to face forward before the next INIT";
             ZERO.forget();
-        }
-        if (problem == null) {
+            send(0);
+        } else {
             ZERO.rightWay(encoderWatch.rightWay());
-            double volts = control.appliedVolts();
-            // with a stick, goal() is NaN, and the motor gets what the driver asks for
-            if (encoderWatch.easedVolts(ticks, volts, 0, goal(), control.position(),
-                    RobotConstants.Mechanisms.Turret.TOLERANCE_DEG) != volts) p = 0;
+            send(volts == wanted ? p : MechanismBattery.clamp(volts / MechanismBattery.orNominal(io.batteryVolts()),
+                    RobotConstants.Mechanisms.Turret.MAX_POWER));
         }
-        send(problem == null ? p : 0);
         barrel.angle(DRAW_FORWARD_DEG + control.position()).targetAngle(DRAW_FORWARD_DEG + goal()); // NaN hides
         view.send();
     }

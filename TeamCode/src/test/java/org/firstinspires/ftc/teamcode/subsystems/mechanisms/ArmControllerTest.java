@@ -4,6 +4,7 @@ import com.kinetic.auto.KineticCommand;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -53,25 +54,21 @@ public class ArmControllerTest {
 
     private TestClock clock;
     private FakeArmIO io;
-    private boolean hasLimit;
-    private double scoreDeg;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
         Arm.forgetZero();
-        hasLimit = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH;
-        scoreDeg = RobotConstants.Mechanisms.Arm.SCORE_DEG;
-        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = false;
+        constants.install();
         io = new FakeArmIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = hasLimit;
-        RobotConstants.Mechanisms.Arm.SCORE_DEG = scoreDeg;
         Arm.forgetZero();
         TestClock.uninstall();
+        constants.restore();
     }
 
     private void step(Arm arm) {

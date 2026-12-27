@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -74,9 +75,7 @@ public class ArmSimTest {
         }
     }
 
-    private boolean hasLimit;
-    private DcMotorSimple.Direction direction;
-    private double ticksPerDeg, ks, kg, kv, ka, kp, scoreDeg;
+    private final ExampleConstants constants = new ExampleConstants();
 
     private KineticSimHardware hw;
     private ArmPlant plant;
@@ -84,15 +83,7 @@ public class ArmSimTest {
 
     @Before
     public void setUp() {
-        hasLimit = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH;
-        direction = RobotConstants.Mechanisms.Arm.DIRECTION;
-        ticksPerDeg = RobotConstants.Mechanisms.Arm.TICKS_PER_DEG;
-        ks = RobotConstants.Mechanisms.Arm.KS;
-        kg = RobotConstants.Mechanisms.Arm.KG;
-        kv = RobotConstants.Mechanisms.Arm.KV;
-        ka = RobotConstants.Mechanisms.Arm.KA;
-        kp = RobotConstants.Mechanisms.Arm.KP;
-        scoreDeg = RobotConstants.Mechanisms.Arm.SCORE_DEG;
+        constants.install();
         Arm.forgetZero();
 
         hw = new KineticSimHardware();
@@ -118,16 +109,8 @@ public class ArmSimTest {
     @After
     public void tearDown() {
         SteppedRunner.uninstall();
-        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = hasLimit;
-        RobotConstants.Mechanisms.Arm.DIRECTION = direction;
-        RobotConstants.Mechanisms.Arm.TICKS_PER_DEG = ticksPerDeg;
-        RobotConstants.Mechanisms.Arm.KS = ks;
-        RobotConstants.Mechanisms.Arm.KG = kg;
-        RobotConstants.Mechanisms.Arm.KV = kv;
-        RobotConstants.Mechanisms.Arm.KA = ka;
-        RobotConstants.Mechanisms.Arm.KP = kp;
-        RobotConstants.Mechanisms.Arm.SCORE_DEG = scoreDeg;
         Arm.forgetZero();
+        constants.restore();
     }
 
     /** The simulated arm's true angle in the Arm's degrees (up from the bottom stop). */

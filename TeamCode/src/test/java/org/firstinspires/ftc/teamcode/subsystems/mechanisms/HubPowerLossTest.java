@@ -86,7 +86,7 @@ public class HubPowerLossTest {
     public void theTurretComesBack() {
         FakeHardwareMap.Motor motor = hardware.motor(RobotConstants.Hardware.TURRET);
         final Turret turret = new Turret(hardware.map);
-        turret.manual(0.3);
+        turret.manual(0.2); // a harder push would be watched: the encoder of this fake stands still
         check(new Runnable() {
             @Override
             public void run() {
