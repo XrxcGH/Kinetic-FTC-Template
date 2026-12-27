@@ -36,14 +36,17 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 - [ ] **3.1** On blocks: START "TeleOp" and push the left stick forward a little. Every wheel turns forward. Press STOP while they turn: they stop at once
   If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
   At START, an enabled lift or arm moves down by itself.
-- [ ] **3.2** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
+- [ ] **3.2** With drive encoders (`Localizer.TYPE` is `driveEncoders`), still on blocks: START "TeleOp" and hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The Localizer line shows no error: ____
+  This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 9 ft (an X-drive 17 ft) before it notices them.
+  > **STOP** if it shows an error. Put every encoder cable on the same port number as its motor, press INIT, and do this step again. Do not run an auto before it passes.
+- [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
   You should see: the robot goes where the left stick points.
-- [ ] **3.3** Turn in place both ways: the right stick turns the robot the way it is pushed
-- [ ] **3.4** Slow mode (right trigger by default) makes the robot slower while it is held
-- [ ] **3.5** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
-- [ ] **3.6** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
-- [ ] **3.7** STOP works from the Driver Station and from Kinetic
-- [ ] **3.8** Drive Tuning was run with this battery set: yes or no ____
+- [ ] **3.4** Turn in place both ways: the right stick turns the robot the way it is pushed
+- [ ] **3.5** Slow mode (right trigger by default) makes the robot slower while it is held
+- [ ] **3.6** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
+- [ ] **3.7** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
+- [ ] **3.8** STOP works from the Driver Station and from Kinetic
+- [ ] **3.9** Drive Tuning was run with this battery set: yes or no ____
 
 ## 4. Localizer
 
@@ -53,7 +56,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 5. Autonomous
 
-- [ ] **5.1** Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
+- [ ] **5.1** Step 3.2 passed, if the robot uses drive encoders. Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
 - [ ] **5.2** The way is clear, and one person is ready to press STOP. Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
 - [ ] **5.3** Run the auto Square test: the robot finishes where it started (a tank drive ends near it, turned about 90 degrees; leave 12 in more floor on every side). It ended ____ in from the start
 - [ ] **5.4** Put the robot on the mirrored start point, pick the other alliance, and run it again: it mirrors the paths. Result: ____

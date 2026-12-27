@@ -97,7 +97,17 @@ A lift that cannot count its own height is dangerous: it pushes until something 
 
 1. The encoder cable, at the motor and at the hub. For "counts the wrong way": the motor's two power wires may be swapped.
 2. Whether the mechanism is jammed, or the goal is past its end stop.
-3. The gains. A lift much heavier than `KG` says cannot leave its bottom stop.
+3. The gains, as below.
+
+**A healthy mechanism can be switched off too, when it is much slower or much heavier than its constants say.** The code works out from `KV`, `KG`, and `KS` how far a push should move the mechanism. When it moves much less, that looks like a dead encoder. In our simulation this happened to a lift three times slower than `KV` says. So after every change of a motor, gear, spool, or load, tune the gains again (Mechanisms page, Tune, with the game piece loaded). When the encoder cable is good and nothing is jammed, change this in `RobotConstants.Mechanisms.<Name>`:
+
+| What you see | What to change |
+|---|---|
+| It moves slower than planned | Raise `KV`: the volts it needs for each inch (or degree) per second. Lower `MAX_VELOCITY` when the motor cannot reach it. |
+| It sinks while it is held, or does not leave its bottom stop | Raise `KG` until it holds still with the game piece. The turret has no `KG`. |
+| It starts late or stops before its goal | Raise `KS` to the volts that just overcome its friction. |
+
+Then rehome or press INIT, and try a short move first.
 
 It stays off until the next INIT, or until the operator holds rehome (`OPERATOR_REHOME`) for 1 second. The lift and the arm then home again, so they move down. The flywheel can spin again. The turret needs a new INIT, with the turret facing forward.
 
@@ -120,7 +130,6 @@ The limits of this, measured with simulated mechanisms and the example constants
 - An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
 - A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 45 degrees below the highest point, the move and these pushes can still take it over the top.
 - An arm with much friction (0.3 volts or more for the example arm) can pause near its highest point and wait for that press, also in an auto. Set `KS` to its real friction.
-- A lift three times slower than `KV` says, or much heavier than `KG` says, can be switched off although it is healthy. Tune the gains first.
 - With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
 - A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused.
 - An encoder that counts backward is noticed only until it counted the right way once.

@@ -153,6 +153,7 @@ From here on the robot moves by itself. Nobody has checked yet which way its mot
 4. **One person holds the Driver Hub**, with a finger ready on the STOP button, and does nothing else. If anything looks wrong, that person presses STOP first and asks later.
 5. **Practice STOP once.** On blocks, INIT and START **TeleOp**, push the left stick a little, and press STOP while the wheels turn. They must stop at once.
 6. **Check the wheel directions on blocks**: the left stick forward turns every wheel forward. If one turns backward, flip its `Drive.*_DIRECTION` constant and deploy again.
+7. **With `driveEncoders`, check the encoder cables on blocks**, after step 6 and again whenever a drive cable was unplugged. INIT and START **TeleOp**, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The `Localizer` line on the Driver Station must show no error. If it says that an encoder `counts backward` or `does not count`, put every encoder cable on the same port number as its motor, and do this step again. Do not run an auto before it passes: with two cables swapped, an auto on a diagonal path can drive up to 9 ft before it stops (an X-drive 17 ft).
 
 Only then put the robot on the floor, with clear floor on every side. The person at STOP stays there for steps 9 to 11.
 
@@ -163,6 +164,8 @@ On Drive Tuning, pick **Kinetic starter template** as the drive library. It is o
 Do this before the first auto. Until Drive Tuning has run, the project's drive kV is 0 (a tank drive never uses it) and the follower falls back to speed divided by the top wheel speed. That drives, but it is only approximate.
 
 ## 10. Run an auto
+
+With `driveEncoders`, step 7 of [Before anything moves](#before-anything-moves) must have passed first.
 
 The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start. This auto drives 24 in, so keep people and things out of that way and well past its end. One person is ready to press STOP. Then press START. See [AUTOS.md](AUTOS.md). The two examples are tests, not match autos: see [Before you use one in a match](AUTOS.md#before-you-use-one-in-a-match).
 

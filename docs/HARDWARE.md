@@ -135,7 +135,7 @@ What it checks while the robot runs:
 
 An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first. When the hub IMU does not turn, it turns about 90 degrees first. TeleOp keeps driving. The error stays until the pose is set again, also when a loose plug makes contact again, because the way in between is missing.
 
-So **test a new robot with a short straight leg and a short sideways leg first**. They show every one of these faults, except a tank's swap on one side, which does no harm there. These are the distances on a mecanum in our simulation, with some margin. They were not measured on a real robot:
+So **check the encoders on blocks before the first auto**: in TeleOp, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds, and read the `Localizer` line. It is step 7 of [Before anything moves](START_HERE.md#before-anything-moves) and step 3.2 of [TEST_DAY.md](TEST_DAY.md). The two moves together show every encoder that counts backward and every pair of swapped cables, except a tank's swap on one side, which does no harm there. Forward alone is not enough: two swapped cables on the same side look right until the robot strafes. The hub IMU is not checked on blocks. For that, turn the robot in TeleOp on the floor. Without this check, an auto drives this far first. These are the distances on a mecanum in our simulation, with some margin. They were not measured on a real robot:
 
 | Fault | Straight or sideways leg | Diagonal or turning leg |
 |---|---|---|
@@ -150,7 +150,7 @@ A wheel that stops counting is named after about 1 ft in most cases, also when t
 **Swapped encoder cables.** What shows depends on the two motors:
 
 - One on the left and one on the right: noticed on the first straight leg.
-- Both on the same side: the robot drives straight ahead correctly, and the error shows when it strafes or turns. On a tank drive this swap does no harm.
+- Both on the same side: the robot drives straight ahead correctly, and the error shows only when it strafes. A turn in place does not show it. On a tank drive this swap does no harm.
 - On a diagonal leg, a swapped pair can take several feet to show, or it does no harm on that leg and shows on the next one.
 
 **Pushes.** Another robot that pushes yours sideways or back does not stop the auto in most cases. In simulations of 60 random pushes each, up to 6 looked like a broken encoder and ended the auto. After any push the wheels may have slipped, so the pose can be wrong.
