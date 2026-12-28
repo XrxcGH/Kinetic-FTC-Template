@@ -37,7 +37,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
   If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
   At START, an enabled lift or arm moves down by itself.
 - [ ] **3.2** With drive encoders (`Localizer.TYPE` is `driveEncoders`), still on blocks: START "TeleOp" and hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The Localizer line shows no error: ____
-  This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 9 ft (an X-drive 17 ft) before it notices them.
+  This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 10 ft (an X-drive 17 ft) before it notices them.
   > **STOP** if it shows an error. Put every encoder cable on the same port number as its motor, press INIT, and do this step again. Do not run an auto before it passes.
 - [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
   You should see: the robot goes where the left stick points.

@@ -44,7 +44,7 @@ The Kinetic robot library is already included, in `TeamCode/src/main/java/com/ki
 
 Open the project folder (the one that holds `gradlew` and `TeamCode`). Android Studio syncs Gradle, which downloads the FTC SDK the first time. When it finishes, build once with **Build > Make Project**.
 
-To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass, now and after you changed the constants.
+To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass, now and after you changed the constants. Set `Team.NUMBER` first: while it is `00000`, the tests also check that the template is as it was shipped.
 
 ## 4. Name the hardware in the Driver Station configuration
 
@@ -153,7 +153,7 @@ From here on the robot moves by itself. Nobody has checked yet which way its mot
 4. **One person holds the Driver Hub**, with a finger ready on the STOP button, and does nothing else. If anything looks wrong, that person presses STOP first and asks later.
 5. **Practice STOP once.** On blocks, INIT and START **TeleOp**, push the left stick a little, and press STOP while the wheels turn. They must stop at once.
 6. **Check the wheel directions on blocks**: the left stick forward turns every wheel forward. If one turns backward, flip its `Drive.*_DIRECTION` constant and deploy again.
-7. **With `driveEncoders`, check the encoder cables on blocks**, after step 6 and again whenever a drive cable was unplugged. INIT and START **TeleOp**, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The `Localizer` line on the Driver Station must show no error. If it says that an encoder `counts backward` or `does not count`, put every encoder cable on the same port number as its motor, and do this step again. Do not run an auto before it passes: with two cables swapped, an auto on a diagonal path can drive up to 9 ft before it stops (an X-drive 17 ft).
+7. **With `driveEncoders`, check the encoder cables on blocks**, after step 6 and again whenever a drive cable was unplugged. INIT and START **TeleOp**, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The `Localizer` line on the Driver Station must show no error. If it says that an encoder `counts backward` or `does not count`, put every encoder cable on the same port number as its motor, and do this step again. Do not run an auto before it passes: with two cables swapped, an auto on a diagonal path can drive up to 10 ft before it stops (an X-drive 17 ft).
 
 Only then put the robot on the floor, with clear floor on every side. The person at STOP stays there for steps 9 to 11.
 
@@ -182,6 +182,6 @@ Choose **TeleOp**, INIT, then START, with clear floor and one person ready to pr
 | The robot drives crooked in an auto | Run Drive Tuning, or check `Localizer.PINPOINT_X_DIRECTION` and `PINPOINT_Y_DIRECTION`. |
 | An auto stops early, or `Localizer` shows an error | With `driveEncoders`, see [Drive encoders](HARDWARE.md#drive-encoders): an encoder cable, or the hub facings. |
 | The build stops with `could not open '...jvm.cfg'` or an error about `JAVA_HOME` | `JAVA_HOME` points to a Java that is gone. In a terminal, set it to Android Studio's own Java (its `jbr` folder) or to a JDK 17, then open a new terminal. |
-| A hub lost power, or the Driver Station shows `Hub problem` | Its encoders count from 0 again. Press STOP, lower the mechanisms, point the turret forward, and turn the whole robot off and on. **Restart Robot** is not enough. The code homes the lift and the arm again when it notices, but it can miss a restart close to zero: see [CONTROLS.md](CONTROLS.md). |
+| A hub lost power, or the Driver Station shows `Hub problem` | Its encoders count from 0 again. Press STOP, lower the mechanisms, point the turret forward, and turn the whole robot off and on. **Restart Robot** is not enough. The code homes the lift and the arm again when it notices, but it can miss a restart close to zero: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). |
 | A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
 | Match day | [COMPETITION.md](COMPETITION.md). |
