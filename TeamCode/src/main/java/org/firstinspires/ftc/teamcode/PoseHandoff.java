@@ -40,6 +40,16 @@ public final class PoseHandoff {
     }
 
     /**
+     * The robot was moved during an INIT that ended without START: keeps its pose now for the next INIT, as old as before.
+     * Does nothing when no pose is saved.
+     */
+    public static void moved(double x, double y, double headingRad) {
+        synchronized (LOCK) {
+            if (saved) save(x, y, headingRad, savedAtS);
+        }
+    }
+
+    /**
      * Writes the saved pose {x, y, headingRad} into {@code out[0..2]} and returns true when one was saved at most
      * {@link #MAX_AGE_S} seconds before {@code nowS}; else forgets it, returns false, and leaves {@code out} alone. A
      * fresh pose stays saved until {@link #clear()}, so a driver can press INIT twice. TeleOp clears it at START, so a

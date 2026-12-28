@@ -128,6 +128,10 @@ public class TeleOpMain extends OpMode {
 
     @Override
     public void stop() {
+        if (poseSet && !robot.localizer().poseLost()) { // after START nothing is saved any more, so this changes nothing
+            RobotState s = robot.state();
+            PoseHandoff.moved(s.x, s.y, s.headingRad);
+        }
         if (robot != null) robot.stop();
     }
 

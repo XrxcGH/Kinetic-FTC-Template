@@ -510,6 +510,26 @@ public class OpModeRunTest {
         }
     }
 
+    /** The robot is turned by hand in the first INIT. The second INIT must know that, with a sensor that starts at 0. */
+    @Test
+    public void aRobotMovedInTheFirstInitKeepsTheRightPoseInTheSecond() {
+        PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+        for (int init = 0; init < 2; init++) {
+            rig = new OpModeRig(new TeleOpMain(), nowS);
+            pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+            rig.init();
+            rig.initLoop(20);
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains(init == 0 ? "heading 90.0 deg" : "heading 0.0 deg"));
+            for (int deg = 85; deg >= 0 && init == 0; deg -= 5) {
+                pinpoint.pose(60, 36, Math.toRadians(deg));
+                rig.initLoop(4);
+            }
+            if (init == 1) rig.start();
+            rig.stop();
+        }
+        assertFalse("after START it is old", PoseHandoff.take(KineticCommands.nowS(), new double[3]));
+    }
+
     /** The robot is turned by hand while TeleOp waits for START: the pose from the Auto must turn with it. */
     @Test
     public void aRobotMovedDuringInitKeepsTheRightPose() {
