@@ -121,18 +121,34 @@ A raised lift or arm that is switched off only has the motor brake. The brake sl
 2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and when you press the button again, but not sooner than half a second after the last try. When the encoder follows the motor, the move goes on.
 3. When three tries in a row failed, no matter whether the clock or a button started them, and the mechanism still wants a hard push (3 volts or more), it is switched off, and the Driver Station shows `Mechanism problem`. That is about 5 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long. An arm close to its highest point stays paused too, because without power it falls.
 4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** A goal farther away than the ones that failed gets three tries of its own, and so does the first goal in the other direction. A push that `KI` made harder gets one more.
-5. All pushes together never go farther than about a third of the whole travel, whoever asks for them. Single false counts of a loose cable do not start this again. Only an encoder that clearly follows the motor does, or a rehome, or the next INIT.
+5. All pushes together never go farther than three quarters of the whole travel while the count reaches no new ground, whoever asks for them. A count that shakes, or that goes back and forth, does not start this again. A count that goes on in the direction of the push does, and so does a rehome or the next INIT.
+6. A mechanism that sinks while it is paused gets more volts, up to 2.5 volts more than `KG` says, and for 8 seconds in all until the next goal.
 
 The limits of this, measured with simulated mechanisms and the example constants:
 
 - A lift or a turret whose encoder dies in the middle of its travel stops before its end stop. When the goal is close to the end stop, it can still roll into it, but it pushes there for a quarter of a second at most. Leave room between the soft limit and the end stop.
-- A cable that makes many false counts, 10 times a second or more, can still look like an encoder that works.
+- **The watch sees a count that stands still. It cannot see every count that is wrong.** A false count that goes on in one direction, or that jumps at random, can look like an encoder that works. The table below has the times.
 - An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
 - A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 45 degrees below the highest point, the move and these pushes can still take it over the top.
 - An arm with much friction (0.3 volts or more for the example arm) can pause near its highest point and wait for that press, also in an auto. Set `KS` to its real friction.
 - With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
-- A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused.
+- A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused. One that weighs less than that, but more than `KG` says, sinks slowly after 8 seconds. Tune `KG` with the game piece.
+- With a high `KV` (1 volt for each inch per second) and a `KG` that is twice too high, a lift can stop up to 2 in above a goal near its bottom stop, with a `Mechanism note`.
 - An encoder that counts backward is noticed only until it counted the right way once.
+
+This is how long the example lift pushed on its top stop when the encoder failed in the middle of a move, in 216 simulated runs of 30 seconds for each fault, with loops of 20, 50, and 100 ms, and with the button pressed again every 2 seconds in half of them. The last column says how many of the 216 arms fell over their highest point:
+
+| What the encoder does | The lift pushes on its stop: average, longest | Arms that fell over |
+|---|---|---|
+| It stands still | 0 s, 0.1 s | 20 |
+| It drifts by 1 to 5 counts per second, up or down | 0 s, 0.2 s | 21 to 75 |
+| It drifts up by 10, 25, or 50 counts per second | 0.3 to 2.4 s, 10.5 s | 87 to 216 |
+| It drifts down by 10, 25, or 50 counts per second | 2.8 to 12 s, 18 s | 123 to 216 |
+| It flips between two values, 1 to 300 counts apart | 0 to 0.5 s, 4 s | 7 to 192 |
+| It jumps at random by up to 5 counts in each loop | 7 s, 23 s | 216 |
+| It jumps at random by up to 30 counts in each loop | 10 s, 30 s (all the time) | 216 |
+
+So a drifting or shaking encoder is still dangerous: the watch only makes the push shorter. With a fast drift or random jumps, most arms fall over.
 
 **Press STOP when a mechanism moves past its goal.** A turret that a driver turns with a stick is only watched above 3 volts. The intake has no such watch. None of this was tried on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
 
