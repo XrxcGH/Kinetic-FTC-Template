@@ -33,12 +33,14 @@ public class OpModeRunTest {
     private final ExampleConstants constants = new ExampleConstants();
     private OpModeRig rig;
     private FakePinpoint pinpoint;
+    /** A simulated clock (seconds): a busy computer must not change what a test sees. */
+    private final double[] nowS = {1000};
 
     @Before
     public void setUp() {
         constants.install();
         OpModeRig.installFiles("mirrorX");
-        KineticCommands.setClock(null);
+        KineticCommands.setClock(() -> nowS[0]);
         KineticAuto.reset();
         Kinetic.setAlliance(null);
         PoseHandoff.clear();
@@ -55,12 +57,13 @@ public class OpModeRunTest {
         PoseHandoff.clear();
         Lift.forgetZero();
         Turret.forgetZero();
+        KineticCommands.setClock(null);
         constants.restore();
     }
 
     private AutoMain auto() {
         AutoMain auto = new AutoMain();
-        rig = new OpModeRig(auto);
+        rig = new OpModeRig(auto, nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         return auto;
     }
@@ -171,7 +174,7 @@ public class OpModeRunTest {
 
     @Test
     public void teleOpDrivesRunsTheMechanismsAndStops() {
-        rig = new OpModeRig(new TeleOpMain());
+        rig = new OpModeRig(new TeleOpMain(), nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         RobotConstants.Mechanisms.Lift.KG = 0.6;
         FakeHardwareMap.Motor lift = lift();
@@ -192,16 +195,12 @@ public class OpModeRunTest {
         assertTrue("score raises the lift", lift.power > 0);
         rig.operator.y = false;
         rig.operator.dpad_down = true;
-        long pressed = System.nanoTime();
         rig.loop(20);
-        if (System.nanoTime() - pressed < 900000000L) { // on a busy laptop, 20 loops can be a long press
-            assertTrue("a short press does not lower a healthy lift", lift.power > 0);
-        }
+        assertTrue("a short press does not lower a healthy lift", lift.power > 0);
         rig.operator.dpad_down = false;
         rig.loop(1);
         rig.operator.dpad_down = true;
-        long end = System.nanoTime() + 1500000000L;
-        while (System.nanoTime() < end && lift.power >= 0) rig.loop(1);
+        for (int i = 0; i < 300 && lift.power >= 0; i++) rig.loop(1); // 1.5 seconds at most
         assertTrue("holding it lowers it", lift.power < 0);
         rig.loop(1);
         rig.stop();
@@ -213,7 +212,7 @@ public class OpModeRunTest {
     /** A hub that lost power for a moment has every motor off; the same command must reach it again. */
     @Test
     public void theMotorsComeBackAfterAHubLostPower() {
-        rig = new OpModeRig(new TeleOpMain());
+        rig = new OpModeRig(new TeleOpMain(), nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         RobotConstants.Mechanisms.Intake.ENABLED = true;
         RobotConstants.Mechanisms.Intake.USE_SERVOS = false;
@@ -244,7 +243,7 @@ public class OpModeRunTest {
             RobotConstants.Mechanisms.Turret.ENABLED = true;
             RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
             RobotConstants.Controls.OPERATOR_REHOME = RobotConstants.Button.DPAD_DOWN;
-            rig = new OpModeRig(opMode == 0 ? new TeleOpMain() : new AutoMain());
+            rig = new OpModeRig(opMode == 0 ? new TeleOpMain() : new AutoMain(), nowS);
             pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
             FakeHardwareMap.Motor turret = rig.hardware.motor(RobotConstants.Hardware.TURRET);
             rig.init();
@@ -254,8 +253,7 @@ public class OpModeRunTest {
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("8 deg from forward"));
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("on gamepad 2 for 1 second"));
             rig.operator.dpad_down = true;
-            long end = System.nanoTime() + 1200000000L;
-            while (System.nanoTime() < end) rig.initLoop(1);
+            rig.initLoop(240); // 1.2 seconds
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("Turret 0 deg from forward"));
             assertEquals("nothing moves during INIT", 0, turret.power, 0);
             rig.stop();
@@ -270,7 +268,7 @@ public class OpModeRunTest {
             Turret.forgetZero();
             RobotConstants.Mechanisms.Turret.ENABLED = true;
             RobotConstants.Controls.OPERATOR_GAMEPAD = 1;
-            rig = new OpModeRig(opMode == 0 ? new TeleOpMain() : new AutoMain());
+            rig = new OpModeRig(opMode == 0 ? new TeleOpMain() : new AutoMain(), nowS);
             pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
             rig.hardware.motor(RobotConstants.Hardware.TURRET);
             rig.init();
@@ -302,7 +300,7 @@ public class OpModeRunTest {
 
         OpModeRig.installFiles("none", null, 90); // the project file is missing
         KineticAuto.reset();
-        rig = new OpModeRig(new TeleOpMain());
+        rig = new OpModeRig(new TeleOpMain(), nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         rig.init();
         rig.initLoop(5);
@@ -316,7 +314,7 @@ public class OpModeRunTest {
     public void teleOpShowsAMechanismThatIsSwitchedOff() {
         final List<String> log = new ArrayList<String>();
         TeleOpMain teleOp = new TeleOpMain();
-        rig = new OpModeRig(teleOp);
+        rig = new OpModeRig(teleOp, nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         FakeHardwareMap.Motor lift = lift();
         KineticCore.get().setLogSink(new LogSink() {
@@ -345,7 +343,7 @@ public class OpModeRunTest {
     /** What is not a fault: the lift paused, because something holds it or its encoder is dead. */
     @Test
     public void teleOpShowsWhyAMechanismWaits() {
-        rig = new OpModeRig(new TeleOpMain());
+        rig = new OpModeRig(new TeleOpMain(), nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         lift();
         RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
@@ -354,15 +352,14 @@ public class OpModeRunTest {
         rig.loop(40);
         assertFalse(rig.screen.toString(), rig.screen.toString().contains("Mechanism note"));
         rig.operator.y = true;
-        long end = System.nanoTime() + 1500000000L;
-        while (System.nanoTime() < end && !rig.screen.toString().contains("Mechanism note")) rig.loop(1);
+        for (int i = 0; i < 300 && !rig.screen.toString().contains("Mechanism note"); i++) rig.loop(1);
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("Mechanism note Lift: "));
     }
 
     @Test
     public void teleOpNamesAHubThatDoesNotAnswer() throws Exception {
         TeleOpMain teleOp = new TeleOpMain();
-        rig = new OpModeRig(teleOp);
+        rig = new OpModeRig(teleOp, nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         rig.initAndStart();
         rig.loop(2);
@@ -396,7 +393,7 @@ public class OpModeRunTest {
         Kinetic.setAlliance("red");
         PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
         TeleOpMain teleOp = new TeleOpMain();
-        rig = new OpModeRig(teleOp);
+        rig = new OpModeRig(teleOp, nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         rig.initAndStart();
         Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
@@ -474,7 +471,7 @@ public class OpModeRunTest {
             Kinetic.setAlliance("red");
             PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
             TeleOpMain teleOp = new TeleOpMain();
-            rig = new OpModeRig(teleOp);
+            rig = new OpModeRig(teleOp, nowS);
             pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
             rig.init();
             rig.initLoop(20);
@@ -503,7 +500,7 @@ public class OpModeRunTest {
     public void aSecondInitStillKnowsThePoseFromTheAuto() {
         PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
         for (int init = 0; init < 3; init++) {
-            rig = new OpModeRig(new TeleOpMain());
+            rig = new OpModeRig(new TeleOpMain(), nowS);
             pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
             rig.init();
             rig.initLoop(20);
@@ -517,7 +514,7 @@ public class OpModeRunTest {
     @Test
     public void aRobotMovedDuringInitKeepsTheRightPose() {
         PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
-        rig = new OpModeRig(new TeleOpMain());
+        rig = new OpModeRig(new TeleOpMain(), nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         rig.init();
         rig.initLoop(20);
@@ -544,7 +541,7 @@ public class OpModeRunTest {
         RobotConstants.Drive.FIELD_CENTRIC = true;
         Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
         TeleOpMain teleOp = new TeleOpMain();
-        rig = new OpModeRig(teleOp);
+        rig = new OpModeRig(teleOp, nowS);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         rig.initAndStart();
         rig.driver.left_stick_y = -1;
@@ -565,7 +562,7 @@ public class OpModeRunTest {
         RobotConstants.Vision.ENABLED = true;
         RobotConstants.Vision.BACKEND = "auto";
         TeleOpMain teleOp = new TeleOpMain();
-        rig = new OpModeRig(teleOp);
+        rig = new OpModeRig(teleOp, nowS);
         rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         rig.init();
         String status = teleOp.builtRobot().vision().status();
@@ -608,7 +605,7 @@ public class OpModeRunTest {
     @Test
     public void anAutoWaitsForAPinpointThatStillCalibrates() {
         auto();
-        pinpoint.readyAtNs = System.nanoTime() + 300000000L;
+        pinpoint.calibratingReads = 12;
         rig.initAndStartAtOnce();
         untilDriving();
         assertEquals("running", KineticAuto.status());

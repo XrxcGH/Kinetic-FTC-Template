@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.util;
 
 import com.kinetic.auto.KineticClock;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
@@ -30,12 +31,6 @@ public final class GamepadEdges {
         boolean isDown(Button button);
     }
 
-    private static final KineticClock SYSTEM_CLOCK = new KineticClock() {
-        @Override
-        public double nowS() {
-            return System.nanoTime() * 1e-9;
-        }
-    };
     /** Button.values() allocates a new array on every call, so it is read once. */
     private static final Button[] BUTTONS = Button.values();
 
@@ -50,9 +45,9 @@ public final class GamepadEdges {
     private double updateBeforeS;
     private boolean primed;
 
-    /** Edges of an SDK gamepad ({@code gamepad1} or {@code gamepad2}), on the system clock. */
+    /** Edges of an SDK gamepad ({@code gamepad1} or {@code gamepad2}), on Kinetic's clock, like the mechanisms. */
     public GamepadEdges(final Gamepad gamepad) {
-        this(gamepadSource(gamepad), SYSTEM_CLOCK);
+        this(gamepadSource(gamepad), KineticCommands::nowS);
     }
 
     /** Edges of any source, with a clock in seconds for {@link #heldSeconds(Button)} (tests pass fakes). */

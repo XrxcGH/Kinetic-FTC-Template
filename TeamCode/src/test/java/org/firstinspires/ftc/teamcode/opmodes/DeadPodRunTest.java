@@ -75,8 +75,7 @@ public class DeadPodRunTest {
 
     private void start(String localizer) {
         RobotConstants.Localizer.TYPE = localizer;
-        rig = new OpModeRig(new AutoMain());
-        rig.simulatedS = nowS;
+        rig = new OpModeRig(new AutoMain(), nowS);
         left = rig.hardware.motor(RobotConstants.Hardware.PAR_LEFT);
         right = rig.hardware.motor(RobotConstants.Hardware.PAR_RIGHT);
         perp = rig.hardware.motor(RobotConstants.Hardware.PERP);

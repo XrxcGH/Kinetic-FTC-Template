@@ -26,8 +26,8 @@ final class OpModeRig {
     static final double START_X = 60;
     static final double START_Y = 12;
     private static final int LOOP_MS = 5;
-    /** The seconds of a simulated clock, so a busy computer changes nothing; null uses the real one. */
-    double[] simulatedS;
+    /** The seconds of a simulated clock, so a busy computer changes nothing. */
+    private final double[] nowS;
 
     final FakeHardwareMap hardware = new FakeHardwareMap();
     final FakeHardwareMap.Motor frontLeft = hardware.motor(RobotConstants.Hardware.FRONT_LEFT);
@@ -40,8 +40,10 @@ final class OpModeRig {
     Gamepad driver;
     Gamepad operator;
 
-    OpModeRig(OpMode opMode) {
+    /** {@code nowS} is what the test gave to {@code KineticCommands.setClock}; every loop adds its time to it. */
+    OpModeRig(OpMode opMode, double[] nowS) {
         this.opMode = opMode;
+        this.nowS = nowS;
         hardware.battery(12);
         hardware.imu(RobotConstants.Hardware.IMU);
         opMode.hardwareMap = hardware.map;
@@ -104,12 +106,7 @@ final class OpModeRig {
 
     private void pause() {
         screen.setLength(0);
-        try {
-            if (simulatedS != null) simulatedS[0] += LOOP_MS / 1000.0;
-            else Thread.sleep(LOOP_MS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        nowS[0] += LOOP_MS / 1000.0;
     }
 
     /** The largest power any drive motor has now. */

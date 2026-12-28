@@ -76,6 +76,7 @@ public class DriveEncoderLocalizerTest {
         final DeadWheelLocalizerTest.FakeImu imu = new DeadWheelLocalizerTest.FakeImu();
         final String drivetrain;
         final DriveEncoderLocalizer loc;
+        final double topSpeedIn;
         /** Whose wheel each encoder counts, and in which direction. */
         int[] port = {0, 1, 2, 3};
         double[] sign = {1, 1, 1, 1};
@@ -88,7 +89,9 @@ public class DriveEncoderLocalizerTest {
             String[] names = {"frontLeft", "frontRight", "backLeft", "backRight"};
             wheels = new FakeWheel[motors];
             for (int i = 0; i < motors; i++) wheels[i] = new FakeWheel(names[i]);
-            loc = new DriveEncoderLocalizer(wheels, imu, correction, project(drivetrain), null);
+            KineticProject project = project(drivetrain);
+            topSpeedIn = project.robot.maxWheelSpeedIn;
+            loc = new DriveEncoderLocalizer(wheels, imu, correction, project, null);
             loc.update(0);
         }
 
@@ -108,8 +111,7 @@ public class DriveEncoderLocalizerTest {
 
         void setPowers(double forward, double left, double turn) {
             double[] travel = travel(forward, left, turn);
-            double top = project(drivetrain).robot.maxWheelSpeedIn;
-            for (int i = 0; i < wheels.length; i++) wheels[i].power = travel[i] * 1000 / LOOP_MS / top;
+            for (int i = 0; i < wheels.length; i++) wheels[i].power = travel[i] * 1000 / LOOP_MS / topSpeedIn;
         }
 
         /** How far each corner's wheel rolls for this motion. */

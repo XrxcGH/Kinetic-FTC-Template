@@ -18,8 +18,8 @@ public final class FakePinpoint extends FakeI2c {
     public float headingRad;
     public float xVelMm;
     public float yVelMm;
-    /** The Pinpoint calibrates (no pose) until this time on the System.nanoTime() clock. */
-    public long readyAtNs = Long.MIN_VALUE;
+    /** The Pinpoint still calibrates (no pose) for this many reads. */
+    public int calibratingReads;
     /** After the pose is set, this many reads still give the old pose. */
     public int staleReads;
     private int staleLeft;
@@ -53,7 +53,8 @@ public final class FakePinpoint extends FakeI2c {
         if (register == 18) {
             boolean stale = staleLeft > 0;
             if (stale) staleLeft--;
-            boolean calibrating = readyAtNs != Long.MIN_VALUE && System.nanoTime() - readyAtNs < 0;
+            boolean calibrating = calibratingReads > 0;
+            if (calibrating) calibratingReads--;
             b.putInt(calibrating ? CALIBRATING : status).putInt(500).putInt(0).putInt(0)
                     .putFloat(stale ? old[0] : xMm).putFloat(stale ? old[1] : yMm).putFloat(stale ? old[2] : headingRad)
                     .putFloat(xVelMm).putFloat(yVelMm).putFloat(0);
