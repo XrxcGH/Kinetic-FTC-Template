@@ -23,9 +23,9 @@ import static org.junit.Assert.assertTrue;
  */
 public class DeadWheelLocalizerTest {
     private static double ticksPerIn;
-    private static final double LEFT_Y = RobotConstants.Localizer.PAR_LEFT_Y_IN;
-    private static final double RIGHT_Y = RobotConstants.Localizer.PAR_RIGHT_Y_IN;
-    private static final double PERP_X = RobotConstants.Localizer.PERP_X_IN;
+    private static final double LEFT_Y = 6;
+    private static final double RIGHT_Y = -6;
+    private static final double PERP_X = -4;
 
     private final ExampleConstants constants = new ExampleConstants();
 

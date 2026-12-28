@@ -7,6 +7,7 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.Topic;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
@@ -74,22 +75,14 @@ public class VisionTest {
         }
     }
 
-    private boolean enabled, fusion;
-    private String backend;
-    private double maxAge, forward, right, yaw;
+    private final ExampleConstants constants = new ExampleConstants();
     private FakeVisionIO camera;
     private FakeLocalizer localizer;
     private Vision vision;
 
     @Before
     public void setUp() {
-        enabled = RobotConstants.Vision.ENABLED;
-        fusion = RobotConstants.Vision.FUSION_ENABLED;
-        backend = RobotConstants.Vision.BACKEND;
-        maxAge = RobotConstants.Vision.MAX_FRAME_AGE_MS;
-        forward = RobotConstants.Vision.CAMERA_FORWARD_IN;
-        right = RobotConstants.Vision.CAMERA_RIGHT_IN;
-        yaw = RobotConstants.Vision.CAMERA_YAW_DEG;
+        constants.install();
         camera = new FakeVisionIO();
         localizer = new FakeLocalizer();
         vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
@@ -97,13 +90,7 @@ public class VisionTest {
 
     @After
     public void tearDown() {
-        RobotConstants.Vision.ENABLED = enabled;
-        RobotConstants.Vision.FUSION_ENABLED = fusion;
-        RobotConstants.Vision.BACKEND = backend;
-        RobotConstants.Vision.MAX_FRAME_AGE_MS = maxAge;
-        RobotConstants.Vision.CAMERA_FORWARD_IN = forward;
-        RobotConstants.Vision.CAMERA_RIGHT_IN = right;
-        RobotConstants.Vision.CAMERA_YAW_DEG = yaw;
+        constants.restore();
     }
 
     /** One robot loop at {@code ms}: localizer, vision, then publishing. */

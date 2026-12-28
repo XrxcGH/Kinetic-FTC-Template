@@ -113,13 +113,13 @@ public class SuperstructureTest {
     private Intake intake;
     private Claw claw;
     private Flywheel flywheel;
-    private boolean hasSensor;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new Clock();
         KineticCommands.setClock(clock);
-        hasSensor = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
+        constants.install();
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
         intakeIO = new FakeIntakeIO();
         clawIO = new FakeClawIO();
@@ -142,7 +142,7 @@ public class SuperstructureTest {
         KineticCore.get().setLogSink(null);
         KineticCommands.setClock(null);
         KineticNamedCommands.clear();
-        RobotConstants.Mechanisms.Intake.HAS_SENSOR = hasSensor;
+        constants.restore();
     }
 
     private Superstructure full() {

@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -43,24 +44,18 @@ public class IntakeControllerTest {
 
     private TestClock clock;
     private FakeIntakeIO io;
-    private boolean hasSensor;
-    private double maxPower;
-    private double inPower;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
-        hasSensor = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
-        maxPower = RobotConstants.Mechanisms.Intake.MAX_POWER;
-        inPower = RobotConstants.Mechanisms.Intake.IN_POWER;
+        constants.install();
         io = new FakeIntakeIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Intake.HAS_SENSOR = hasSensor;
-        RobotConstants.Mechanisms.Intake.MAX_POWER = maxPower;
-        RobotConstants.Mechanisms.Intake.IN_POWER = inPower;
+        constants.restore();
         TestClock.uninstall();
     }
 

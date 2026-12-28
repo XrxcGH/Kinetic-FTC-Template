@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.util;
 import com.kinetic.auto.KineticClock;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
 import org.junit.Test;
 
@@ -201,10 +202,15 @@ public class GamepadEdgesTest {
 
         FakeClock clock = new FakeClock();
         GamepadEdges e = new GamepadEdges(GamepadEdges.gamepadSource(g), clock);
-        e.update();
-        g.b = true;
-        g.right_trigger = 0.9f;
-        e.update();
+        ExampleConstants constants = new ExampleConstants().install();
+        try {
+            e.update();
+            g.b = true;
+            g.right_trigger = 0.9f;
+            e.update();
+        } finally {
+            constants.restore();
+        }
         assertTrue(e.pressed(Button.B));
         assertTrue("past RobotConstants.Controls.TRIGGER_THRESHOLD", e.pressed(Button.RIGHT_TRIGGER));
     }

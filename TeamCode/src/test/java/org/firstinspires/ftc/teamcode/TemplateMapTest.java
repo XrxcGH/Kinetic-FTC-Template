@@ -39,7 +39,7 @@ import static org.junit.Assume.assumeTrue;
  *       {@code @KineticTunable};</li>
  *   <li>every hardware value is a RobotConstants.Hardware name, and every Hardware name is listed;</li>
  *   <li>every placeholder token occurs once in its file (as a whole token, the way New project replaces it);</li>
- *   <li>the camera rows agree with the Camera point of interest in robot/robot3d.json.</li>
+ *   <li>the shipped camera rows agree with the Camera point of interest in robot/robot3d.json.</li>
  * </ul>
  * Files are parsed with the Kinetic library's own JSON reader (com.kinetic.auto.AutoJson). The checks of the template
  * as shipped (the map covers every tunable and device, the placeholders are in place, and the example POIs) are
@@ -517,8 +517,10 @@ public class TemplateMapTest {
 
     // ------------------------------------------------------------------------------------------------ camera POI
 
+    /** The Robot Editor's example camera. A team that moves its camera changes robot3d.json there, or leaves it. */
     @Test
     public void theCameraPoiMatchesTheVisionConstants() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, Object> cam = poi("Camera");
         assertNotNull("robot3d.json has a Camera POI", cam);
         assertEquals("camera", cam.get("type"));

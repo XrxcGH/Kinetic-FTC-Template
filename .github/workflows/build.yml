@@ -62,6 +62,32 @@ jobs:
             change: 's/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "gobilda-5203-435"/; s/WHEEL_DIAMETER_IN = 4.094/WHEEL_DIAMETER_IN = 3.78/'
           - name: a shorter lift and arm
             change: 's/MAX_IN = 25\.0/MAX_IN = 14.0/; s/SCORE_IN = 22\.0/SCORE_IN = 12.0/; s/MAX_DEG = 180\.0/MAX_DEG = 90.0/; s/SCORE_DEG = 120\.0/SCORE_DEG = 80.0/'
+          - name: other measured numbers everywhere
+            change: >-
+              s/PAR_LEFT_Y_IN = 6\.0/PAR_LEFT_Y_IN = 4.2/; s/PAR_RIGHT_Y_IN = -6\.0/PAR_RIGHT_Y_IN = -4.2/;
+              s/PERP_X_IN = -4\.0/PERP_X_IN = 2.5/; s/X_POD_OFFSET_IN = 0\.0/X_POD_OFFSET_IN = -3.3/;
+              s/Y_POD_OFFSET_IN = 0\.0/Y_POD_OFFSET_IN = 1.7/; s/OTOS_OFFSET_X_IN = 0\.0/OTOS_OFFSET_X_IN = 1.5/;
+              s/OTOS_LINEAR_SCALAR = 1\.0/OTOS_LINEAR_SCALAR = 1.03/;
+              s/WHEEL_DIAMETER_IN = 4\.094/WHEEL_DIAMETER_IN = 3.78/; s/GEAR_RATIO = 1\.0/GEAR_RATIO = 2.0/;
+              s/DRIVE_SPEED = 1\.0/DRIVE_SPEED = 0.6/; s/TURN_SPEED = 0\.8/TURN_SPEED = 0.5/;
+              s/SLOW_MODE_SCALE = 0\.4/SLOW_MODE_SCALE = 0.25/; s/TICKS_PER_IN = 114\.4/TICKS_PER_IN = 61.5/;
+              s/MAX_IN = 25\.0/MAX_IN = 31.0/; s/SCORE_IN = 22\.0/SCORE_IN = 28.0/;
+              s/TICKS_PER_DEG = 3\.96/TICKS_PER_DEG = 7.5/; s/MAX_DEG = 180\.0/MAX_DEG = 110.0/;
+              s/SCORE_DEG = 120\.0/SCORE_DEG = 95.0/; s/TICKS_PER_DEG = 3\.0/TICKS_PER_DEG = 5.2/;
+              s/HOME_VOLTS = 1\.5/HOME_VOLTS = 2.0/; s/KG = 0\.6/KG = 1.1/; s/KG = 0\.9/KG = 0.5/;
+              s/KV = 0\.3;/KV = 0.2;/; s/KV = 0\.02;/KV = 0.03;/; s/KP = 0\.8/KP = 1.2/;
+              s/TICKS_PER_REV = 28\.0/TICKS_PER_REV = 103.8/; s/MAX_RPM = 5000\.0/MAX_RPM = 2500.0/;
+              s/SHOT_RPM = 3000\.0/SHOT_RPM = 2000.0/; s/RAMP_RPM_PER_S = 5000\.0/RAMP_RPM_PER_S = 1000.0/;
+              s/KV = 0\.002/KV = 0.004/; s/IN_POWER = 0\.9/IN_POWER = -0.4/; s/OUT_POWER = -0\.6/OUT_POWER = 0.3/;
+              s/SENSOR_DISTANCE_CM = 4\.0/SENSOR_DISTANCE_CM = 6.0/; s/OPEN_POSITION = 0\.6/OPEN_POSITION = 0.2/;
+              s/CLOSED_POSITION = 0\.3/CLOSED_POSITION = 0.7/; s/MOVE_TIME_S = 0\.25/MOVE_TIME_S = 0.5/;
+              s/WIDTH_PX = 640/WIDTH_PX = 1280/; s/HEIGHT_PX = 480/HEIGHT_PX = 720/;
+              s/CAMERA_FORWARD_IN = 6\.0/CAMERA_FORWARD_IN = -7.0/;
+              s/CAMERA_YAW_DEG = 0\.0/CAMERA_YAW_DEG = 180.0/;
+              s/CAMERA_PITCH_DEG = -90\.0/CAMERA_PITCH_DEG = -70.0/;
+              s/MAX_FRAME_AGE_MS = 250\.0/MAX_FRAME_AGE_MS = 400.0/;
+              s/STICK_DEADBAND = 0\.05/STICK_DEADBAND = 0.1/; s/TRIGGER_THRESHOLD = 0\.5/TRIGGER_THRESHOLD = 0.2/;
+              s/COMMAND_TIMEOUT_S = 5\.0/COMMAND_TIMEOUT_S = 30.0/
           - name: every mechanism and vision on
             change: 's/boolean ENABLED = false/boolean ENABLED = true/'
           - name: every device renamed
