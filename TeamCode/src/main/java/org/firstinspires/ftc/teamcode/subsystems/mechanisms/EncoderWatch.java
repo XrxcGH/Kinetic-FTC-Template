@@ -205,7 +205,6 @@ final class EncoderWatch {
         lastTicks = Double.NaN;
         lastS = Double.NaN;
         push = 0;
-        trying = false;
         row = 0;
         rowLoops = 0;
     }

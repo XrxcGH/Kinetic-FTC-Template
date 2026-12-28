@@ -194,6 +194,29 @@ public class EncoderWatchTest {
         }
     }
 
+    /** Lost readings now and then: a try goes on after one and still counts, so a dead encoder is switched off. */
+    @Test
+    public void lostReadingsDoNotGiveMoreTries() {
+        for (int i = 0; i < 60 / LOOP && !off; i++) {
+            if (i % 3 == 0) watch.noReading();
+            else loop(90, 170, 4, LIFT);
+        }
+        assertTrue(off);
+    }
+
+    /** What the count did while the hub was silent is no motion, or two false ticks after it would start the push again. */
+    @Test
+    public void aJumpDuringASilenceIsNoMotion() {
+        pause(90, 170, 4, LIFT);
+        watch.noReading();
+        ticks += 500;
+        for (int i = 0; i < 3; i++) {
+            ticks++;
+            loop(90, 170, 4, LIFT);
+        }
+        assertNotNull(watch.notice());
+    }
+
     /** The pushes may have moved it up unseen. A goal below leads away from there, so nothing slows that move. */
     @Test
     public void theWayBackIsFree() {

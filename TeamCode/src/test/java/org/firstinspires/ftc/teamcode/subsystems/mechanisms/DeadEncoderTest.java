@@ -180,6 +180,54 @@ public class DeadEncoderTest {
         assertEquals("it stays off", 0, real.volts, 0);
     }
 
+    /**
+     * Loops of 100 ms, an arm at rest, and a hub that starts again in one lost reading: its motor is off for that long, so
+     * the arm falls. Then the count must not make the Arm believe that it is at its zero.
+     */
+    @Test
+    public void aRestartWithSlowLoopsNeverLeavesAWrongZero() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        for (double from = 9; from <= 171; from += 9) {
+            for (double silent = 0.1; silent < 0.26; silent += 0.05) {
+                forgetZeros();
+                real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+                Arm arm = new Arm(real);
+                slowLoops(arm, 2, 0.1);
+                arm.goTo(from);
+                slowLoops(arm, 40, 0.1);
+                assertEquals(from, real.position, 6);
+                real.volts = 0;
+                fall(silent);
+                clock.advance(silent);
+                real.encoder = Double.NaN; // this reading is lost
+                slowLoops(arm, 1, 0.1);
+                real.encoder = 0;
+                for (int i = 0; i < 12 && arm.isHomed() && arm.problem() == null; i++) {
+                    slowLoops(arm, 1, 0);
+                    if (real.volts != 0) assertEquals("from " + from + ", silent " + silent, real.position, arm.position(), 1);
+                    fall(0.1);
+                    clock.advance(0.1);
+                }
+            }
+        }
+    }
+
+    /** The arm weighs most when it is level. */
+    private void fall(double seconds) {
+        for (double t = 0; t < seconds - DT / 2; t += DT) {
+            real.gravity = 0.9 * Math.cos(Math.toRadians(real.position - 30));
+            real.step();
+        }
+    }
+
+    private void slowLoops(Arm arm, int loops, double seconds) {
+        for (int i = 0; i < loops; i++) {
+            arm.update();
+            fall(seconds);
+            clock.advance(seconds);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ dead encoders
 
     @Test
@@ -217,6 +265,43 @@ public class DeadEncoderTest {
         lift.goTo(Lift.Setpoint.INTAKE); // 1 in
         run(lift, OFF_AFTER_S);
         assertSwitchedOff(lift);
+    }
+
+    /**
+     * Friction can stop a healthy mechanism against a weak push, so that alone does not switch it off. Only a lift or an arm
+     * that just homed is switched off, because it still rests on its stop.
+     */
+    @Test
+    public void aWeakPushSwitchesOnlyAMechanismOffThatJustHomed() {
+        for (int homed = 0; homed < 2; homed++) {
+            forgetZeros();
+            Lift lift = lift(0.3, 0.6);
+            if (homed == 0) lift = new Lift(real); // the next OpMode, with the zero of the last one
+            real.encoderDead = true;
+            lift.goTo(1);
+            run(lift, 20);
+            assertEquals(homed == 1, lift.problem() != null);
+
+            RobotConstants.Mechanisms.Arm.KG = 0; // the arm here weighs nothing
+            real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+            Arm arm = new Arm(real);
+            run(arm, 1);
+            assertTrue(arm.isHomed());
+            if (homed == 0) arm = new Arm(real);
+            real.encoderDead = true;
+            arm.goTo(20);
+            run(arm, 20);
+            assertEquals(homed == 1, arm.problem() != null);
+        }
+        real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.01, 0);
+        real.position = 500; // free to turn both ways
+        new Turret(real).update();
+        Turret turret = new Turret(real);
+        real.encoderDead = true;
+        turret.aim(15);
+        run(turret, 20);
+        assertNull(turret.problem());
+        assertNotNull(turret.notice());
     }
 
     @Test
