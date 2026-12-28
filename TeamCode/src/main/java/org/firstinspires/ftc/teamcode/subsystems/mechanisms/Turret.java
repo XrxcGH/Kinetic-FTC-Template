@@ -288,7 +288,7 @@ public class Turret {
     private boolean checkCount(double ticks) {
         if (problem != null) return false;
         if (Double.isNaN(ticks)) { // its hub does not answer; the next count shows whether zero is still right
-            ZERO.noReading();
+            ZERO.noReading(encoderWatch.sentTicksPerS(), 0);
             encoderWatch.noReading();
             control.stop(); // forgets the last position; the goal is sent again when the hub answers
             return false;

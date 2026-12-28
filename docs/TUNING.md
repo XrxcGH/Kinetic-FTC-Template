@@ -74,16 +74,18 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
-- The hub did not answer for longer than 0.1 seconds (one single lost reading: 0.4 seconds, because the SDK waits a quarter of a second for it), and the count is not the same as before. The Driver Station then shows `Mechanism note`. A lift that did not move, and whose hub kept its power, goes on without homing. One lost reading, or a few in a row that are over in that time, change nothing.
+- The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. The Driver Station then shows `Mechanism note`. A mechanism that stood still and shows the same count goes on without homing. After one single lost reading (the SDK waits a quarter of a second for it), a mechanism that moves goes on too, but only when its count is far enough from 0: a hub that started again shows a count near 0, wherever the mechanism is. "Near" is about 2.5 in for the example lift, 30 degrees for the arm, and 15 degrees for the turret, and more when `KG` is high or `KV` is low.
 
-A restart of the hub close to zero can go unnoticed, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
+So **one lost reading near the bottom can make a healthy lift or arm home again, and it switches a turret off that moves near its zero** until the next INIT. In our simulation of healthy moves with one lost reading of 0.25 seconds and loops of 20 ms, that was 1 of 9 lifts, 1 of 5 arms, and 1 of 8 turrets, half of them with their motors off during the reading. A wrong zero would be worse. When it happens often, repair the hub's cable.
+
+When the hub starts again in a gap of 0.15 to 0.4 seconds, the code noticed it in every simulated run where the zero was off by more than 0.5 in or 5 degrees: at rest and in a move, with loops of 20, 50, and 100 ms. A restart that takes less than 0.1 seconds can go unnoticed close to zero, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
 
 | | At rest | In a fast move |
 |---|---|---|
 | Loops of 20 ms | 1 in, 7 degrees, and 8 degrees | 3 in, 16 degrees, and 25 degrees |
 | Loops of 100 ms | 4 in, 25 degrees, and 30 degrees | 12 in, 80 degrees, and 75 degrees |
 
-These are the largest errors in our simulation, rounded up, also when a few readings were lost. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
+These are the largest errors in our simulation, rounded up. Nothing here was measured on a real hub, and we do not know how fast one starts again. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
 
 A pressed limit switch also corrects a wrong zero, but only when the mechanism really comes down to it. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
 
@@ -130,7 +132,8 @@ The limits of this, measured with simulated mechanisms and the example constants
 - **The watch sees a count that stands still. It cannot see every count that is wrong.** A false count that goes on in one direction, or that jumps at random, can look like an encoder that works. The table below has the times.
 - An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
 - A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 45 degrees below the highest point, the move and these pushes can still take it over the top.
-- An arm with much friction (0.3 volts or more for the example arm) can pause near its highest point and wait for that press, also in an auto. Set `KS` to its real friction.
+- An arm that rests just past its highest point (125 to 130 degrees for the example arm) can ignore the next goal down, also when `KS` is right, and wait for that press, also in an auto. In our simulation that was 12 of 66 moves with 0.15 volts of friction. Do not put a goal there. An arm with more friction than `KS` says can pause there too, so set `KS` to its real friction.
+- With loops of 250 ms, one loop is a whole try. A healthy lift or turret that something blocks for a moment can then stay where it is or be switched off: 3 of 80 lifts, and more with more friction. Hold rehome for 1 second (for the turret: a new INIT), and make your loops shorter.
 - With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
 - A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused. One that weighs less than that, but more than `KG` says, sinks slowly after 8 seconds. Tune `KG` with the game piece.
 - With a high `KV` (1 volt for each inch per second) and a `KG` that is twice too high, a lift can stop up to 2 in above a goal near its bottom stop, with a `Mechanism note`.
@@ -141,12 +144,12 @@ This is how long the example lift pushed on its top stop when the encoder failed
 | What the encoder does | The lift pushes on its stop: average, longest | Arms that fell over |
 |---|---|---|
 | It stands still | 0 s, 0.1 s | 20 |
-| It drifts by 1 to 5 counts per second, up or down | 0 s, 0.2 s | 21 to 75 |
+| It drifts by 1 to 5 counts per second, up or down | 0 s, 0.2 s | 21 to 70 |
 | It drifts up by 10, 25, or 50 counts per second | 0.3 to 2.4 s, 10.5 s | 87 to 216 |
-| It drifts down by 10, 25, or 50 counts per second | 2.8 to 12 s, 18 s | 123 to 216 |
-| It flips between two values, 1 to 300 counts apart | 0 to 0.5 s, 4 s | 7 to 192 |
-| It jumps at random by up to 5 counts in each loop | 7 s, 23 s | 216 |
-| It jumps at random by up to 30 counts in each loop | 10 s, 30 s (all the time) | 216 |
+| It drifts down by 10, 25, or 50 counts per second | 2.8 to 12 s, 18 s | 120 to 216 |
+| It flips between two values, 1 to 300 counts apart (one broken signal wire does that) | 0 to 0.1 s, 3.4 s | 7 to 150 |
+| It jumps at random by up to 5 counts in each loop | 8 s, 31 s (all the time) | 216 |
+| It jumps at random by up to 30 counts in each loop | 12 s, 31 s (all the time) | 216 |
 
 So a drifting or shaking encoder is still dangerous: the watch only makes the push shorter. With a fast drift or random jumps, most arms fall over.
 

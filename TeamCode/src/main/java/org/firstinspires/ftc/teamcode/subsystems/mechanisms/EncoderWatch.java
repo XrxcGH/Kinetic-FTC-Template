@@ -14,10 +14,12 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  *       goal, or {@link #BLIND_SHARE} of the whole travel.</li>
  *   <li><b>How it tries again.</b> With a short push after 0.5, 1, and 2 seconds, or when somebody asks for a goal. There are
  *       {@link #TRIES} tries in a row, whoever starts them, and one more for a push that grew by kI.</li>
- *   <li><b>When it gives up.</b> After the last try, a mechanism that still wants a hard push is switched off. With a small
- *       push it stays paused, because friction alone can hold a healthy mechanism. So does an arm that would fall over.</li>
+ *   <li><b>When it gives up.</b> After the last try, a mechanism that still wants a hard push is switched off (one that did not
+ *       count since homing also with a small push). With a small push it stays paused, because friction alone can hold a
+ *       healthy mechanism. So does an arm that would fall over.</li>
  *   <li><b>What gives it new tries.</b> A goal farther away than the ones that failed, also the first one on the other side,
- *       or an encoder that clearly moves: one way in {@link #FOLLOW_LOOPS} loops, or until all that was owed is paid.</li>
+ *       or an encoder that clearly moves: one way in {@link #FOLLOW_LOOPS} loops, or until all that was owed is paid.
+ *       Only new ground pays. Most loops of braking, when it moves back against the push, owe nothing.</li>
  *   <li><b>The limit of all that.</b> No rule here can tell every false count from a real one. So all pushes together stop
  *       after {@link #TOTAL_SHARE} of the whole travel, unless the count reaches new ground ({@link #NEW_WORTH}): a count
  *       that shakes or slides back pays for nothing. A rehome or the next INIT starts everything at 0.</li>
@@ -232,7 +234,12 @@ final class EncoderWatch {
 
     /** How fast the volts that were sent last move it (ticks per second). */
     double sentTicksPerS() {
-        return kV > 0 ? push / kV * ticksPerUnit : 0;
+        return ticksPerS(push);
+    }
+
+    /** How fast these volts move it (ticks per second); 0 before the first {@link #step}. */
+    double ticksPerS(double volts) {
+        return kV > 0 ? volts / kV * ticksPerUnit : 0;
     }
 
     /**
@@ -371,8 +378,8 @@ final class EncoderWatch {
         pushed = push != 0;
         if (pushed) way = Math.signum(push);
         double with = moved * way;
+        double newGround = sameWay ? Math.min(with, (ticks - farthest) * way) : with;
         if (pushed) {
-            double newGround = sameWay ? Math.min(with, (ticks - farthest) * way) : with;
             if (!sameWay || newGround > 0) farthest = with > 0 ? ticks : ticks - moved;
             unseen = Math.max(0, unseen + (should - NEW_WORTH * Math.max(0, Math.min(newGround, one))) / ticksPerUnit);
         }
@@ -390,8 +397,9 @@ final class EncoderWatch {
                 rowLoops = 0;
             }
         }
-        if (push == 0 || moves && with < 0) return; // it is held; or it brakes, or something pushes it
-        double paid = Math.max(0, Math.min(with, one));
+        // it is held; or it brakes, or something pushes it, but one small step back is only a count that shakes
+        if (push == 0 || moves && with < 0 && (rowLoops >= 2 || Math.abs(moved) > FOLLOW_TICKS)) return;
+        double paid = Math.max(0, Math.min(newGround, one));
         double before = owed;
         double more = (should - WORTH * paid) / ticksPerUnit;
         if (with > FOLLOW_TICKS && rowLoops < 2) more = Math.max(0, more); // one jump is not a motion

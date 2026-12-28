@@ -447,14 +447,14 @@ public class RandomMechanismsTest {
         }
     }
 
-    /** The hub gives no reading for half a second just after a move begins. In that time no push moved anything. */
+    /** The hub gives no reading for half a second just after a move far from 0 begins. In that time no push moved anything. */
     @Test
     public void aLostReadingOwesNothing() {
         for (int kind = LIFT; kind <= TURRET; kind++) {
             for (int number = 0; number < ROBOTS; number++) {
                 Robot robot = new Robot(kind, 1, number, "a short silence");
                 robot.start();
-                robot.goTo(kind == LIFT ? 5 : kind == ARM ? 20 : -50);
+                robot.goTo(kind == LIFT ? 5 : kind == ARM ? 60 : -50);
                 robot.run(5);
                 robot.real.held = true; // it did not start yet
                 robot.goTo(kind == LIFT ? 22 : kind == ARM ? 100 : 50);

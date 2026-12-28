@@ -39,6 +39,8 @@ public class DeadEncoderTest {
         double speed;
         double volts;
         double encoder;
+        /** One of the encoder's two signal wires is broken: the count only goes one up and one down again. */
+        boolean wireBroken;
         boolean encoderDead;
         boolean encoderBackward;
         boolean switchStuck;
@@ -66,7 +68,7 @@ public class DeadEncoderTest {
 
         @Override
         public double positionTicks() {
-            return Math.floor(encoder);
+            return wireBroken ? Math.abs(Math.floor(encoder)) % 2 : Math.floor(encoder);
         }
 
         @Override
@@ -180,38 +182,110 @@ public class DeadEncoderTest {
         assertEquals("it stays off", 0, real.volts, 0);
     }
 
+    /** One broken signal wire: a count that only shakes pays for nothing, so the push ends before the top. */
+    @Test
+    public void aCountThatShakesWhileItMovesIsADeadEncoder() {
+        for (double from = 10; from <= 60; from += 5) {
+            for (int n = 0; n < 4; n++) {
+                int kind = n % 2;
+                double loop = n < 2 ? DT : 0.05;
+                forgetZeros();
+                real = new Mechanism(kind == 0 ? RobotConstants.Mechanisms.Lift.TICKS_PER_IN : RobotConstants.Mechanisms.Arm.TICKS_PER_DEG,
+                        kind == 0 ? 0.3 : 0.02, kind == 0 ? 0.6 : 0.3);
+                Lift lift = kind == 0 ? new Lift(real) : null;
+                Arm arm = kind == 0 ? null : new Arm(real);
+                real.dt = loop;
+                double start = kind == 0 ? from / 5 : from;
+                for (double t = 0; t < 30; t += loop) {
+                    if (t < 4 && lift != null) lift.goTo(start);
+                    else if (t < 4) arm.goTo(start);
+                    else if (lift != null) lift.goTo(22.0);
+                    else arm.goTo(120);
+                    if (t >= 4) real.wireBroken = true;
+                    if (lift != null) lift.update();
+                    else arm.update();
+                    real.step();
+                    clock.advance(loop);
+                }
+                assertTrue(loop + " s, " + kind + " from " + start + " to " + real.position, real.position < (kind == 0 ? 22 : 120));
+            }
+        }
+    }
+
     /**
-     * Loops of 100 ms, an arm at rest, and a hub that starts again in one lost reading: its motor is off for that long, so
-     * the arm falls. Then the count must not make the Arm believe that it is at its zero.
+     * The hub starts again at any moment of one failed read, and its motor is off from then on, so the arm sinks and the count
+     * runs from 0. Then the Arm must not believe that count, at rest and in a move, with fast and with slow loops.
      */
     @Test
-    public void aRestartWithSlowLoopsNeverLeavesAWrongZero() {
+    public void aRestartInOneFailedReadNeverLeavesAWrongZero() {
         RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
-        for (double from = 9; from <= 171; from += 9) {
-            for (double silent = 0.1; silent < 0.26; silent += 0.05) {
-                forgetZeros();
-                real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
-                Arm arm = new Arm(real);
-                slowLoops(arm, 2, 0.1);
-                arm.goTo(from);
-                slowLoops(arm, 40, 0.1);
-                assertEquals(from, real.position, 6);
-                real.volts = 0;
-                fall(silent);
-                clock.advance(silent);
-                real.encoder = Double.NaN; // this reading is lost
-                slowLoops(arm, 1, 0.1);
-                real.encoder = 0;
-                for (int i = 0; i < 12 && arm.isHomed() && arm.problem() == null; i++) {
-                    slowLoops(arm, 1, 0);
-                    if (real.volts != 0) assertEquals("from " + from + ", silent " + silent, real.position, arm.position(), 1);
-                    fall(0.1);
-                    clock.advance(0.1);
+        for (double loop : new double[]{0.02, 0.1}) {
+            for (double read : new double[]{0.14, 0.26, 0.4}) {
+                for (int moment = 0; moment <= 2; moment++) {
+                    for (double from = 9; from <= 171; from += 18) {
+                        for (int moves = 0; moves < 2; moves++) {
+                            restartInOneRead(loop, read, moment * read / 2, from, moves == 1);
+                        }
+                    }
                 }
             }
         }
     }
 
+    /** The same for a heavy lift: it sinks faster than a light one, so a count farther from 0 is doubted too. */
+    @Test
+    public void aHeavyLiftSinksFarInOneFailedRead() {
+        RobotConstants.Mechanisms.Lift.KG = 3;
+        Lift lift = lift(0.3, 3);
+        real.encoder -= 1200; // the hub counted before, so its count at the bottom is not 0
+        lift.rehome();
+        run(lift, 5);
+        lift.goTo(20);
+        run(lift, 5);
+        real.volts = 0;
+        real.encoder = 0;
+        for (double t = 0; t < 0.4; t += DT) real.step();
+        clock.advance(0.4);
+        double count = real.encoder;
+        real.encoder = Double.NaN;
+        lift.update();
+        real.encoder = count;
+        clock.advance(DT);
+        lift.update();
+        assertFalse("it sank to " + count, lift.isHomed());
+    }
+
+    private void restartInOneRead(double loop, double read, double moment, double from, boolean moves) {
+        String name = "loops " + loop + ", read " + read + ", restart at " + moment + ", from " + from + ", moves " + moves;
+        forgetZeros();
+        real = new Mechanism(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG, 0.02, 0);
+        Arm arm = new Arm(real);
+        loops(arm, (int) (0.2 / loop), loop);
+        arm.goTo(from);
+        loops(arm, (int) (4 / loop), loop);
+        assertEquals(name, from, real.position, 6);
+        if (moves) {
+            arm.goTo(from < 90 ? 170 : 10);
+            loops(arm, (int) (0.3 / loop), loop);
+        }
+        fall(moment);
+        real.volts = 0;
+        real.encoder = 0; // it counts from 0 again
+        fall(read - moment);
+        clock.advance(read);
+        double count = real.encoder;
+        real.encoder = Double.NaN;
+        arm.update();
+        real.encoder = count;
+        fall(loop);
+        clock.advance(loop);
+        for (int i = 0; i < 1 / loop && arm.isHomed() && arm.problem() == null; i++) {
+            arm.update();
+            if (arm.isHomed() && real.volts != 0) assertEquals(name, real.position, arm.position(), 5);
+            fall(loop);
+            clock.advance(loop);
+        }
+    }
     /** The arm weighs most when it is level. */
     private void fall(double seconds) {
         for (double t = 0; t < seconds - DT / 2; t += DT) {
@@ -220,7 +294,7 @@ public class DeadEncoderTest {
         }
     }
 
-    private void slowLoops(Arm arm, int loops, double seconds) {
+    private void loops(Arm arm, int loops, double seconds) {
         for (int i = 0; i < loops; i++) {
             arm.update();
             fall(seconds);

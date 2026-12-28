@@ -204,6 +204,22 @@ public class EncoderWatchTest {
         assertTrue(off);
     }
 
+    /**
+     * One small step back is no braking: a count that only goes up and down buys no longer push than a dead encoder.
+     */
+    @Test
+    public void aCountThatGoesUpAndDownIsPausedAsSoonAsADeadOne() {
+        int[] loops = new int[2];
+        for (int shakes = 0; shakes < 2; shakes++) {
+            watch.restart(false, true);
+            while (watch.notice() == null) {
+                if (shakes == 1) ticks += loops[1] % 2 == 0 ? 5 : -5;
+                loop(20, 170, 0.25, LIFT);
+                assertTrue("it never pauses", ++loops[shakes] < 1000);
+            }
+        }
+        assertTrue(loops[1] + " loops, dead " + loops[0], loops[1] <= 1.3 * loops[0]);
+    }
     /** What the count did while the hub was silent is no motion, or two false ticks after it would start the push again. */
     @Test
     public void aJumpDuringASilenceIsNoMotion() {

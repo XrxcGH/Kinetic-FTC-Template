@@ -10,16 +10,15 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * the count does not fit, the zero is not used any more: the Lift and the Arm home again, and the Turret stays off.
  *
  * <p>A hub that did not answer for a while may have lost power, and nobody saw the mechanism meanwhile. After such a gap
- * ({@link #noReading}) the zero is kept only when the count is the same as before: a quarter of the slack at most. One
- * lost reading, or a few within {@link #GLITCH_S}, only counts as one long loop, so the mechanism may have moved on.
+ * ({@link #noReading}) the zero is kept only when the mechanism stood still and the count is the same as before. After one
+ * lost reading it may also have moved on, but not when the count is close to 0: a hub that started again at any moment of
+ * the gap shows that too, wherever the mechanism is. Nobody can tell, so the zero is given up. A few lost readings within
+ * {@link #GLITCH_S} only count as one long loop.
  *
  * <p>What it cannot see: a move by hand smaller than the slack between two OpModes, and a count that starts again while
- * it was near 0 anyway, without one failed read. "Near 0" is a quarter of the slack plus the way it can move in one loop.
- * The zero is then wrong by that much. For the example lift, arm, and turret in our simulation with loops of 20 ms, that was
- * at most 1 inch, 7 degrees, and 8 degrees at rest, and 3 inches, 16 degrees, and 25 degrees in a fast move. With slow loops
- * of 100 ms it was 4 inches, 25 degrees, and 30 degrees at rest, and 12 inches, 80 degrees, and 75 degrees in a fast move.
- * The soft limit may keep the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so
- * unit tests check every case.
+ * it was near 0 anyway, in less time than {@link #GLITCH_S}. "Near 0" is a quarter of the slack plus the way it can move in
+ * one loop. The zero is then wrong by that much: TUNING.md has the numbers of our simulation. The soft limit may keep the
+ * lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit tests check every case.
  */
 final class SavedZero {
     /** What the newest count says. */
@@ -28,7 +27,7 @@ final class SavedZero {
         GOOD,
         /** It does not fit. Give no power and look again. */
         WAIT,
-        /** It did not fit {@link #LOST_AFTER_READS} times in a row, or after a gap: the zero is wrong. */
+        /** It did not fit {@link #LOST_AFTER_READS} times in a row, or nobody can tell after a gap: do not use the zero. */
         LOST
     }
 
@@ -44,10 +43,17 @@ final class SavedZero {
     /** A silence this short (seconds) is a glitch: a hub that lost power needs longer to answer again. */
     static final double GLITCH_S = 0.11;
     /**
-     * So is a single lost reading, up to this long: the SDK waits 250 ms for an answer that does not come, and there are the
-     * loops before and after it.
+     * After a single lost reading, up to this long, the mechanism may have moved on: the SDK waits 250 ms for an answer that
+     * does not come, and there are the loops before and after it.
      */
-    static final double GLITCH_ONE_READ_S = 0.4;
+    static final double ONE_READ_S = 0.5;
+    /**
+     * Without its motor a mechanism sinks this many times as fast as kG and kV say, because it may be heavier. Larger: more
+     * healthy moves near 0 home again. Smaller: a hub that started again may go unnoticed.
+     */
+    static final double SINK_FASTER = 1.5;
+    /** And it first coasts for about this long (seconds) at its planned speed. */
+    static final double COAST_S = 0.06;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.5;
 
@@ -62,6 +68,10 @@ final class SavedZero {
     private double fastest;
     /** For how many loops the hub gave no count. */
     private int gap;
+    /** How fast the volts before the gap moved it (ticks per second). */
+    private double sentBefore;
+    /** How fast it sinks without its motor (ticks per second). */
+    private double sinkSpeed;
     /** The last count came after a glitch, or did not fit since then. */
     private boolean glitch;
     /** The speed between the last two good counts (ticks per second). */
@@ -102,8 +112,13 @@ final class SavedZero {
         gap = 0;
     }
 
-    /** The hub did not answer in this loop, so there is no count. */
-    void noReading() {
+    /**
+     * The hub did not answer in this loop, so there is no count. And how fast the volts of the last loop move it, and how fast
+     * its weight does without them (ticks per second).
+     */
+    void noReading(double sentTicksPerS, double sinkTicksPerS) {
+        if (gap == 0) sentBefore = sentTicksPerS;
+        sinkSpeed = SINK_FASTER * sinkTicksPerS;
         gap++;
     }
 
@@ -121,14 +136,20 @@ final class SavedZero {
         return Math.abs(ticks - lastTicks) <= slack; // "not a number" does not fit
     }
 
-    /**
-     * Whether the mechanism stands where it stood before the hub went silent. A count of about 0 before proves nothing
-     * unless the mechanism was at its zero: a hub that lost power shows 0 again wherever the mechanism is.
-     */
-    private boolean sameAsBefore(double ticks, double slackTicks) {
+    /** Whether this count, the first one after a gap of so many seconds, proves that the hub kept its counts. */
+    private boolean fitsAfterGap(double ticks, double seconds, double slackTicks, double maxTicksPerS) {
         double near = slackTicks * NEAR_ZERO_SHARE;
-        if (Math.abs(lastTicks) <= near && Math.abs(lastTicks - zeroTicks) > near) return false;
-        return Math.abs(ticks - lastTicks) <= near;
+        double jump = Math.abs(ticks - lastTicks);
+        double sinks = sinkSpeed * seconds;
+        // a hub that started again at any moment of the gap shows a count this close to 0
+        if (!(Math.abs(ticks) <= near + sinks + COAST_S * maxTicksPerS / 3)) {
+            return jump <= near || gap == 1 && seconds <= ONE_READ_S && jump <= slackTicks + maxTicksPerS * seconds;
+        }
+        boolean moved = Math.max(Math.abs(speed), Math.abs(sentBefore)) * seconds > near;
+        if (moved || jump > near) return false;
+        // it stood still at this count, but sinking from 0 after a restart can end here too
+        boolean sankHere = lastTicks <= near && lastTicks >= -near - sinks;
+        return !sankHere || Math.abs(lastTicks - zeroTicks) <= near;
     }
 
     /**
@@ -137,16 +158,16 @@ final class SavedZero {
      * time goes by, or a wrong count would become possible by waiting.
      */
     Check check(double nowS, double ticks, double slackTicks, double maxTicksPerS, double sentTicksPerS) {
-        if (gap > 0) glitch = nowS - lastS <= (gap == 1 ? GLITCH_ONE_READ_S : GLITCH_S);
+        if (gap > 0) glitch = nowS - lastS <= GLITCH_S;
         else if (misfits == 0) glitch = false;
         if (gap > 0 && !glitch) {
+            boolean good = fitsAfterGap(ticks, nowS - lastS, slackTicks, maxTicksPerS);
             gap = 0;
             misfits = 0;
-            if (!sameAsBefore(ticks, slackTicks)) return Check.LOST;
             speed = 0;
             lastTicks = ticks;
             lastS = nowS;
-            return Check.GOOD;
+            return good ? Check.GOOD : Check.LOST;
         }
         gap = 0;
         double jump = Math.abs(ticks - lastTicks);
@@ -155,15 +176,11 @@ final class SavedZero {
             fastest = Math.max(maxTicksPerS * NEAR_ZERO_SPEED_SHARE,
                     NEAR_ZERO_FASTER * Math.max(Math.abs(speed), Math.abs(sentTicksPerS)));
         }
-        boolean longGlitch = glitch && loopS > GLITCH_S;
-        // a hub that started again in that time also switched its motors off, so its count is still about 0
-        double near = longGlitch ? slackTicks * NEAR_ZERO_SHARE : fastest * loopS;
+        double near = fastest * loopS;
         boolean fits;
         if (Double.isNaN(lastS)) {
             fits = stillFits(ticks, slackTicks);
-        } else if (longGlitch && (misfits > 0 || Math.abs(ticks) <= near)) { // and it stays suspicious while it falls
-            fits = sameAsBefore(ticks, slackTicks);
-        } else if (!longGlitch && Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
+        } else if (Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
             // after a glitch it must also have gone on about as before: half as fast to one and a half times as fast
             fits = glitch ? Math.abs(ticks - lastTicks - speed * loopS)
                     <= slackTicks * NEAR_ZERO_SHARE + Math.abs(speed) * loopS / 2 : jump <= slackTicks * NEAR_ZERO_SHARE + near;

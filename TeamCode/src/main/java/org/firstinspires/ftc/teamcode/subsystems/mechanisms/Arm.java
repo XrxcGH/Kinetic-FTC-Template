@@ -336,7 +336,7 @@ public class Arm {
      * was read before: the next count shows whether zero is still right.
      */
     private void noReading() {
-        ZERO.noReading();
+        ZERO.noReading(encoderWatch.sentTicksPerS(), encoderWatch.ticksPerS(RobotConstants.Mechanisms.Arm.KG));
         homing.noReading();
         bottomSwitch.noReading();
         encoderWatch.noReading();

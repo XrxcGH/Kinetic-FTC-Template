@@ -389,7 +389,7 @@ public class SilentHubTest {
         everyOutage(false);
     }
 
-    /** One failed read, or a few, while it moves: the hub kept its counts, so the move goes on. */
+    /** One failed read far from 0, or a few, while it moves: the hub kept its counts, so the move goes on. */
     @Test
     public void aGlitchDuringAMoveCostsNothing() {
         for (int which = 0; which < NAMES.length; which++) {
@@ -406,8 +406,8 @@ public class SilentHubTest {
                         double last = rig.position;
                         if (loops > 0) glitch(part, loops, false);
                         else lostRead(part);
-                        // at its bottom the count is about 0, and so is the count of a hub that started again
-                        if (loops == 0 && Math.abs(rig.position) < (which < 2 ? 1.5 : 10)) continue;
+                        // close to 0 a hub that started again shows the same count, so there it homes again to be sure
+                        if (loops == 0 && Math.abs(rig.position) < (which < 2 ? 3 : which < 4 ? 33 : 18)) continue;
                         for (int i = 0; i < 250; i++) {
                             loop(part);
                             assertTrue(name + ": homed", part.homed());
