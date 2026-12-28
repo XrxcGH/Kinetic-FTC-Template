@@ -5,6 +5,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** The rules of {@link EncoderWatch}, one at a time, with an encoder that stands still. */
@@ -117,31 +118,140 @@ public class EncoderWatchTest {
         }
     }
 
-    /** It sinks slowly while it is held: one count in every fifth loop. Returns the least volts in the last 2 seconds. */
-    private double sink(double at, double goal, double volts, int loops, EncoderWatch.Weight weight) {
+    /** Pushes until the watch only holds it. Returns the volts above the weight that it holds with. */
+    private double pause(double at, double goal, double volts, EncoderWatch.Weight weight) {
         for (int i = 0; i < 100 && watch.notice() == null; i++) loop(at, goal, volts, weight);
         assertNotNull(watch.notice());
-        double least = 99;
-        for (int i = 0; i < loops; i++) {
-            if (i % 5 == 0) ticks--;
-            double push = loop(at, goal, volts, weight);
-            if (i >= loops - 100) least = Math.min(least, push);
-        }
-        assertFalse(off);
-        return least;
+        return loop(at, goal, volts, weight);
     }
 
-    /** A lift that sinks gets more volts than kG says, step by step, but only up to a limit. */
+    /** It sinks this fast (degrees per second) while it is held. Returns the volts above the weight that hold it then. */
+    private double sink(double at, double goal, double volts, double speed, double seconds, EncoderWatch.Weight weight) {
+        pause(at, goal, volts, weight);
+        double from = ticks;
+        for (int i = 1; i <= seconds / LOOP; i++) {
+            ticks = from - Math.round(speed * TICKS * LOOP * i);
+            loop(at, goal, volts, weight);
+        }
+        double push = pause(at, goal, volts, weight);
+        assertFalse(off);
+        return push;
+    }
+
+    /** A lift that sinks gets more volts the faster it sinks, but only up to a limit, and not forever. */
     @Test
     public void aSinkingLiftGetsMoreVoltsUpToALimit() {
-        double more = sink(90, 170, 4, 1000, LIFT);
-        assertEquals(EncoderWatch.MAX_LOAD_VOLTS, more, 0.01);
+        watch.restart(false, true);
+        double slow = sink(90, 170, 2.9, 5, 0.3, LIFT);
+        assertTrue("slowly: " + slow, slow > 0.1 && slow < 0.8);
+        watch.restart(false, true);
+        pause(90, 170, 2.9, LIFT);
+        watch.noReading();
+        ticks -= 3000; // it moved while the hub was silent, and that is no speed
+        slow = sink(90, 170, 2.9, 5, 0.3, LIFT);
+        assertTrue("slowly after a silence: " + slow, slow > 0.1 && slow < 0.8);
+        watch.restart(false, true);
+        assertEquals(2.5, sink(90, 170, 2.9, 60, 1, LIFT), 0.01);
+        for (int i = 0; i < 6 / LOOP; i++) loop(90, 170, 2.9, LIFT);
+        assertEquals("6 s later", 2.5, pause(90, 170, 2.9, LIFT), 0.01);
+        for (int i = 0; i < 4 / LOOP; i++) loop(90, 170, 2.9, LIFT);
+        assertEquals("10 s later", 0, pause(90, 170, 2.9, LIFT), 0.01);
+    }
+
+    /** A dead encoder whose count shakes or drifts looks alive in every rule but one: it reaches no new ground. */
+    @Test
+    public void aCountThatOnlyShakesDoesNotKeepThePush() {
+        for (int loops = 0; loops < 3000 && !off; loops++) {
+            ticks = loops % 5 * 50; // four loops up, then back
+            loop(90, 170, 2, LIFT);
+        }
+        assertTrue("it pushed for " + pushed + " degrees", pushed > 0.3 * RANGE && pushed < 2 * RANGE);
+        off = false;
+        watch.restart(false, true);
+        assertEquals("a rehome starts again", 2, loop(90, 170, 2, LIFT), 1e-9);
+    }
+    /** A dead encoder that drifts slowly the right way: each count is new ground, but far too little of it. */
+    @Test
+    public void aSlowDriftDoesNotKeepThePush() {
+        for (int i = 0; i < 3000 && !off; i++) {
+            ticks += 10; // a push of 2 volts should give 200
+            loop(90, 170, 2, LIFT);
+        }
+        assertTrue("it pushed for " + pushed + " degrees", pushed > 0.3 * RANGE && pushed < 3 * RANGE);
+    }
+
+    /** A count that drifts down while the lift is held looks like a lift that sinks. The tries that this gives have an end. */
+    @Test
+    public void aDriftWhileItIsHeldDoesNotKeepThePush() {
+        for (double drift : new double[]{3, 10, 30}) { // ticks per loop
+            watch.restart(false, true);
+            for (int i = 0; i < 40 / LOOP; i++) {
+                if (i == 20 / LOOP) pushed = 0;
+                ticks -= drift;
+                loop(90, 170, 2, LIFT);
+            }
+            assertEquals("drift " + drift + ": after 20 s it only holds the weight", 0, pushed, 1e-6);
+        }
+    }
+
+    /** The pushes may have moved it up unseen. A goal below leads away from there, so nothing slows that move. */
+    @Test
+    public void theWayBackIsFree() {
+        for (int i = 0; i < 100; i++) loop(90, 170, 4, LIFT);
+        assertNotNull(watch.notice());
+        assertEquals(-4, loop(90, 10, 4, LIFT), 1e-9);
+    }
+
+    /** kI makes the push harder and harder, so it tries again: every 4 seconds, not later and later. */
+    @Test
+    public void aPushThatGrowsGetsATryEveryFewSeconds() {
+        int triesSeen = 0;
+        boolean before = true;
+        for (int i = 0; i < 40 / LOOP; i++) {
+            boolean pushes = Math.abs(loop(90, 170, 1 + i * LOOP / 21, LIFT)) > 0.01;
+            if (pushes && !before) triesSeen++;
+            before = pushes;
+        }
+        assertTrue(triesSeen + " tries", triesSeen >= 9 && triesSeen <= 13);
+    }
+
+    /** Until the encoder counted once, 0.3 volts are enough to switch it off. Less may be friction. */
+    @Test
+    public void aTinyPushOnTheStopDoesNotSwitchItOff() {
+        for (double volts : new double[]{0.2, 0.5}) {
+            watch.restart(true, true);
+            for (int i = 0; i < 40 / LOOP; i++) loop(0, 20, volts, LIFT);
+            assertEquals(volts + " V", volts > 0.3, off);
+        }
+    }
+
+    /** Ten ticks with a clear push prove the direction. Fewer, or a weak push, may be something that moves it. */
+    @Test
+    public void theRightWayNeedsAFewTicksWithAClearPush() {
+        double[][] cases = {{2, 5, 0}, {2, 30, 1}, {0.5, 30, 0}}; // volts, ticks, proven
+        for (double[] c : cases) {
+            watch.restart(false, false);
+            for (int i = 0; i < 6; i++) {
+                loop(90, 170, c[0], LIFT);
+                ticks += c[1] / 5;
+            }
+            assertEquals(c[0] + " V, " + c[1] + " ticks", c[2] > 0, watch.rightWay());
+        }
+    }
+
+    /** A pause of the whole program says little about the encoder. */
+    @Test
+    public void oneVerySlowLoopDoesNotPauseIt() {
+        loop(90, 170, 0.1, LIFT);
+        now += 4;
+        loop(90, 170, 0.1, LIFT);
+        assertNull(watch.notice());
     }
 
     /** An arm that got less volts than its weight, to be safe, sinks because of that. It is not heavier than kG says. */
     @Test
     public void anArmHeldWithLessVoltsLearnsNoWeight() {
-        double more = sink(60, 170, 0.3, 400, ARM);
+        double more = sink(60, 170, 0.3, 10, 0.4, ARM);
         assertTrue("it holds with " + more + " V more than the weight", more < 0);
     }
 

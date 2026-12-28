@@ -210,6 +210,33 @@ public class SavedZeroTest {
         }
     }
 
+    /** The same with slow loops, and an arm that falls: its counts run away from 0 faster and faster. */
+    @Test
+    public void anArmThatFallsAfterTheRestartDoesNotHideIt() {
+        for (double from = 250; from <= 1900; from += 150) {
+            for (double fall : new double[]{20, 60, 120, 240}) {
+                standAt(from);
+                zero.noReading();
+                assertSame(SavedZero.Check.WAIT, read(0.35, -10));
+                assertSame("from " + from + ", falls " + fall, SavedZero.Check.WAIT, read(0.1, -10 - fall));
+                assertSame("from " + from + ", falls " + fall, SavedZero.Check.LOST, read(0.1, -10 - 3 * fall));
+            }
+        }
+    }
+
+    /** One lost reading takes the SDK 250 ms. A longer silence is no glitch: the hub may have started again. */
+    @Test
+    public void aLongSilenceIsNotOneLostReading() {
+        standAt(1900);
+        zero.noReading();
+        assertSame("it went on", SavedZero.Check.GOOD, read(0.35, 1700));
+        for (double silence : new double[]{0.45, 1}) {
+            standAt(1900);
+            zero.noReading();
+            assertSame(silence + " s", SavedZero.Check.LOST, read(silence, 1700));
+        }
+    }
+
     @Test
     public void betweenTwoOpModesItMustStayInPlace() {
         standAt(1000);
@@ -217,6 +244,8 @@ public class SavedZeroTest {
         assertFalse(zero.carryOver(1400, SLACK));
         standAt(150);
         assertFalse("0 is suspicious", zero.carryOver(0, SLACK));
+        standAt(150);
+        assertFalse("and so is a count beside it", zero.carryOver(2, SLACK));
         assertFalse("and forgotten", zero.known());
     }
 
@@ -225,6 +254,16 @@ public class SavedZeroTest {
     public void itsSpeedSaysHowFarACoastCanGo() {
         standAt(1060);
         for (double at = 710; at > -400; at -= 350) assertSame("at " + at, SavedZero.Check.GOOD, read(0.1, at, 0));
+    }
+
+    /** Its real speed says how far one loop can go, and not a multiple of it that would hide a restart. */
+    @Test
+    public void aSlowMechanismCannotJumpToZero() {
+        standAt(100);
+        for (double at = 110; at <= 150; at += 10) assertSame(SavedZero.Check.GOOD, read(0.02, at));
+        assertSame(SavedZero.Check.WAIT, read(0.02, 0, 500));
+        standAt(2200);
+        assertSame("a pause of 2 s explains no jump either", SavedZero.Check.WAIT, read(2, 0));
     }
 
     /** The hub started again, and the mechanism then moves away from 0: the counts fit no better while it goes on. */

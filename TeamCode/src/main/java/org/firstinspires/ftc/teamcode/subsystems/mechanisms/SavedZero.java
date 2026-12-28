@@ -161,7 +161,7 @@ final class SavedZero {
         boolean fits;
         if (Double.isNaN(lastS)) {
             fits = stillFits(ticks, slackTicks);
-        } else if (longGlitch && Math.abs(ticks) <= near * (misfits + 1)) {
+        } else if (longGlitch && (misfits > 0 || Math.abs(ticks) <= near)) { // and it stays suspicious while it falls
             fits = sameAsBefore(ticks, slackTicks);
         } else if (!longGlitch && Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
             // after a glitch it must also have gone on about as before: half as fast to one and a half times as fast
