@@ -145,7 +145,7 @@ So **check the encoders on blocks before the first auto**: in TeleOp, hold the l
 
 With loops of 250 ms, expect 4 ft on a straight leg, 7 ft on a diagonal or turning leg, and 10 ft with swapped cables. An X-drive goes about half as far again, and with swapped cables up to 17 ft on a turning leg. The checks also compare with the top wheel speed in `kinetic.project.json`: when that is twice the real one, they come late or not at all.
 
-A wheel that stops counting is named after about 1 ft in most cases, also when two or three stop together. When every wheel that drives on this leg stops counting at once, the code cannot tell it from a robot that pushes on a wall, so **the auto does not stop**. Be ready to press STOP.
+A wheel that stops counting is named after about 1 ft in most cases, also when two on the same side or at the same end stop together. When three wheels stop counting, or two that are diagonal to each other, or every wheel that drives on this leg, it looks the same as a healthy robot at a wall, where some wheels slip and the others stand still. So **the auto does not stop** then. Be ready to press STOP. At a wall, a healthy robot can still be stopped by mistake when both wheels of one side slip and the other side stands still.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 

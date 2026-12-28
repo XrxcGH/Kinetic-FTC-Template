@@ -54,10 +54,11 @@ public class DriveEncoderLocalizer extends Localizers.Base {
      */
     private static final double OTHERS_ROLL_IN = 6;
     /**
-     * How far a single other wheel rolls while this one has power and does not count at all, also when it counted before:
-     * two or three encoders can fail together.
+     * How far two other wheels roll while this one has power and does not count at all, when {@link #OTHERS_ROLL_IN} sees
+     * nothing because two encoders failed together. One of the two is the wheel diagonal to this one: at a wall, a healthy
+     * robot can slip with one wheel or with one diagonal pair.
      */
-    private static final double ONE_ROLLS_IN = 6;
+    private static final double TWO_ROLL_IN = 6;
     /** Less than this (inches) that a wheel did not count leaves the pose right. */
     private static final double SOME_ROLL_IN = 1;
     /** This far is a warning for the log at the end of an auto. */
@@ -270,21 +271,23 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             } else if (p >= STUCK_POWER) {
                 stuckMs[i] += dtMs;
             }
-            double most = 0, second = 0, driven = 0;
+            double most = 0, second = 0, driven = 0, diagonal = 0;
             for (int j = 0; j < wheels.length; j++) {
                 double r = j == i ? 0 : Math.abs(rolled[j]);
                 second = Math.max(second, Math.min(most, r));
                 most = Math.max(most, r);
-                if (j != i) driven = Math.max(driven, rolled[j] * Math.signum(wheels[j].power()));
+                double withMotor = rolled[j] * Math.signum(wheels[j].power());
+                if (j == 3 - i) diagonal = withMotor;
+                else if (j != i) driven = Math.max(driven, withMotor);
             }
             double others = p < least ? 0 : wheels.length == 2 ? most : second;
             if (rolled[i] == 0) othersRolled[i] += others;
-            standing[i] = rolled[i] == 0 ? standing[i] + (p < least ? 0 : driven) : 0;
+            standing[i] = rolled[i] == 0 ? standing[i] + (p < least ? 0 : Math.max(0, Math.min(driven, diagonal))) : 0;
             // on another motor's port it may count a little, although the other three wheels say that this one rolls
             double says = Math.min(others, Math.abs(asTheOthersSay(i)));
             missing[i] = Math.max(0, missing[i] + says - 10 * Math.abs(rolled[i]));
             if (othersRolled[i] >= SOME_ROLL_IN || missing[i] >= SOME_ROLL_IN) stuckOnly = false;
-            if (encoderProblem == null && (missing[i] >= OTHERS_ROLL_IN || standing[i] >= ONE_ROLLS_IN
+            if (encoderProblem == null && (missing[i] >= OTHERS_ROLL_IN || standing[i] >= TWO_ROLL_IN
                     || !counted[i] && stuckMs[i] >= STUCK_MS)) {
                 encoderProblem = "the encoder of " + wheels[i].name() + " does not count; check its encoder cable";
                 stuckOnly = othersRolled[i] < SOME_ROLL_IN && missing[i] < SOME_ROLL_IN;

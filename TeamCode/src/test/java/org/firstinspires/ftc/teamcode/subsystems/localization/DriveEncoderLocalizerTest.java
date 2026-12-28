@@ -372,7 +372,9 @@ public class DriveEncoderLocalizerTest {
                     drive(b, 20, speed * move[0], speed * move[1], 0);
                     for (int w = 0; w < 4; w++) b.wheels[w].unplugged = (dead >> w & 1) == 1;
                     drive(b, (int) (12 / speed), speed * move[0], speed * move[1], 0); // 9.6 in
-                    assertTrue("wheels " + dead + ": " + b.loc.status(), b.loc.poseLost());
+                    // three wheels, or the two of a diagonal, can also be a healthy robot at a wall
+                    boolean likeAWall = Integer.bitCount(dead) == 3 || dead == 6 || dead == 9;
+                    assertEquals("wheels " + dead + ": " + b.loc.status(), !likeAWall, b.loc.poseLost());
                 }
             }
         }
@@ -617,6 +619,22 @@ public class DriveEncoderLocalizerTest {
                 b.loop();
             }
             assertEquals("drive encoders and the hub IMU", b.loc.status());
+        }
+    }
+
+    /** A healthy robot pushes on a wall: one wheel or one diagonal pair slips, and the others stand still. */
+    @Test
+    public void wheelsThatSlipAtAWallDoNotStopAnAuto() {
+        for (int slips : new int[]{1, 2, 4, 8, 6, 9}) { // each bit is a wheel
+            Bot b = new Bot("mecanum", 4, null);
+            drive(b, 20, 0.8, 0, 0);
+            b.powered = false;
+            b.power(0.6);
+            for (int i = 0; i < 150; i++) {
+                for (int w = 0; w < 4; w++) if ((slips >> w & 1) == 1) b.wheels[w].roll(0.6);
+                b.loop();
+            }
+            assertFalse("wheels " + slips + ": " + b.loc.status(), b.loc.poseLost());
         }
     }
 

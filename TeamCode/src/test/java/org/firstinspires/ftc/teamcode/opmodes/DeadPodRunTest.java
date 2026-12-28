@@ -295,7 +295,7 @@ public class DeadPodRunTest {
     @Test
     public void theReasonStaysAndTeleOpGetsNoWrongPose() {
         driveEncoders = true;
-        for (int dead = 1; dead <= 3; dead++) {
+        for (int dead = 1; dead <= 2; dead++) { // three look like a healthy robot at a wall
             again("mecanum", 90);
             start("driveEncoders");
             run(0.4);
