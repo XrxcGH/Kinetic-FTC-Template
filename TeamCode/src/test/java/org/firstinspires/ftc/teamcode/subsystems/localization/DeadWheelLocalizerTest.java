@@ -17,7 +17,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The dead-wheel localizers end to end with fake encoders and a fake IMU, using RobotConstants' default geometry
+ * The dead-wheel localizers end to end with fake encoders and a fake IMU, using ExampleConstants' geometry
  * (the resolved ticks per inch, pod positions): pose, velocity, setPose, the pose source view, and a vision
  * correction.
  */

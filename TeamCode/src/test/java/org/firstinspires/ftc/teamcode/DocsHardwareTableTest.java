@@ -47,7 +47,8 @@ public class DocsHardwareTableTest {
         assertEquals("Constants in the table against RobotConstants.Hardware",
                 new TreeSet<String>(code.keySet()), new TreeSet<String>(doc.keySet()));
         for (Map.Entry<String, String> e : code.entrySet()) {
-            assertEquals("The name of " + e.getKey(), e.getValue(), doc.get(e.getKey()));
+            assertEquals("The name of " + e.getKey() + TemplateAssets.SET_NUMBER, e.getValue(),
+                    doc.get(e.getKey()));
         }
     }
 

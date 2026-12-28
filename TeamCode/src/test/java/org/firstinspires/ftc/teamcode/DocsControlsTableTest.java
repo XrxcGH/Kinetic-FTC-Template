@@ -30,13 +30,14 @@ public class DocsControlsTableTest {
                 new TreeSet<String>(code.keySet()), new TreeSet<String>(doc.keySet()));
         for (Map.Entry<String, Object> e : code.entrySet()) {
             Object value = e.getValue();
+            String message = "Default of " + e.getKey() + TemplateAssets.SET_NUMBER;
             String cell = doc.get(e.getKey());
             if (value instanceof Double) {
-                assertEquals("Default of " + e.getKey(), (Double) value, Double.parseDouble(cell), 1e-9);
+                assertEquals(message, (Double) value, Double.parseDouble(cell), 1e-9);
             } else if (value instanceof Integer) {
-                assertEquals("Default of " + e.getKey(), (int) (Integer) value, Integer.parseInt(cell));
+                assertEquals(message, (int) (Integer) value, Integer.parseInt(cell));
             } else {
-                assertEquals("Default of " + e.getKey(), String.valueOf(value), cell);
+                assertEquals(message, String.valueOf(value), cell);
             }
         }
     }

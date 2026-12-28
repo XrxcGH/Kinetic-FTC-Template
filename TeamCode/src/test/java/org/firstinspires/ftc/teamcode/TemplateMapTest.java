@@ -423,9 +423,11 @@ public class TemplateMapTest {
     public void theProjectAndRobotConstantsAgreeOnTheDrive() {
         assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, Object> robot = TemplateAssets.obj(project.get("robot"));
-        assertEquals("wheel diameter", RobotConstants.Drive.WHEEL_DIAMETER_IN, num(robot.get("wheelDiameterIn")), EPS);
+        assertEquals("wheel diameter" + TemplateAssets.SET_NUMBER, RobotConstants.Drive.WHEEL_DIAMETER_IN,
+                num(robot.get("wheelDiameterIn")), EPS);
         Map<String, Object> motor = TemplateAssets.obj(robot.get("motor"));
-        assertEquals("gear ratio", RobotConstants.Drive.GEAR_RATIO, num(motor.get("gearRatio")), EPS);
+        assertEquals("gear ratio" + TemplateAssets.SET_NUMBER, RobotConstants.Drive.GEAR_RATIO,
+                num(motor.get("gearRatio")), EPS);
     }
 
     // ------------------------------------------------------------------------------------------------ hardware
@@ -436,7 +438,8 @@ public class TemplateMapTest {
         Map<String, String> names = hardwareNames();
         Map<String, Object> hardware = TemplateAssets.obj(manifest.get("hardware"));
         for (Map.Entry<String, Object> e : hardware.entrySet()) {
-            assertTrue("hardware." + e.getKey() + " = " + e.getValue() + " is a RobotConstants.Hardware name",
+            assertTrue("hardware." + e.getKey() + " = " + e.getValue() + " is a RobotConstants.Hardware name"
+                    + TemplateAssets.SET_NUMBER,
                     names.containsValue(e.getValue()));
         }
     }
@@ -449,7 +452,7 @@ public class TemplateMapTest {
         Set<String> listed = new HashSet<String>();
         for (Object v : hardware.values()) listed.add((String) v);
         for (Map.Entry<String, String> e : hardwareNames().entrySet()) {
-            assertTrue("RobotConstants.Hardware." + e.getKey() + " is in the hardware map",
+            assertTrue("RobotConstants.Hardware." + e.getKey() + " is in the hardware map" + TemplateAssets.SET_NUMBER,
                     listed.contains(e.getValue()));
         }
         for (String role : new String[]{"frontLeft", "frontRight", "backLeft", "backRight", "imu", "pinpoint", "otos",
