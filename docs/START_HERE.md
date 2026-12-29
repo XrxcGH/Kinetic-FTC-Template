@@ -199,5 +199,5 @@ These numbers come from our simulation, not from a real robot. Watch for these c
 | An encoder count drifts or jumps, because its cable is damaged. The lift can push on its stop the whole time, and the arm can fall over. | Press STOP when a mechanism moves past its goal, and replace the cable. |
 | The turret's zero is set while it does not face forward. The turret then turns to wrong angles, and it can hit its end stop. | Point it forward before the first INIT, and check the `Turret` line. |
 | The intake jams. Its motor is not watched. | Press eject or STOP. |
-| The intake's distance sensor stops answering. `Held` stays 0 with a piece in the intake, INTAKE does not end by itself, and in STOW the rollers do not hold the piece. | Check the sensor's cable. Then turn the robot off and on, because the sensor may stay silent until then. |
+| The intake's distance sensor stops answering. `Held` stays 0 with a piece in the intake, INTAKE does not end by itself, and in STOW the rollers stop holding the piece after about 0.5 seconds. | Check the sensor's cable. Then turn the robot off and on, because the sensor may stay silent until then. |
 | The encoder of a turret fails while a driver turns it. It can reach its end stop and push there for up to 0.4 seconds. | Let go of the stick, and check its encoder cable. |

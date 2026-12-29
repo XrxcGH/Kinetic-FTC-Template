@@ -39,7 +39,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 - [ ] **3.2** With drive encoders (`Localizer.TYPE` is `driveEncoders`), still on blocks: START "TeleOp" and hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The Localizer line shows no error: ____
   This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 10 ft (an X-drive 17 ft) before it notices them.
   > **STOP** if it shows an error. Put every encoder cable on the same port number as its motor, press INIT, and do this step again. If all cables are right, see step 7 of [Before anything moves](START_HERE.md#before-anything-moves). Do not run an auto before it passes.
-- [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
+- [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly (a tank drive: only forward and back, because the left stick does nothing to the side)
   You should see: the robot goes where the left stick points.
   If not: press the reset heading button (Back by default) with the robot facing away from you, and try again. Then repeat step 6 of [Before anything moves](START_HERE.md#before-anything-moves), because two motors can be plugged into each other's ports. If step 6 passes, look at the wheels of a mecanum: seen from above, their rollers must form an [X](HARDWARE.md#mecanum-wheels).
 - [ ] **3.4** Turn in place both ways: the right stick turns the robot the way it is pushed
@@ -53,7 +53,8 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 ## 4. Localizer
 
 - [ ] **4.1** Push the robot forward 24 in by hand. The pose on the Driver Station reads about ____ in forward
-- [ ] **4.2** Turn the robot a half turn by hand. The heading reads about ____ degrees
+- [ ] **4.2** Turn the robot a quarter turn to the left by hand, in about 1 second. The heading rises by about 90 degrees (after 180 it goes on at -180). It rose by ____
+  > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With another sensor, check how it is mounted.
 - [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
 
 ## 5. Autonomous
