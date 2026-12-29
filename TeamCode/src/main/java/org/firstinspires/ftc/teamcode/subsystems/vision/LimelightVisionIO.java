@@ -30,29 +30,39 @@ import java.util.concurrent.BlockingQueue;
  * radians in the FTC field frame (origin at the field center).
  *
  * <p>The SDK driver polls the Limelight on its own thread; {@link #updateInputs} only reads the newest result.
- * {@code updateRobotOrientation} is a request too, and it waits up to 15 seconds for an answer. In the OpMode's loop the
- * motors would keep their last power for that long, so the headings go out on a thread of their own.
+ * {@code pipelineSwitch} and {@code updateRobotOrientation} are requests too, and each waits up to 15 seconds for an
+ * answer. In the OpMode the motors would keep their last power for that long, so they go out on a thread of their own.
+ * While the camera does not take the headings, there is no MegaTag2 pose: it would use an old heading.
  */
 public final class LimelightVisionIO implements VisionIO {
     /** Inches per meter. */
     private static final double IN_PER_M = 1 / 0.0254;
     /** A result older than this (milliseconds) shows as STALE. */
     private static final double STALE_MS = 1000;
+    /** The camera took its last heading longer ago than this (milliseconds): the heading it uses is old. */
+    private static final double HEADING_OLD_MS = 250;
 
     private final Limelight3A limelight;
-    private long lastStamp = Long.MIN_VALUE;
+    private final int pipeline = RobotConstants.Vision.PIPELINE;
+    /** The camera's own time of the newest picture, and when the picture came here. */
+    private double lastPicture;
+    private long receivedNanos = System.nanoTime();
     /** MegaTag2 takes the heading it is given; without one, MegaTag1 measures it from the tags. */
     private boolean headingGiven;
+    /** When the camera last took a heading. */
+    private volatile long headingTakenNanos = System.nanoTime() - (long) (HEADING_OLD_MS * 1e6);
     /** Holds only the newest heading (degrees) until the thread sends it. */
     private final BlockingQueue<Double> newestHeading = new ArrayBlockingQueue<Double>(1);
     private volatile boolean stopped;
-    private final Thread headingSender = new Thread("Limelight heading") {
+    private final Thread sender = new Thread("Limelight requests") {
         @Override
         public void run() {
+            boolean switched = false;
             while (!stopped) {
                 try {
+                    if (!switched) switched = limelight.pipelineSwitch(pipeline);
                     double deg = newestHeading.take(); // waits for the next one
-                    if (!stopped) limelight.updateRobotOrientation(deg);
+                    if (!stopped && limelight.updateRobotOrientation(deg)) headingTakenNanos = System.nanoTime();
                 } catch (InterruptedException e) {
                     return; // the OpMode ended
                 } catch (RuntimeException e) {
@@ -75,10 +85,9 @@ public final class LimelightVisionIO implements VisionIO {
     public LimelightVisionIO(Limelight3A limelight) {
         if (limelight == null) throw new IllegalArgumentException("LimelightVisionIO needs a Limelight3A");
         this.limelight = limelight;
-        limelight.pipelineSwitch(RobotConstants.Vision.PIPELINE);
         limelight.start();
-        headingSender.setDaemon(true);
-        headingSender.start();
+        sender.setDaemon(true);
+        sender.start();
     }
 
     @Override
@@ -94,21 +103,27 @@ public final class LimelightVisionIO implements VisionIO {
         boolean running = limelight.isRunning();
         inputs.connected = running && limelight.isConnected();
         LLResult r = limelight.getLatestResult();
-        if (r == null) {
+        boolean otherPipeline = r != null && r.getPipelineIndex() != pipeline; // until the camera has switched
+        if (r == null || otherPipeline) {
             inputs.clearTarget();
             inputs.fresh = false;
-            inputs.status = !running ? "STOPPED" : !inputs.connected ? "DISCONNECTED" : "NO_TAGS";
+            inputs.status = !running ? "STOPPED" : !inputs.connected ? "DISCONNECTED"
+                    : otherPipeline ? "OTHER_PIPELINE" : "NO_TAGS";
             return;
         }
-        long stamp = r.getControlHubTimeStamp();
-        inputs.fresh = stamp != lastStamp && stamp != 0;
-        lastStamp = stamp;
-
-        double staleMs = r.getStaleness();
+        // the driver's own time stamps say when an answer came, also when the picture in it is an old one
+        long now = System.nanoTime();
+        double picture = r.getTimestamp();
+        inputs.fresh = picture != lastPicture;
+        if (inputs.fresh) {
+            lastPicture = picture;
+            receivedNanos = now - r.getStaleness() * 1000000;
+        }
+        double staleMs = (now - receivedNanos) / 1e6;
         double latency = r.getCaptureLatency() + r.getTargetingLatency();
         inputs.latencyMs = latency;
         inputs.captureAgeMs = latency + staleMs;
-        inputs.captureNanos = System.nanoTime() - (long) (inputs.captureAgeMs * 1e6);
+        inputs.captureNanos = receivedNanos - (long) (latency * 1e6);
         inputs.pipeline = r.getPipelineIndex();
 
         inputs.clearTarget();
@@ -127,7 +142,8 @@ public final class LimelightVisionIO implements VisionIO {
         }
 
         int poseTags = r.getBotposeTagCount();
-        if (inputs.valid && poseTags > 0) {
+        boolean headingOld = headingGiven && now - headingTakenNanos >= HEADING_OLD_MS * 1e6;
+        if (inputs.valid && poseTags > 0 && !headingOld) {
             Pose3D pose = headingGiven ? r.getBotpose_MT2() : r.getBotpose();
             Position p = pose == null ? null : pose.getPosition();
             YawPitchRollAngles o = pose == null ? null : pose.getOrientation();
@@ -142,6 +158,7 @@ public final class LimelightVisionIO implements VisionIO {
                     inputs.x = x;
                     inputs.y = y;
                     inputs.headingRad = heading;
+                    inputs.headingMeasured = !headingGiven;
                     inputs.frame = "ftc";
                     inputs.poseTagCount = poseTags;
                     double dist = r.getBotposeAvgDist();
@@ -156,13 +173,13 @@ public final class LimelightVisionIO implements VisionIO {
             }
         }
         inputs.status = !running ? "STOPPED" : !inputs.connected ? "DISCONNECTED" : staleMs > STALE_MS ? "STALE"
-                : inputs.valid ? "OK" : "NO_TAGS";
+                : !inputs.valid ? "NO_TAGS" : headingOld ? "NO_HEADING" : "OK";
     }
 
     @Override
     public void stop() {
         stopped = true;
-        headingSender.interrupt();
+        sender.interrupt();
         limelight.stop();
     }
 

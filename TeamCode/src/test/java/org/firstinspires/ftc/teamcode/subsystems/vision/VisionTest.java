@@ -468,6 +468,55 @@ public class VisionTest {
         assertEquals(localizer.pose()[0], vision.estimator().x(), 0.01);
     }
 
+    /**
+     * A Limelight gives the robot's own heading back, one to five loops late. It works out the position from that, with a tag
+     * 70 inches away, so the position is wrong too while the robot turns. The robot drives 72 inches and turns 180 degrees on
+     * the way, and then it stands for a second. The camera corrects the position, and it must not turn or shift the pose.
+     */
+    @Test
+    public void aLateHeadingThatTheCameraWasGivenDoesNotTurnThePose() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        camera.headingMeasured = false;
+        for (int late = 1; late <= 5; late++) {
+            localizer = new FakeLocalizer();
+            vision = new Vision(camera, Vision.LIMELIGHT, localizer).frame("ftc");
+            double[] given = new double[171];
+            double heading = Math.PI / 2;
+            localizer.setPose(0, -39, heading); // 3 inches wrong
+            vision.resetPose(0, -39, heading);
+            for (int i = 0; i <= 170; i++) {
+                // the turn starts and stops smoothly, with 140 degrees per second in the middle
+                double turn = i <= 100 ? -Math.PI * Math.PI / 200 * Math.sin(Math.PI * i / 100) : 0;
+                heading += turn;
+                localizer.device[1] += i > 0 && i <= 120 ? 0.6 : 0;
+                localizer.device[2] += turn;
+                given[i] = localizer.device[2];
+                double old = given[Math.max(0, i - late)];
+                camera.see(70 * Math.sin(old - given[i]), -36 + 0.6 * Math.min(i, 120), old, i * 20 * MS, 40, 3, 4);
+                loop(i * 20);
+                // 30 degrees per second for one loop are 0.7 inches at 70 inches, and more while the turn slows down
+                assertEquals(late + " loops late", 0, localizer.device[0], late);
+            }
+            loop(171 * 20);
+            assertEquals(late + " loops late", Math.toDegrees(heading), Math.toDegrees(localizer.device[2]), 0.01);
+            assertEquals(late + " loops late", 36, localizer.device[1], 0.5);
+        }
+    }
+
+    /** Two camera poses before the localizer's next update: the second one replaces the first. */
+    @Test
+    public void twoCameraPosesInOneLoopDoNotAddUp() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        odometryOnly(0, 100);
+        for (long t = 110; t <= 120; t += 10) {
+            camera.see(4, 0, 0, (t - 20) * MS, 30, 12);
+            vision.update(t * MS);
+        }
+        double fused = vision.estimator().x();
+        localizer.update(130);
+        assertEquals(fused, localizer.pose()[0], EPS);
+    }
+
     /** Average distance (in) from the true place on a 40 in/s drive back and forth with odometry noise, 25 frames a second. */
     private double averageError(int seed) {
         localizer = new FakeLocalizer();

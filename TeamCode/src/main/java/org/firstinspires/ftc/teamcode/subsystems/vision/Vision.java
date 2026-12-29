@@ -44,8 +44,8 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
  * correction path. The
  * trust settings are read every loop, so they can be tuned while running: odometry trust from
  * {@code FUSION_ODOMETRY_XY_STD_DEV_IN} and {@code FUSION_ODOMETRY_HEADING_STD_DEV_DEG}, vision trust from
- * {@code FUSION_XY_STD_DEV_IN} and {@code FUSION_HEADING_STD_DEV_DEG}, and the frame age limit from
- * {@code MAX_FRAME_AGE_MS}.
+ * {@code FUSION_XY_STD_DEV_IN} and {@code FUSION_HEADING_STD_DEV_DEG} (only for a heading that the camera measured), and
+ * the frame age limit from {@code MAX_FRAME_AGE_MS}.
  *
  * <p>Publishes through {@code Kinetic.vision("Vision")}: valid, tx, ty, ta, tags, tagCount, the robot pose
  * ("Field/Vision", FTC frame), stdDevs, captureAgeMs, latencyMs, pipeline, and status; and through the estimator
@@ -65,6 +65,16 @@ public final class Vision {
     private static final long FAILED_AFTER_NANOS = 1000000000L;
     /** A camera pose this far outside the field (inches) is wrong. Near a wall, a good one can be a few inches outside. */
     private static final double FIELD_MARGIN_IN = 6;
+    /**
+     * For a heading that the camera did not measure: so little trust that it changes nothing. It is the robot's own
+     * heading, a little late, and would turn the pose in each turn of the robot.
+     */
+    private static final double NO_TRUST_DEG = 1e9;
+    /**
+     * A Limelight works out the position from the heading it was given. While the robot turns, that heading is late, and the
+     * position is wrong too: so its poses are not used in a faster turn than this (degrees per second).
+     */
+    private static final double LIMELIGHT_SPIN_DEG_PER_S = 30;
     /** Every backend id {@code RobotConstants.Vision.BACKEND} accepts. */
     public static final String[] BACKENDS = {LIMELIGHT, WEBCAM};
 
@@ -170,6 +180,7 @@ public final class Vision {
         estimator = new KineticPoseEstimator(FUSED_NAME).visionFrame(inputs.frame);
         // the same field size as the autos: with another one, a perfect camera pose would move the robot
         estimator.fieldBounds(fieldSizeIn / 2, fieldSizeIn / 2, FIELD_MARGIN_IN);
+        if (LIMELIGHT.equals(backend)) estimator.maxSpinDegPerSec(LIMELIGHT_SPIN_DEG_PER_S);
         out = Kinetic.vision(NAME).inInches().poseDegrees(false).frame(inputs.frame);
     }
 
@@ -269,7 +280,7 @@ public final class Vision {
                 RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN,
                 Math.toRadians(RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG));
         estimator.visionStdDevs(RobotConstants.Vision.FUSION_XY_STD_DEV_IN, RobotConstants.Vision.FUSION_XY_STD_DEV_IN,
-                Math.toRadians(RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG));
+                Math.toRadians(inputs.headingMeasured ? RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG : NO_TRUST_DEG));
         estimator.maxAgeMs(RobotConstants.Vision.MAX_FRAME_AGE_MS);
 
         estimator.addOdometry(pose[0], pose[1], pose[2], nowNanos);

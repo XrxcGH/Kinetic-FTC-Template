@@ -20,11 +20,15 @@ public interface VisionIO {
     final class Inputs {
         /** True while the camera answers (a Limelight that sends results, a webcam that is streaming). */
         public boolean connected;
-        /** One word for the app's vision card: STARTING, OK, NO_TAGS, STALE, DISCONNECTED, STOPPED, or ERROR. */
+        /**
+         * One word for the app's vision card: STARTING, OK, NO_TAGS, STALE, DISCONNECTED, STOPPED, or ERROR. A Limelight
+         * also says NO_HEADING: it sees tags, but it does not take the robot's heading, so there is no pose. And
+         * OTHER_PIPELINE: it did not switch to {@code RobotConstants.Vision.PIPELINE} yet, so its pictures are not used.
+         */
         public String status = "STARTING";
         /** True when the camera sees at least one tag in its newest result. */
         public boolean valid;
-        /** True when the newest result arrived since the last loop (a new frame, not the one already read). */
+        /** True when the newest result has a new picture, which counts once: not the one already read. */
         public boolean fresh;
 
         /** The ids of the tags in view; only the first {@link #tagIdCount} entries are set. */
@@ -49,6 +53,8 @@ public interface VisionIO {
         public double y;
         /** The robot's field heading in radians, counterclockwise, in {@link #frame}. */
         public double headingRad;
+        /** False when {@link #headingRad} is only the heading that the robot gave the camera, so it says nothing new. */
+        public boolean headingMeasured = true;
         /** The field frame of the pose: "ftc" (field center origin), the frame both cameras report in. */
         public String frame = "ftc";
         /** How many tags the pose is based on. */
