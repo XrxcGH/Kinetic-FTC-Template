@@ -407,7 +407,8 @@ public class Turret {
     public String notice() {
         String notice = problem == null ? encoderWatch.notice() : null;
         return notice == null ? null : notice.replace(REHOME, "press STOP, turn the turret to face forward, press INIT, and "
-                + holdRehome());
+                + holdRehome() + ". A zero set at the wrong angle is worse than a turret that is off. In a match, a button for "
+                + "the other direction may still turn it");
     }
 
     /** What to do with the rehome button at INIT, also when no button has that job. */

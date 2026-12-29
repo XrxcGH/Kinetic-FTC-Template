@@ -953,6 +953,23 @@ public class DeadEncoderTest {
         assertNull(turret.notice());
     }
 
+    /** Something held the turret. In a match nobody can turn it by hand, but a button for the other direction frees it. */
+    @Test
+    public void aTurretThatWasHeldComesBackTheOtherWay() {
+        Turret turret = turretAt(60);
+        real.jammed = true;
+        turret.aim(80);
+        run(turret, 8);
+        String note = turret.notice();
+        assertTrue(note, note.contains("In a match, a button for the other direction may still turn it"));
+        assertTrue(note, note.contains("A zero set at the wrong angle is worse"));
+        real.jammed = false;
+        turret.aim(0);
+        run(turret, 3);
+        assertEquals(0, turret.position(), 2);
+        assertNull(turret.notice());
+    }
+
     /** Five presses at 25 degrees would move both limits by 125 degrees. INIT with the turret forward starts over. */
     @Test
     public void smallCorrectionsOfTheZeroDoNotAddUp() {

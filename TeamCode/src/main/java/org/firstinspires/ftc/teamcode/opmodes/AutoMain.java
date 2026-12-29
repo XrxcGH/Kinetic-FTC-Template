@@ -74,6 +74,8 @@ public class AutoMain extends KineticAutoOpMode {
     private String defaultAutoProblem;
     /** True once the mechanisms were told to hold still because the auto ended with an error. */
     private boolean holding;
+    /** True once the pose was lost after START. A sensor that answers again does not know how the robot moved meanwhile. */
+    private boolean poseLost;
     /** The exception that stopped the robot after START, shown every loop; else null. */
     private String codeProblem;
 
@@ -162,7 +164,8 @@ public class AutoMain extends KineticAutoOpMode {
             r.start(RobotState.Mode.AUTO);
         }
         r.update();
-        if (!holding && (r.localizer().poseLost() || KineticAuto.STATUS_ERROR.equals(KineticAuto.status()))) {
+        poseLost |= r.localizer().poseLost();
+        if (!holding && (poseLost || KineticAuto.STATUS_ERROR.equals(KineticAuto.status()))) {
             holding = true;
             r.superstructure().holdStill();
         }
@@ -175,7 +178,7 @@ public class AutoMain extends KineticAutoOpMode {
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Superstructure", s.superstructure);
         TeleOpMain.addProblem(telemetry, r);
-        if (r.localizer().poseLost()) {
+        if (poseLost) {
             telemetry.addLine("The robot does not know where it is, so the auto stopped the drive. "
                     + "The mechanisms hold still.");
         }
@@ -185,7 +188,7 @@ public class AutoMain extends KineticAutoOpMode {
     @Override
     protected void onStop() {
         if (robot == null) return;
-        if (started && codeProblem == null && !robot.localizer().poseLost()) {
+        if (started && codeProblem == null && !poseLost) {
             RobotState s = robot.state();
             PoseHandoff.save(s.x, s.y, s.headingRad, KineticCommands.nowS());
         } else {

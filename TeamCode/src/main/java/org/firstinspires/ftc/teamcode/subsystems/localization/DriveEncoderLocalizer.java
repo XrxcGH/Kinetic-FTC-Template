@@ -128,7 +128,8 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     /** Per wheel: the speed its motor asks for, the speed it has, and for how long it may still roll by itself. */
     private final double[] askedInPerS = new double[4], inPerS = new double[4], freeMs = new double[4];
 
-    private double wheelTurn, imuTurn, slipTurn, turnCheckMs;
+    /** The turn that the wheels and the IMU made, how much of it is slip, and how far the IMU turned with the wheels. */
+    private double wheelTurn, imuTurn, slipTurn, agreedTurn, turnCheckMs;
     /** Whether the IMU followed the wheels once, and when it first did not since then. */
     private boolean imuWorked;
     private double unseenMs = Double.NaN;
@@ -387,7 +388,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         encoderProblem = null;
         imuProblem = null;
         unseenMs = Double.NaN;
-        wheelTurn = imuTurn = slipTurn = 0;
+        wheelTurn = imuTurn = slipTurn = agreedTurn = 0;
         for (double[] sum : new double[][]{stuckMs, othersRolled, missing, standing, standingLong}) Arrays.fill(sum, 0);
         for (int m = 0; m < MOVES; m++) {
             for (int i = 0; i < 4; i++) {
@@ -407,12 +408,13 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private void checkImu(double byWheels, double byImu, double nowMs) {
         wheelTurn += byWheels;
         imuTurn += byImu;
+        agreedTurn += byImu * Math.signum(byWheels);
         if (turnRadiusIn > 0) slipTurn += (corners[FL] + corners[FR] - corners[BL] - corners[BR]) / 4 / turnRadiusIn;
         double turn = Math.abs(wheelTurn) - Math.abs(slipTurn);
         boolean enough = turn >= TURN_CHECK_RAD;
         double followed = imuTurn * Math.signum(wheelTurn);
         if (followed >= MIN_IMU_SHARE * turn) {
-            if (Math.min(followed, Math.abs(wheelTurn)) >= FOLLOWS_RAD) {
+            if (Math.min(agreedTurn, Math.min(followed, Math.abs(wheelTurn))) >= FOLLOWS_RAD) {
                 imuWorked = true;
                 imuProblem = null;
                 unseenMs = Double.NaN;
@@ -425,9 +427,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             if (Double.isNaN(unseenMs)) unseenMs = nowMs;
         }
         if (enough || encoderProblem != null || nowMs - turnCheckMs >= TURN_CHECK_MS) {
-            wheelTurn = 0;
-            imuTurn = 0;
-            slipTurn = 0;
+            wheelTurn = imuTurn = slipTurn = agreedTurn = 0;
             turnCheckMs = nowMs;
         }
     }

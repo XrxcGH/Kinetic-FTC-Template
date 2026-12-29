@@ -807,15 +807,7 @@ public class OpModeRunTest {
             FakeHardwareMap.Imu imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
             rig.initAndStart();
             rig.driver.right_stick_x = -0.5f;
-            double radius = KineticAuto.project().effectiveRadiusIn();
-            for (int i = 0; i < 100; i++) { // a turn of 90 degrees to the left
-                imu.yawRad += Math.PI / 200;
-                roll(rig.frontLeft, -radius * Math.PI / 200);
-                roll(rig.backLeft, -radius * Math.PI / 200);
-                roll(rig.frontRight, radius * Math.PI / 200);
-                roll(rig.backRight, radius * Math.PI / 200);
-                rig.loop(1);
-            }
+            turnLeft90(imu);
             rig.driver.right_stick_x = 0;
             rig.driver.left_stick_x = 1;
             FakeHardwareMap.Motor[] wheels = {rig.frontLeft, rig.frontRight, rig.backLeft, rig.backRight};
@@ -861,6 +853,75 @@ public class OpModeRunTest {
         String screen = rig.screen.toString();
         assertTrue(screen, screen.contains("Drive field-centric"));
         assertFalse(screen, screen.contains("error"));
+    }
+
+    /** Something holds the robot in a turn, and all four wheels slip. */
+    private void blockedTurn(int loops) {
+        for (int i = 0; i < loops; i++) {
+            roll(rig.frontLeft, -0.9);
+            roll(rig.backLeft, -0.9);
+            roll(rig.frontRight, 0.9);
+            roll(rig.backRight, 0.9);
+            rig.loop(1);
+        }
+    }
+
+    /** The robot turns 90 degrees to the left, and its wheels and the hub IMU count that. */
+    private void turnLeft90(FakeHardwareMap.Imu imu) {
+        double radius = KineticAuto.project().effectiveRadiusIn();
+        for (int i = 0; i < 100; i++) {
+            imu.yawRad += Math.PI / 200;
+            roll(rig.frontLeft, -radius * Math.PI / 200);
+            roll(rig.backLeft, -radius * Math.PI / 200);
+            roll(rig.frontRight, radius * Math.PI / 200);
+            roll(rig.backRight, radius * Math.PI / 200);
+            rig.loop(1);
+        }
+    }
+
+    /** The heading comes back while the driver holds the stick: the robot must not suddenly go another way. */
+    @Test
+    public void aHeadingThatComesBackWaitsForTheStick() {
+        RobotConstants.Localizer.TYPE = "driveEncoders";
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        FakeHardwareMap.Imu imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1;
+        blockedTurn(50);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("robot-centric (heading lost"));
+        turnLeft90(imu);
+        rig.loop(20);
+        String screen = rig.screen.toString();
+        assertFalse(screen, screen.contains("error"));
+        assertTrue(screen, screen.contains("robot-centric (let go of the left stick once"));
+        assertDrivesForward();
+
+        rig.driver.left_stick_y = 0;
+        rig.loop(20);
+        rig.driver.left_stick_y = -1;
+        rig.loop(20);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Drive field-centric"));
+        assertDrivesRight();
+    }
+
+    /** The hub IMU error ends the auto. Then another robot turns this one, and the IMU follows: the turn before is missing. */
+    @Test
+    public void aPoseThatWasLostInTheAutoIsNotHandedOver() {
+        RobotConstants.Localizer.TYPE = "driveEncoders";
+        rig = new OpModeRig(new AutoMain(), nowS);
+        FakeHardwareMap.Imu imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
+        rig.initAndStart();
+        untilDriving();
+        blockedTurn(50);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("does not know where it is"));
+        turnLeft90(imu);
+        rig.loop(20);
+        String screen = rig.screen.toString();
+        assertFalse(screen, screen.contains("does not see it"));
+        assertTrue("it still says why the robot stands: " + screen, screen.contains("does not know where it is"));
+        rig.stop();
+        assertFalse(PoseHandoff.take(KineticCommands.nowS(), new double[3]));
     }
 
     /** The camera takes the pipeline request at INIT and does not answer: INIT and STOP must not wait for it. */

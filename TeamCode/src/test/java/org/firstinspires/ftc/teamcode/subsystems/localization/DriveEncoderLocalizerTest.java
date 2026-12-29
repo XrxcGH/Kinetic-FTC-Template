@@ -526,17 +526,113 @@ public class DriveEncoderLocalizerTest {
         }
     }
 
-    /** Blocked before the first real turn: the error shows, and it ends when the IMU follows the wheels for 25 degrees. */
+    /**
+     * Blocked before the first real turn, while another robot turns this one the other way: the error shows, and it ends
+     * when the IMU follows the wheels for 25 degrees.
+     */
     @Test
     public void theImuErrorEndsWhenTheImuFollowsTheWheels() {
         for (Bot b : everyDrivetrain()) {
             b.loc.driveMotion(null, null);
-            blockedTurn(b, 15, 60);
+            for (int i = 0; i < 60; i++) {
+                b.imu.heading -= Math.toRadians(1);
+                blockedTurn(b, 15, 1);
+            }
             assertTrue(b.loc.status(), b.loc.headingLost());
             b.power(0);
             for (int i = 0; i < 150; i++) b.loop();
-            for (int i = 0; i < 25; i++) b.move(0, 0, Math.toRadians(-1));
+            for (int i = 0; i < 25; i++) {
+                if (i == 15) assertTrue("15 degrees are not enough", b.loc.headingLost());
+                b.move(0, 0, Math.toRadians(-1));
+            }
             assertEquals("drive encoders and the hub IMU", b.loc.status());
+        }
+    }
+
+    /** Held twice, more than 3 seconds apart. A real turn or the reset heading button in between makes it the first time again. */
+    @Test
+    public void twoBlockedTurnsApartDoNotTakeTheHeading() {
+        for (int reset = 0; reset < 2; reset++) {
+            for (Bot b : everyDrivetrain()) {
+                b.loc.driveMotion(null, null);
+                for (int i = 0; i < 15; i++) b.move(0, 0, Math.toRadians(2));
+                for (int pushes = 0; pushes < 2; pushes++) {
+                    blockedTurn(b, 15, 100);
+                    assertFalse(b.drivetrain + " " + reset + " " + pushes + ": " + b.loc.status(), b.loc.headingLost());
+                    b.power(0);
+                    for (int i = 0; i < 150; i++) b.loop();
+                    if (reset == 1) b.loc.setPose(0, 0, 0);
+                    else for (int i = 0; i < 25; i++) b.move(0, 0, Math.toRadians(1));
+                }
+            }
+        }
+    }
+
+    /** The 3 seconds count from the first unseen turn, also when the robot turns on and on. */
+    @Test
+    public void anImuThatFailsInALongTurnIsNamed() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            for (int i = 0; i < 15; i++) b.move(0, 0, Math.toRadians(2));
+            for (int i = 0; i < 350; i++) {
+                b.imu.heading -= Math.toRadians(2); // move() adds the turn
+                b.move(0, 0, Math.toRadians(2));
+            }
+            assertTrue(b.loc.status(), b.loc.headingLost());
+        }
+    }
+
+    /** The IMU turns the wrong way. The robot turns left, and then something holds it while its wheels turn right. */
+    @Test
+    public void aBlockedTurnDoesNotProveAnImuThatTurnsTheWrongWay() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            for (int i = 0; i < 80; i++) {
+                double turn = Math.toRadians(i < 50 ? -2 : 2); // 100 degrees to the right, then 60 to the left
+                b.imu.heading -= 2 * turn; // move() adds the turn
+                b.move(0, 0, turn);
+            }
+            assertTrue(b.loc.status(), b.loc.headingLost());
+            double r = b.drivetrain.equals("tank") ? TRACK / 2 : b.drivetrain.equals("xdrive")
+                    ? Math.hypot(TRACK, WHEELBASE) / 2 : (TRACK + WHEELBASE) / 2;
+            for (int i = 0; i < 43; i++) {
+                for (int w = 0; w < b.wheels.length; w++) b.wheels[w].roll((w % 2 == 0 ? r : -r) * Math.toRadians(2));
+                b.loop();
+                assertTrue(b.drivetrain + " " + i + ": " + b.loc.status(), b.loc.headingLost());
+            }
+        }
+    }
+
+    /** The IMU sees 0.3 of each turn, as on a hub that is mounted on its side. 60 degrees and 40 back do not prove it. */
+    @Test
+    public void aTurnThereAndBackDoesNotProveTheImu() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            blockedTurn(b, 15, 60);
+            b.power(0);
+            for (int i = 0; i < 150; i++) b.loop();
+            for (int i = 0; i < 50; i++) {
+                double turn = Math.toRadians(i < 30 ? 2 : -2);
+                b.imu.heading -= 0.7 * turn; // move() adds the turn
+                b.move(0, 0, turn);
+            }
+            assertTrue(b.loc.status(), b.loc.headingLost());
+        }
+    }
+
+    /** Another robot turns this one, and its wheels hardly turn with it: that does not show whether the IMU is right. */
+    @Test
+    public void aTurnWithoutTheWheelsDoesNotProveTheImu() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            blockedTurn(b, 15, 60);
+            b.power(0);
+            for (int i = 0; i < 150; i++) b.loop();
+            for (int i = 0; i < 40; i++) {
+                b.imu.heading += Math.toRadians(0.9);
+                b.move(0, 0, Math.toRadians(0.1));
+            }
+            assertTrue(b.loc.status(), b.loc.headingLost());
         }
     }
 
