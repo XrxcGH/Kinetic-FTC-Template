@@ -169,7 +169,7 @@ Your project is a copy, so fixes in this template do not reach it by themselves.
 3. Get the newest template in another folder, next to your project.
 4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. Copy `docs/`, `SECURITY.md`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
 5. Compare the files that you did change, side by side, and take over the new parts by hand: `Robot.java`, `Superstructure.java`, and `subsystems/mechanisms/`. In Android Studio, select two files in the Project view and press Ctrl+D (Cmd+D on a Mac).
-6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME` and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down already does something on your operator's gamepad, give `OPERATOR_REHOME` another button. INIT warns about a button that is used twice.
+6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice.
 7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`.
 8. With your own Java package, change `org.firstinspires.ftc.teamcode` to it in every file you copied, and `org/firstinspires/ftc/teamcode` in `kinetic.template.json`.
 9. Run the unit tests, deploy, and start again with the robot on blocks: [Before anything moves](docs/START_HERE.md#before-anything-moves).
@@ -180,7 +180,7 @@ Where the changes of 1.1.0 are:
 |---|---|
 | The auto stops without a position sensor | `subsystems/localization/`, `subsystems/drive/`, `Robot.java`, `opmodes/` |
 | Mechanisms with a dead or backward encoder, a wrong zero, or a failed homing | `subsystems/mechanisms/`, `Superstructure.java`, `Robot.java` |
-| Commands with a time limit, and the rehome button | `Superstructure.java`, `opmodes/TeleOpMain.java`, `util/GamepadEdges.java`, `RobotConstants.java` |
+| Commands with a time limit, the rehome button, and the turret zero button | `Superstructure.java`, `opmodes/TeleOpMain.java`, `util/GamepadEdges.java`, `RobotConstants.java` |
 | Drive encoders as a localizer | `subsystems/localization/`, `hardware/` |
 | INIT warnings | `hardware/`, `Robot.java`, `opmodes/` |
 | Camera fixes | `subsystems/vision/`, `subsystems/localization/VisionCorrection.java`, `opmodes/` |

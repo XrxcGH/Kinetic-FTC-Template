@@ -74,22 +74,24 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
-- The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. The Driver Station then shows `Mechanism note`. A mechanism that stood still and shows the same count goes on without homing. After one single lost reading (the SDK waits a quarter of a second for it), a mechanism that moves goes on too, but only when its count is far enough from 0: a hub that started again shows a count near 0, wherever the mechanism is. "Near" is about 2.5 in for the example lift, 30 degrees for the arm, and 15 degrees for the turret, and more when `KG` is high or `KV` is low.
+- The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. The Driver Station then shows `Mechanism note`. A mechanism that stood still and shows the same count goes on without homing. After one single lost reading (the SDK waits a quarter of a second for it), a mechanism that moves goes on too, but only when its count is far enough from 0: a hub that started again shows a count near 0, wherever the mechanism is. "Near" is about 2.5 in for the example lift, 30 degrees for the arm, and 15 degrees for the turret, and more when `KG` is high, when `KV` is low, or when it moves faster than planned.
 
-So **one lost reading near the bottom can make a healthy lift or arm home again, and it switches a turret off that moves near its zero** until the next INIT. In our simulation of healthy moves with one lost reading of 0.25 seconds and loops of 20 ms, that was 1 of 9 lifts, 1 of 5 arms, and 1 of 8 turrets, half of them with their motors off during the reading. A wrong zero would be worse. When it happens often, repair the hub's cable.
+So **one lost reading near the bottom can make a healthy lift or arm home again, and it switches a turret off that moves near its zero** until its zero is set again. In our simulation of healthy moves with one lost reading of 0.25 seconds and loops of 20 ms, that was 1 of 9 lifts, 1 of 5 arms, and 1 of 8 turrets, half of them with their motors off during the reading. A wrong zero would be worse. When it happens often, repair the hub's cable.
 
-When the hub starts again in a gap of 0.15 to 0.4 seconds, the code noticed it in every simulated run where the zero was off by more than 0.5 in or 5 degrees: at rest and in a move, with loops of 20, 50, and 100 ms. A restart that takes less than 0.1 seconds can go unnoticed close to zero, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
+When the hub starts again in a gap of 0.15 to 0.4 seconds, the code noticed it in every simulated run where the zero was off by more than 0.5 in or 5 degrees: at rest and in a move, with loops of 20, 50, and 100 ms. Two moments are harder: between INIT and START, and in the first loop after START. There, 2 to 6 of 100 lifts and 1 to 3 of 100 arms kept a wrong zero, up to 2.5 in and 33 degrees. A restart that takes less than 0.1 seconds can go unnoticed close to zero, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
 
 | | At rest | In a fast move |
 |---|---|---|
 | Loops of 20 ms | 1 in, 7 degrees, and 8 degrees | 3 in, 16 degrees, and 25 degrees |
 | Loops of 100 ms | 4 in, 25 degrees, and 30 degrees | 12 in, 80 degrees, and 75 degrees |
 
-These are the largest errors in our simulation, rounded up. Nothing here was measured on a real hub, and we do not know how fast one starts again. Hold rehome for 1 second to be sure (for the turret: a new INIT, facing forward).
+These are the largest errors in our simulation, rounded up. Nothing here was measured on a real hub, and we do not know how fast one starts again. Hold rehome for 1 second to be sure (for the turret: set its zero again, as below).
 
 A pressed limit switch also corrects a wrong zero, but only when the mechanism really comes down to it. A switch that stays pressed while the mechanism moves up is broken or wired the other way around (`LIMIT_PRESSED_STATE`), and the mechanism is switched off.
 
-**The turret** has no stop to look for. It must face forward at the first INIT after the robot starts: that is 0 degrees. INIT shows its angle. If the angle is wrong, turn the turret to face forward and hold `OPERATOR_REHOME` for 1 second during INIT. In the Auto, that button is always on gamepad 2, because gamepad 1 picks the auto. When the count does not fit any more, the turret stays off, and the Driver Station tells you to turn it forward and press INIT again.
+**The turret** has no stop to look for. It must face forward at the first INIT after the robot starts: that is 0 degrees. INIT shows its angle. If the angle is wrong, turn the turret to face forward and hold `OPERATOR_REHOME` for 1 second during INIT. In the Auto, that button is always on gamepad 2, because gamepad 1 picks the auto. When the count does not fit any more, the turret stays off, because it would turn to wrong angles.
+
+To set its zero again in TeleOp, the turret must face forward and stand still. Then hold `OPERATOR_TURRET_ZERO` (D-pad up) for 1 second. A new INIT with the turret facing forward does the same. The code cannot check the angle: **only press the button when the turret really faces forward.** When it is 5 degrees off, every angle after that is 5 degrees off. In a match, nobody may touch the robot, so the button helps only when the turret already faces forward. After one lost reading that is often almost so, because only a turret within about 17 degrees of forward loses its zero that way. Outside a match, turn it by hand and let go first. Nothing happens after a short press, while the turret turns, or while the encoder gives no reading. When its encoder is dead, the code cannot see that somebody still turns it. The turret then waits for the next button that moves it.
 
 With `HAS_LIMIT_SWITCH`, the switch ends the homing. Without it, homing ends when the mechanism stands still. Homing fails after `HOME_TIMEOUT_S`, or after 1 second when neither the encoder nor the switch answers. The motor then stays off, and the Driver Station shows `Mechanism problem` with the reason.
 
@@ -111,7 +113,7 @@ A lift that cannot count its own height is dangerous: it pushes until something 
 
 Then rehome or press INIT, and try a short move first.
 
-It stays off until the next INIT, or until the operator holds rehome (`OPERATOR_REHOME`) for 1 second. The lift and the arm then home again, so they move down. The flywheel can spin again. The turret needs a new INIT, with the turret facing forward.
+It stays off until the next INIT, or until the operator holds rehome (`OPERATOR_REHOME`) for 1 second. The lift and the arm then home again, so they move down. The flywheel can spin again. The turret needs `OPERATOR_TURRET_ZERO` or a new INIT, with the turret facing forward.
 
 A mechanism whose code throws an exception is switched off the same way. An exception anywhere else in the robot's code stops the whole robot.
 
@@ -123,7 +125,7 @@ A raised lift or arm that is switched off only has the motor brake. The brake sl
 2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and when you press the button again, but not sooner than half a second after the last try. When the encoder follows the motor, the move goes on.
 3. When three tries in a row failed, no matter whether the clock or a button started them, and the mechanism still wants a hard push (3 volts or more), it is switched off, and the Driver Station shows `Mechanism problem`. That is about 5 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long. A lift or an arm that just homed is different: until its encoder has counted once, 0.3 volts are enough to switch it off. It still rests on its stop, so that does no harm. An arm close to its highest point stays paused too, because without power it falls.
 4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** A goal farther away than the ones that failed gets three tries of its own, and so does the first goal in the other direction. A push that `KI` made harder gets one more.
-5. All pushes together never go farther than three quarters of the whole travel while the count reaches no new ground, whoever asks for them. A count that shakes, or that goes back and forth, does not start this again. A count that goes on in the direction of the push does, and so does a rehome or the next INIT.
+5. All pushes together never go farther than three quarters of the whole travel (a third when a driver turns the turret with a stick) while the count reaches no new ground, whoever asks for them. A count that shakes, or that goes back and forth, does not start this again. A count that goes on in the direction of the push does, and so does a rehome or the next INIT.
 6. A mechanism that sinks while it is paused gets more volts, up to 2.5 volts more than `KG` says, and for 8 seconds in all until the next goal.
 
 The limits of this, measured with simulated mechanisms and the example constants:
@@ -133,27 +135,29 @@ The limits of this, measured with simulated mechanisms and the example constants
 - An arm is harder, because past its highest point the weight pulls it down on the other side. With loops of 20 ms and a motor as fast as `KV` says, it stays on its side. With a motor 25% faster than `KV` says, with loops of 100 ms, or when the encoder dies just below the highest point, it can fall over. Tune `KV`, and keep loops short.
 - A paused arm that may be close to its highest point does not try by itself. Look at the arm first. When something held it, press the button again: that gives a short push, at most three times. If its encoder died less than about 45 degrees below the highest point, the move and these pushes can still take it over the top.
 - An arm that rests just past its highest point (125 to 130 degrees for the example arm) can ignore the next goal down, also when `KS` is right, and wait for that press, also in an auto. In our simulation that was 12 of 66 moves with 0.15 volts of friction. Do not put a goal there. An arm with more friction than `KS` says can pause there too, so set `KS` to its real friction.
-- With loops of 250 ms, one loop is a whole try. A healthy lift or turret that something blocks for a moment can then stay where it is or be switched off: 3 of 80 lifts, and more with more friction. Hold rehome for 1 second (for the turret: a new INIT), and make your loops shorter.
+- With loops of 250 ms, one loop is a whole try. A healthy lift or turret that something blocks for a moment can then stay where it is or be switched off: 3 of 80 lifts were switched off, and about 30 more moves stopped short. With more friction it is more. Hold rehome for 1 second (for the turret: set its zero again), and make your loops shorter.
 - With `KI` above 0 and more friction than `KP` times the tolerance (0.4 volts for the example lift, 0.08 volts for the arm, and 0.15 volts for the turret), a short move can stop a little before its goal. Raise `KP` or `KS` first.
 - A mechanism that weighs over 2.5 volts more than `KG` says sinks when it is paused. One that weighs less than that, but more than `KG` says, sinks slowly after 8 seconds. Tune `KG` with the game piece.
 - With a high `KV` (1 volt for each inch per second) and a `KG` that is twice too high, a lift can stop up to 2 in above a goal near its bottom stop, with a `Mechanism note`.
 - An encoder that counts backward is noticed only until it counted the right way once.
 
-This is how long the example lift pushed on its top stop when the encoder failed in the middle of a move, in 216 simulated runs of 30 seconds for each fault, with loops of 20, 50, and 100 ms, and with the button pressed again every 2 seconds in half of them. The last column says how many of the 216 arms fell over their highest point:
+This is how long the example lift pushed on its top stop when the encoder failed in the middle of a move, in 216 simulated runs of 30 seconds for each fault, with loops of 20, 50, and 100 ms, and with the button pressed again every 2 seconds in half of them. The last column says how many of the 216 arms fell over their highest point. We ran two different simulations, and their numbers differ a lot, so the table shows both ends. The longest times end with the run: in runs of 2 minutes, a lift with a count that jumps at random pushed for the whole 2 minutes.
 
 | What the encoder does | The lift pushes on its stop: average, longest | Arms that fell over |
 |---|---|---|
-| It stands still | 0 s, 0.1 s | 20 |
-| It drifts by 1 to 5 counts per second, up or down | 0 s, 0.2 s | 21 to 70 |
-| It drifts up by 10, 25, or 50 counts per second | 0.3 to 2.4 s, 10.5 s | 87 to 216 |
-| It drifts down by 10, 25, or 50 counts per second | 2.8 to 12 s, 18 s | 120 to 216 |
-| It flips between two values, 1 to 300 counts apart (one broken signal wire does that) | 0 to 0.1 s, 3.4 s | 7 to 150 |
-| It jumps at random by up to 5 counts in each loop | 8 s, 31 s (all the time) | 216 |
-| It jumps at random by up to 30 counts in each loop | 12 s, 31 s (all the time) | 216 |
+| It stands still | 0 s, 0.2 s | 20 to 34 |
+| It drifts by 1 to 5 counts per second, up or down | 0 s, 0.7 s | 21 to 145 |
+| It drifts up by 10, 25, or 50 counts per second | 0.3 to 3.3 s, 10.5 s | 87 to 216 |
+| It drifts down by 10, 25, or 50 counts per second | 2.8 to 16 s, 28 s | 120 to 216 |
+| It flips between two values, 1 to 300 counts apart (one broken signal wire does that) | 0 to 0.1 s, 3.4 s | 0 to 150 |
+| It jumps at random by up to 5 counts in each loop | 8 to 10 s, 31 s (all the time) | 203 to 216 |
+| It jumps at random by up to 30 counts in each loop | 12 to 16 s, 31 s (all the time) | 213 to 216 |
+| It drops out for 0.1 to 1 second, again and again (a cable with a loose contact) | 0 to 0.3 s, 2 s | 0 to 82 |
+| It loses 10% to 90% of its counts | 0.1 to 0.5 s, 2.3 s | 21 to 205 |
 
-So a drifting or shaking encoder is still dangerous: the watch only makes the push shorter. With a fast drift or random jumps, most arms fall over.
+So an encoder that drifts, shakes, or loses counts is still dangerous: the watch only makes the push shorter. With a fast drift or random jumps, most arms fall over. Repair a cable with a loose contact at once.
 
-**Press STOP when a mechanism moves past its goal.** A turret that a driver turns with a stick is only watched above 3 volts. The intake has no such watch. None of this was tried on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
+**Press STOP when a mechanism moves past its goal.** A turret that a driver turns with a stick is only watched above 3 volts. With a dead encoder it reached its stop in about 1 of 10 simulated runs, and it pushed there for up to 0.4 seconds. The intake has no such watch. None of this was tried on a real robot. Test it on yours, with the mechanism low and hands away: unplug the encoder, and press the score button.
 
 ## Vision
 

@@ -87,7 +87,7 @@ When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). Tele
 |---|---|
 | The Auto ran and stopped, and TeleOp starts INIT within 30 seconds | Uses the Auto's pose. |
 | The driver presses STOP before START, and INIT again within the same 30 seconds | Uses the Auto's pose again, with what the robot was moved during the first INIT. Do not move it between STOP and the second INIT. |
-| TeleOp alone, a wait longer than 30 seconds, an Auto stopped during INIT, or an Auto that lost its pose | Treats the robot's heading at START as forward, as the reset heading button does. |
+| TeleOp alone, a wait longer than 30 seconds, an Auto stopped during INIT, an Auto that lost its pose, or a position sensor that failed when the driver pressed STOP before START | Treats the robot's heading at START as forward, as the reset heading button does. |
 
 The pose lives in memory for as long as the Robot Controller app runs, and TeleOp forgets it at START. Restarting the app forgets it. It needs no storage on the robot, and it works in competition mode, because it does not use the Kinetic server.
 
