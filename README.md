@@ -49,6 +49,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 | [docs/HARDWARE.md](docs/HARDWARE.md) | Naming devices in the Driver Station configuration. |
 | [docs/CONTROLS.md](docs/CONTROLS.md) | The gamepad buttons, and one gamepad for both jobs. |
 | [docs/TUNING.md](docs/TUNING.md) | Measuring the drivetrain and tuning the mechanisms. |
+| [docs/LIMITS.md](docs/LIMITS.md) | What the encoder and homing checks cannot see, in numbers. |
 | [docs/AUTOS.md](docs/AUTOS.md) | Autos, named commands, the alliance, and the Driver Station picker. |
 | [docs/TEST_DAY.md](docs/TEST_DAY.md) | A practice-session checklist the Kinetic Test Day page reads. |
 | [docs/COMPETITION.md](docs/COMPETITION.md) | Rules R704 and R904, and competition mode. |

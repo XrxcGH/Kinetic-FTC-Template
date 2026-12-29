@@ -31,7 +31,7 @@ To rename a device, change either side: the name in the configuration, or the st
 | `INTAKE` | `intake` | Intake motor | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is false. |
 | `INTAKE_SERVO_LEFT` | `intakeLeft` | Left continuous-rotation intake servo | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is true. |
 | `INTAKE_SERVO_RIGHT` | `intakeRight` | Right continuous-rotation intake servo | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is true. |
-| `INTAKE_SENSOR` | `intakeSensor` | Game piece distance sensor | The intake is enabled and `Mechanisms.Intake.HAS_SENSOR` is true. The robot waits for each reading, so the code reads it only 10 times a second. |
+| `INTAKE_SENSOR` | `intakeSensor` | Game piece distance sensor | The intake is enabled and `Mechanisms.Intake.HAS_SENSOR` is true. The robot waits for each reading, so the code reads it only 10 times a second: a piece must stay in front of it for about 0.15 seconds. |
 | `CLAW` | `claw` | Claw servo | `Mechanisms.Claw.ENABLED` is true. |
 | `LED` | `led` | Indicator light on a servo port | Optional. Without it the light stays off and the robot runs. |
 
@@ -129,7 +129,7 @@ What it checks while the robot runs:
 | Status | What to do |
 |---|---|
 | `roll the robot to check its encoders; no count yet from ...` | Shown at INIT until each wheel has turned. Roll the robot by hand: the names go away. A name that stays has no encoder signal. |
-| `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. |
+| `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. Or the robot pushed on something while a wheel slipped. |
 | `error: the encoder of ... counts backward` | That wheel rolled 9 in against its motor, about as fast as the motor turns. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. If all of them are right, another robot pushed this one. Then set the pose again: INIT, or the reset heading button in TeleOp. |
 | `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
 
@@ -150,13 +150,15 @@ A wheel that stops counting is named after about 1 ft on a straight or sideways 
 | Direction of the leg | Mecanum: half of the autos within, longest | X-drive: half of the autos within, longest | Autos that ended in the wrong place without an error |
 |---|---|---|---|
 | Straight, sideways, or up to 15 degrees from that | 1 ft, 1.5 ft | 1.5 ft, 2 ft | none |
-| 15 to 29 degrees from a diagonal | 2 ft, 5.5 ft | 2.5 ft, 4.5 ft | none |
+| 15 to 29 degrees from a diagonal | 2 ft, 5.5 ft | 2.5 ft, 5.5 ft | none |
 | 6 to 14 degrees from a diagonal | 2.5 ft, 6.5 ft | 3.5 ft, 6.5 ft | 36% and 39% |
 | A diagonal (45 degrees), or up to 5 degrees from it | 2.5 ft, 2.5 ft | 3.5 ft, 3.5 ft | 9% |
 
-When two wheels that are diagonal to each other, or three wheels, stop counting together, it takes longer: the auto stops only after one other wheel rolled 30 in. A tank drove up to 3.5 ft in our simulation. Half of the autos of a mecanum stopped within 3 to 4.5 ft, and the longest drove 10 ft (an X-drive 4 to 7 ft, and 18 ft). **About one auto in three did not stop at all**, and none stopped when all four wheels stopped counting. Be ready to press STOP.
+When two wheels that are diagonal to each other, or three wheels, stop counting together, it takes longer: the auto stops only after one other wheel rolled 30 in. A tank drove up to 3.5 ft in our simulation. Of the autos that stopped, half of a mecanum's did so within 3 to 4.5 ft, and the longest drove about 15 ft (an X-drive 4 to 7 ft, and about 21 ft). **About one auto in three did not stop at all**, on an X-drive with two diagonal cables loose about half, and none stopped when all four wheels stopped counting. Such an auto drives on at up to full speed: up to 19 ft past the fault on a mecanum and 26 ft on an X-drive, and up to 36 ft with four dead encoders. Be ready to press STOP.
 
-At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 30 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall.
+At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 30 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall. The same can happen when a robot or a game piece holds yours in the middle of a path and one wheel slips 30 in. The pose is then about 1 ft wrong, so the stop is right, and the cable is not the cause.
+
+In TeleOp, one wheel or a diagonal pair may slip at a wall as long as it likes. When other wheels slip, the line `does not count` can still show after you pushed on something. If the wheel counts again, the cable is not the cause: press the reset heading button with the robot facing forward.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 

@@ -103,6 +103,8 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 
 ### 7.3 Turret
 
+Point the turret forward before the first INIT after the robot starts: that angle is 0 degrees.
+
 - [ ] **7.3.1** The motor of **Turret** has the name the code expects (Mechanisms page, Devices)
 - [ ] **7.3.2** The zero and far end marks of **Turret** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
 - [ ] **7.3.3** A nudge moves **Turret** the right way, and you and the encoder agree (Mechanisms page, Check)

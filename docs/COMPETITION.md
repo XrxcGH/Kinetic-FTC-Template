@@ -42,6 +42,7 @@ Before you leave the pit, INIT **Kinetic Competition Mode** again and check that
 
 ## At the field
 
+- After you turn the robot on, and before the first INIT, lower the lift and the arm, and point the turret forward: the first INIT makes that angle 0 degrees. During INIT, check the `Turret` line. A turret that starts at another angle turns to wrong angles for the whole match.
 - Pick the auto and alliance with gamepad 1 during INIT: D-pad down and up step through the autos, X picks blue, and B picks red. See [Picking an auto at the Driver Station](AUTOS.md#picking-an-auto-at-the-driver-station).
 - Read the `Auto` and `Alliance` lines on the Driver Station before the match starts.
 - When the Auto ends, the Driver Station selects **TeleOp** by itself. Check that it did, then press INIT within the transition period after the Auto ends. The Auto's final pose carries over to TeleOp ([From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)).
