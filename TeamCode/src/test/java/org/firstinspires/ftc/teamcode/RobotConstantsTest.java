@@ -302,7 +302,7 @@ public class RobotConstantsTest {
     @Test
     public void driveBatteryAndGearingDefaults() throws Exception {
         assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
-        assertEquals("GEAR_RATIO is motor turns per wheel turn; 1 is direct drive", 1.0,
+        assertEquals("GEAR_RATIO is motor turns per wheel turn; 1 is direct drive" + TemplateAssets.SET_NUMBER, 1.0,
                 RobotConstants.Drive.GEAR_RATIO, 0);
         String gear = RobotConstants.Drive.class.getField("GEAR_RATIO").getAnnotation(KineticTunable.class)
                 .description();
@@ -340,8 +340,8 @@ public class RobotConstantsTest {
     public void webcamSizeIsASizeMostWebcamsSupport() throws Exception {
         assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         // the VisionPortal's own default, which the SDK's built-in webcam calibrations cover
-        assertEquals(640, RobotConstants.Vision.WEBCAM_WIDTH_PX);
-        assertEquals(480, RobotConstants.Vision.WEBCAM_HEIGHT_PX);
+        assertEquals("webcam width" + TemplateAssets.SET_NUMBER, 640, RobotConstants.Vision.WEBCAM_WIDTH_PX);
+        assertEquals("webcam height" + TemplateAssets.SET_NUMBER, 480, RobotConstants.Vision.WEBCAM_HEIGHT_PX);
         for (String name : new String[]{"WEBCAM_WIDTH_PX", "WEBCAM_HEIGHT_PX"}) {
             Field f = RobotConstants.Vision.class.getField(name);
             assertEquals(name + " is an int (the SDK's Size takes whole pixels)", int.class, f.getType());
@@ -371,8 +371,20 @@ public class RobotConstantsTest {
         checkSetpoints(RobotConstants.Mechanisms.Turret.class, "MIN_DEG", "MAX_DEG");
         checkSetpoints(RobotConstants.Mechanisms.Claw.class, "MIN_POSITION", "MAX_POSITION");
         Class<?> fly = RobotConstants.Mechanisms.Flywheel.class;
-        assertTrue(num(fly, "SHOT_RPM") <= num(fly, "MAX_RPM"));
-        assertTrue(num(fly, "IDLE_RPM") <= num(fly, "SHOT_RPM"));
+        assertTrue("Flywheel.SHOT_RPM must not be above Flywheel.MAX_RPM", num(fly, "SHOT_RPM") <= num(fly, "MAX_RPM"));
+        assertTrue("Flywheel.IDLE_RPM must not be above Flywheel.SHOT_RPM", num(fly, "IDLE_RPM") <= num(fly, "SHOT_RPM"));
+    }
+
+    /** The other tests use the example numbers, so this one checks that the template ships with the same. */
+    @Test
+    public void theTemplateShipsTheExampleNumbers() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        ExampleConstants example = new ExampleConstants().install();
+        try {
+            assertEquals("shipped, example" + TemplateAssets.SET_NUMBER, new ArrayList<String>(), example.changed());
+        } finally {
+            example.restore();
+        }
     }
 
     private static void checkSetpoints(Class<?> c, String minName, String maxName) throws Exception {
