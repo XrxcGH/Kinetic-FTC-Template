@@ -244,7 +244,8 @@ public class TeleOpMain extends OpMode {
     /** In TeleOp, a long press says that the turret faces forward now, so that angle becomes 0 degrees. */
     private void turretFacesForward(GamepadEdges operator, Turret turret) {
         RobotConstants.Button button = RobotConstants.Controls.OPERATOR_TURRET_ZERO;
-        if (operator.pressed(button)) turretZero = "hold the button for 1 second, with the turret facing forward";
+        if (operator.pressed(button)) turretZero = "hold the button for 1 second, but only when the turret faces"
+                + " forward. A zero set at the wrong angle is worse than a turret that is off";
         if (operator.longPressed(button, REHOME_HOLD_S)) {
             turretZero = turret.zeroAtRest() ? "was set to 0 degrees. The turret turns again at the next command"
                     : "NOT set, because the turret moves or its hub does not answer. Let it stand still, then press again";

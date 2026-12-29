@@ -64,7 +64,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
      * left that rolls with its motor. Larger: such a robot drives farther with a wrong pose. Smaller: a healthy robot that
      * slips with one wheel at a wall is stopped.
      */
-    private static final double ONE_ROLL_IN = 24;
+    private static final double ONE_ROLL_IN = 30;
     /** Less than this (inches) that a wheel did not count leaves the pose right. */
     private static final double SOME_ROLL_IN = 1;
     /** This far is a warning for the log at the end of an auto. */

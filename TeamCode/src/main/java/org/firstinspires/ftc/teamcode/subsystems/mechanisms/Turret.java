@@ -394,7 +394,8 @@ public class Turret {
     private static String zeroAgain() {
         RobotConstants.Button zero = RobotConstants.Controls.OPERATOR_TURRET_ZERO;
         return "turn the turret to face forward, and " + (zero == RobotConstants.Button.NONE ? ""
-                : "hold " + zero + " for 1 second in TeleOp, or ") + "press INIT again";
+                : "hold " + zero + " for 1 second in TeleOp, or ")
+                + "press INIT again. A zero set at the wrong angle is worse than a turret that is off";
     }
 
     /** The turret's angle in degrees, counterclockwise from forward (from the last update). */

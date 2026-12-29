@@ -185,3 +185,15 @@ Choose **TeleOp**, INIT, then START, with clear floor and one person ready to pr
 | A hub lost power, or the Driver Station shows `Hub problem` | Press STOP, and check the hub's power cable and data cable. After a loss of power, its encoders count from 0 again: lower the mechanisms, point the turret forward, and turn the whole robot off and on. **Restart Robot** is not enough. The code homes the lift and the arm again when it notices, but it can miss a restart close to zero: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). |
 | A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
 | Match day | [COMPETITION.md](COMPETITION.md). |
+
+### What the code cannot notice
+
+These numbers come from our simulation, not from a real robot. Watch for these cases yourself:
+
+| What can happen | What to do |
+|---|---|
+| A hub starts again between INIT and START, or just after START. The code usually notices. In 1 to 6 of 100 cases, the lift or the arm keeps a wrong zero, up to 3 in or 41 degrees off. | Press STOP and put the mechanism in its start position. INIT and START TeleOp, and hold `OPERATOR_REHOME` for 1 second. INIT alone can keep the wrong zero. |
+| With `driveEncoders`, several encoder cables come loose at once. When three are loose, or two at opposite corners, about one auto in three does not stop. With all four loose, none stops. | Press STOP when the robot leaves its path. Then check the encoder cables. |
+| With `driveEncoders`, one cable comes loose on a diagonal path. The auto can end in the wrong place without an error. | Check the cables on blocks, as in step 7 of [Before anything moves](#before-anything-moves), before the first auto and whenever a cable was unplugged. |
+| The encoder of an arm fails. In some cases the arm falls over its highest point before the code switches it off. | Keep people away from the arm. Press STOP when it moves past its goal, and check its encoder cable. |
+| The encoder of a turret fails while a driver turns it. It can reach its end stop and push there for up to 0.4 seconds. | Let go of the stick, and check its encoder cable. |

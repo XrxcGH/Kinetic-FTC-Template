@@ -151,12 +151,12 @@ A wheel that stops counting is named after about 1 ft on a straight or sideways 
 |---|---|---|---|
 | Straight, sideways, or up to 15 degrees from that | 1 ft, 1.5 ft | 1.5 ft, 2 ft | none |
 | 15 to 29 degrees from a diagonal | 2 ft, 5.5 ft | 2.5 ft, 4.5 ft | none |
-| 6 to 14 degrees from a diagonal | 2 ft, 6.5 ft | 3 ft, 6.5 ft | 36% and 39% |
-| A diagonal (45 degrees), or up to 5 degrees from it | 2 ft, 2.5 ft | 3 ft, 3 ft | 9% |
+| 6 to 14 degrees from a diagonal | 2.5 ft, 6.5 ft | 3.5 ft, 6.5 ft | 36% and 39% |
+| A diagonal (45 degrees), or up to 5 degrees from it | 2.5 ft, 2.5 ft | 3.5 ft, 3.5 ft | 9% |
 
-When two wheels that are diagonal to each other, or three wheels, stop counting together, it takes longer: the auto stops only after one other wheel rolled 24 in. A tank drove up to 3 ft in our simulation. A mecanum drove 3 to 4 ft in half of the autos, and up to 9 ft (an X-drive up to 15 ft). **About one auto in four did not stop at all**, and none stopped when all four wheels stopped counting. Be ready to press STOP.
+When two wheels that are diagonal to each other, or three wheels, stop counting together, it takes longer: the auto stops only after one other wheel rolled 30 in. A tank drove up to 3.5 ft in our simulation. Half of the autos of a mecanum stopped within 3 to 4.5 ft, and the longest drove 10 ft (an X-drive 4 to 7 ft, and 18 ft). **About one auto in three did not stop at all**, and none stopped when all four wheels stopped counting. Be ready to press STOP.
 
-At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 24 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall.
+At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 30 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 
