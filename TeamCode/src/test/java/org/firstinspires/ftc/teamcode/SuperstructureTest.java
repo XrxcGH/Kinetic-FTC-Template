@@ -245,6 +245,22 @@ public class SuperstructureTest {
         }
     }
 
+    /** The sensor is read only sometimes, so a piece can come or go just before STOW. The next reading decides again. */
+    @Test
+    public void stowFollowsTheNextReading() {
+        for (int held = 0; held < 2; held++) {
+            Superstructure s = full();
+            holdPiece(held == 0);
+            s.go(held == 0 ? State.EJECT : State.INTAKE);
+            step(s, false);
+            holdPiece(held == 1);
+            s.stow();
+            stepUntilTheNextRead(s);
+            assertSame(State.STOW, s.state());
+            assertSame("held " + held, held == 1 ? Intake.Setpoint.HOLD : null, intake.setpoint());
+        }
+    }
+
     @Test
     public void intakeWithoutASensorStaysUntilTold() {
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = false;

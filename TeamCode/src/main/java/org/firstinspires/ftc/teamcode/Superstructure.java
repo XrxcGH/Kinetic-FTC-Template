@@ -228,10 +228,7 @@ public final class Superstructure {
                 if (arm != null) arm.goTo(Arm.Setpoint.STOW);
                 if (turret != null) turret.aim(Turret.Setpoint.FORWARD);
                 if (flywheel != null) flywheel.stop();
-                if (intake != null) {
-                    if (intake.hasPiece()) intake.run(Intake.Setpoint.HOLD);
-                    else intake.stop();
-                }
+                holdOrStop();
                 if (claw != null) claw.set(Claw.Setpoint.CLOSED);
                 break;
             case EJECT:
@@ -248,6 +245,13 @@ public final class Superstructure {
                 if (claw != null) claw.stop();
                 break;
         }
+    }
+
+    /** In STOW, the rollers hold a piece, and without one they stop. */
+    private void holdOrStop() {
+        if (intake == null) return;
+        if (intake.hasPiece()) intake.run(Intake.Setpoint.HOLD);
+        else intake.stop();
     }
 
     /**
@@ -386,8 +390,8 @@ public final class Superstructure {
     }
 
     /**
-     * The automatic steps: INTAKE goes to STOW once a piece is held, and SCORE releases once ready. Call it once per
-     * loop after the mechanisms' updates (Robot does), so it sees this loop's readings.
+     * The automatic steps: INTAKE goes to STOW once a piece is held, SCORE releases once ready, and STOW follows the
+     * piece sensor. Call it once per loop after the mechanisms' updates (Robot does), so it sees this loop's readings.
      */
     public void update() {
         if (state == State.INTAKE) {
@@ -397,6 +401,8 @@ public final class Superstructure {
                 released = true;
                 release();
             }
+        } else if (state == State.STOW && heldKnown()) {
+            holdOrStop(); // the sensor is read only 10 times a second, so STOW began with an old reading
         }
     }
 

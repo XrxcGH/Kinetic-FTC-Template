@@ -241,13 +241,13 @@ public class DerivedTest {
     @Test
     public void typedMeasurementsAndCapsAreUnchanged() {
         Assume.assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
-        assertEquals(4.094, RobotConstants.Drive.WHEEL_DIAMETER_IN, 0);
-        assertEquals(5000, RobotConstants.Mechanisms.Flywheel.MAX_RPM, 0);
-        assertEquals(25.0, RobotConstants.Mechanisms.Lift.MAX_VELOCITY, 0);
-        assertEquals(180.0, RobotConstants.Mechanisms.Arm.MAX_VELOCITY, 0);
-        assertEquals(180.0, RobotConstants.Mechanisms.Turret.MAX_VELOCITY, 0);
-        assertEquals(80.0, RobotConstants.Mechanisms.Lift.MAX_ACCELERATION, 0);
-        assertEquals(360.0, RobotConstants.Mechanisms.Arm.MAX_ACCELERATION, 0);
-        assertEquals(480.0, RobotConstants.Mechanisms.Turret.MAX_ACCELERATION, 0);
+        assertEquals("Drive.WHEEL_DIAMETER_IN" + TemplateAssets.SET_NUMBER, 4.094, RobotConstants.Drive.WHEEL_DIAMETER_IN, 0);
+        assertEquals("Flywheel.MAX_RPM" + TemplateAssets.SET_NUMBER, 5000, RobotConstants.Mechanisms.Flywheel.MAX_RPM, 0);
+        assertEquals("Lift.MAX_VELOCITY" + TemplateAssets.SET_NUMBER, 25.0, RobotConstants.Mechanisms.Lift.MAX_VELOCITY, 0);
+        assertEquals("Arm.MAX_VELOCITY" + TemplateAssets.SET_NUMBER, 180.0, RobotConstants.Mechanisms.Arm.MAX_VELOCITY, 0);
+        assertEquals("Turret.MAX_VELOCITY" + TemplateAssets.SET_NUMBER, 180.0, RobotConstants.Mechanisms.Turret.MAX_VELOCITY, 0);
+        assertEquals("Lift.MAX_ACCELERATION" + TemplateAssets.SET_NUMBER, 80.0, RobotConstants.Mechanisms.Lift.MAX_ACCELERATION, 0);
+        assertEquals("Arm.MAX_ACCELERATION" + TemplateAssets.SET_NUMBER, 360.0, RobotConstants.Mechanisms.Arm.MAX_ACCELERATION, 0);
+        assertEquals("Turret.MAX_ACCELERATION" + TemplateAssets.SET_NUMBER, 480.0, RobotConstants.Mechanisms.Turret.MAX_ACCELERATION, 0);
     }
 }

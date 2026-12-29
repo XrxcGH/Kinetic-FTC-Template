@@ -141,6 +141,8 @@ public class Intake {
     static final double READ_EVERY_S = 0.1;
     private double readAtS = Double.NaN;
     private boolean hasPiece;
+    /** The next reading is the first one of a new IN: it may still see the last piece on its way out. */
+    private boolean firstReading;
     private double power;
 
     /** The intake on the robot (Robot builds it only when {@code Intake.ENABLED} is true). */
@@ -162,7 +164,10 @@ public class Intake {
 
     /** Runs the rollers at a named power. update() sends it. */
     public void run(Setpoint s) {
-        if (s == Setpoint.IN && setpoint != Setpoint.IN) readAtS = Double.NaN; // read now: the last piece may have left
+        if (s == Setpoint.IN && setpoint != Setpoint.IN) {
+            readAtS = Double.NaN; // read now: the last piece may have left
+            firstReading = true;
+        }
         setpoint = s;
     }
 
@@ -219,8 +224,9 @@ public class Intake {
         } else if (!(Math.abs(now - readAtS) < READ_EVERY_S)) {
             readAtS = now;
             hasPiece = io.pieceDistanceCm() < RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM; // NaN reads as no piece
+            if (setpoint == Setpoint.IN && hasPiece && !firstReading) setpoint = Setpoint.HOLD;
+            firstReading = false;
         }
-        if (setpoint == Setpoint.IN && hasPiece) setpoint = Setpoint.HOLD;
         double want = setpoint == null ? 0 : setpoint.power();
         if (setpoint == null) control.stop();
         else control.power(want);

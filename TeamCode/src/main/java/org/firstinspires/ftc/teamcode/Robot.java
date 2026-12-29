@@ -76,9 +76,9 @@ public final class Robot {
     /**
      * When START comes before the position sensor is ready, the auto waits for it this long at most (seconds) before the
      * start pose is set, and once more as long after it. The robot stands still meanwhile. A Pinpoint calibrates for
-     * about a quarter second.
+     * about a quarter second. A unit test waits longer.
      */
-    static final double START_WAIT_S = 0.5;
+    public static double START_WAIT_S = 0.5;
 
     /** One hub, whose motors and switches are read all at once ({@link HubReads} on the robot, a fake in unit tests). */
     public interface Hub {

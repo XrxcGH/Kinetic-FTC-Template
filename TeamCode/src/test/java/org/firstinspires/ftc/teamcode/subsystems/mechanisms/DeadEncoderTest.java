@@ -879,11 +879,11 @@ public class DeadEncoderTest {
         double forward = real.position;
         run(turret, 2);
         assertEquals("it waits for the next goal", forward, real.position, 0.01);
-        turret.aim(40);
+        turret.aim(20); // less than 30 degrees, so only the standstill can refuse
         run(turret, 0.1);
         assertFalse("not on its way to a goal", turret.zeroAtRest());
         run(turret, 3);
-        assertEquals(forward + 40, real.position, 2);
+        assertEquals(forward + 20, real.position, 2);
         turret.manual(0.05);
         real.jammed = true;
         run(turret, 1);
@@ -930,6 +930,27 @@ public class DeadEncoderTest {
             assertNotNull(turret.notice());
             assertEquals("something only blocked it, so its angle is right", from == -20, turret.zeroAtRest());
         }
+    }
+
+    /** Its encoder died at 60 degrees, and the next goal is close by. The note must name a way that works. */
+    @Test
+    public void thePausedTurretsNoteLeadsToAGoodZero() {
+        Turret turret = turretAt(60);
+        real.encoderDead = true;
+        turret.aim(80);
+        run(turret, 8);
+        assertNull(turret.problem());
+        String note = turret.notice();
+        assertTrue(note, note.contains("press STOP, turn the turret to face forward, press INIT, and hold DPAD_DOWN for 1"));
+        assertFalse(note, note.contains("DPAD_UP"));
+        turret.stop();
+        real.position = 500; // forward
+        real.encoderDead = false;
+        turret = new Turret(real);
+        turret.zeroHere(); // DPAD_DOWN during INIT
+        run(turret, 0.1);
+        assertEquals(0, turret.position(), 0.5);
+        assertNull(turret.notice());
     }
 
     /** Five presses at 25 degrees would move both limits by 125 degrees. INIT with the turret forward starts over. */

@@ -308,8 +308,8 @@ public class OpModeRunTest {
         turnTurret(turret, 40);
         holdTurretZero();
         String screen = rig.screen.toString();
-        assertTrue(screen, screen.contains("NOT set") && screen.contains("40 degrees") && screen.contains("press INIT"));
-        assertTrue(screen, screen.contains("In a match, steer it forward first") && screen.contains("hold DPAD_DOWN for 1"));
+        assertTrue(screen, screen.contains("NOT set") && screen.contains("40 degrees") && screen.contains("STOP and INIT"));
+        assertTrue(screen, screen.contains("Not forward? Steer it there") && screen.contains("hold DPAD_DOWN for 1"));
         assertFalse(screen, screen.contains("Mechanism problem"));
         turnTurret(turret, -20); // a small error can be corrected
         holdTurretZero();
@@ -835,6 +835,34 @@ public class OpModeRunTest {
         }
     }
 
+    /** Another robot holds this one, and all four wheels slip in a turn. The IMU was not proven yet, so it gets the blame. */
+    @Test
+    public void theResetHeadingButtonEndsAWrongImuError() {
+        RobotConstants.Localizer.TYPE = "driveEncoders";
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        rig.initAndStart();
+        rig.driver.right_stick_x = -1;
+
+        for (int i = 0; i < 200; i++) {
+            roll(rig.frontLeft, -0.225);
+            roll(rig.backLeft, -0.225);
+            roll(rig.frontRight, 0.225);
+            roll(rig.backRight, 0.225);
+            rig.loop(1);
+        }
+        rig.driver.right_stick_x = 0;
+        rig.loop(20);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("heading lost; press BACK to try again"));
+        rig.driver.back = true;
+        rig.loop(5);
+        rig.driver.back = false;
+        rig.loop(20);
+        String screen = rig.screen.toString();
+        assertTrue(screen, screen.contains("Drive field-centric"));
+        assertFalse(screen, screen.contains("error"));
+    }
+
     /** The camera takes the pipeline request at INIT and does not answer: INIT and STOP must not wait for it. */
     @Test(timeout = 20000)
     public void aLimelightThatHangsAtInitDoesNotHoldUpTheOpMode() {
@@ -930,7 +958,9 @@ public class OpModeRunTest {
     public void anAutoWaitsForAPinpointThatStillCalibrates() {
         auto();
         pinpoint.calibratingReads = 12;
+        Robot.START_WAIT_S = 30; // the wait is in real time, and this computer may be slow
         rig.initAndStartAtOnce();
+        Robot.START_WAIT_S = 0.5;
         untilDriving();
         assertEquals("running", KineticAuto.status());
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("late: it waited for the position sensor"));

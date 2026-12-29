@@ -406,7 +406,15 @@ public class Turret {
     /** Why the turret stopped before its goal, for the Driver Station; null otherwise. */
     public String notice() {
         String notice = problem == null ? encoderWatch.notice() : null;
-        return notice == null ? null : notice.replace(REHOME, zeroAgain());
+        return notice == null ? null : notice.replace(REHOME, "press STOP, turn the turret to face forward, press INIT, and "
+                + holdRehome());
+    }
+
+    /** What to do with the rehome button at INIT, also when no button has that job. */
+    public static String holdRehome() {
+        return RobotConstants.Controls.OPERATOR_REHOME == RobotConstants.Button.NONE
+                ? "hold the rehome button for 1 second (set OPERATOR_REHOME in RobotConstants first)"
+                : "hold " + RobotConstants.Controls.OPERATOR_REHOME + " for 1 second";
     }
 
     /** How to start the turret again; the watch says "rehome", but the turret has no stop to look for. */

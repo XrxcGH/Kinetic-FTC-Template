@@ -139,7 +139,23 @@ public class IntakeControllerTest {
         in.initialize();
         assertFalse(in.isFinished());
         step(intake);
+        untilTheNextRead(intake);
         assertTrue(in.isFinished());
+    }
+
+    /** INTAKE right after an eject or a shot: the last piece still passes the sensor for a moment. */
+    @Test
+    public void aPieceThatIsLeavingDoesNotEndIntake() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        intake.run(Intake.Setpoint.IN);
+        step(intake);
+        step(intake);
+        io.distanceCm = Double.NaN;
+        untilTheNextRead(intake);
+        assertSame(Intake.Setpoint.IN, intake.setpoint());
+        assertFalse(intake.hasPiece());
     }
 
     @Test

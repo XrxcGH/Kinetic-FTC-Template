@@ -265,20 +265,14 @@ public class TeleOpMain extends OpMode {
         } else if (turret.zeroAtRest()) {
             showTurretZero("was set to 0 degrees. The turret turns again at the next command");
         } else if (turret.atRest()) {
-            showTurretZero(String.format(Locale.US, "NOT set, because the turret reads %.0f degrees from its first zero. In a "
-                    + "match, steer it forward first, or leave it. Is the reading wrong? Press STOP, turn it to face forward, "
-                    + "press INIT, and %s", turret.fromFirstZero(), holdRehome()));
+            showTurretZero(String.format(Locale.US, "NOT set, because the turret reads %.0f degrees from its first zero. Not "
+                    + "forward? Steer it there, or leave it. Does it face forward already? Press STOP and INIT, and %s",
+                    turret.fromFirstZero(), Turret.holdRehome()));
         } else {
             showTurretZero("NOT set, because the turret moves or its hub does not answer. Let it stand still, then press again");
         }
     }
 
-    /** What to do with the rehome button at INIT, also when no button has that job. */
-    private static String holdRehome() {
-        return RobotConstants.Controls.OPERATOR_REHOME == RobotConstants.Button.NONE
-                ? "hold the rehome button for 1 second (set OPERATOR_REHOME in RobotConstants first)"
-                : "hold " + RobotConstants.Controls.OPERATOR_REHOME + " for 1 second";
-    }
 
     private void showTurretZero(String line) {
         turretZero = line;
@@ -346,6 +340,6 @@ public class TeleOpMain extends OpMode {
         telemetry.addData("Turret", robot.turret().problem() != null ? robot.turret().problem()
                 : Double.isNaN(angle) ? "no reading, because its hub does not answer"
                 : String.format(Locale.US, "%.0f deg from forward. Wrong? Turn it to face forward and, on gamepad %d, %s.",
-                angle, turretGamepad, holdRehome()));
+                angle, turretGamepad, Turret.holdRehome()));
     }
 }
