@@ -15,17 +15,25 @@ import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** Which of a Limelight's two poses is used: the one that takes the heading it is given, or the one that measures it. */
 public class LimelightVisionIOTest {
     /** The camera, seen by the SDK. */
     public static final class Camera extends Limelight3A {
-        double given;
+        /** The headings that reached it, and whether it answers and is plugged in. */
+        final BlockingQueue<Double> given = new LinkedBlockingQueue<Double>();
+        public volatile boolean hangs;
+        volatile boolean connected = true;
 
-        Camera() {
+        public Camera() {
             super(null, null, InetAddress.getLoopbackAddress());
         }
 
@@ -40,7 +48,7 @@ public class LimelightVisionIOTest {
 
         @Override
         public boolean isConnected() {
-            return true;
+            return connected;
         }
 
         @Override
@@ -50,7 +58,8 @@ public class LimelightVisionIOTest {
 
         @Override
         public boolean updateRobotOrientation(double yaw) {
-            given = yaw;
+            given.add(yaw);
+            while (hangs) LockSupport.parkNanos(1000000); // as the SDK, which waits up to 15 seconds for an answer
             return true;
         }
 
@@ -169,14 +178,47 @@ public class LimelightVisionIOTest {
     }
 
     @Test
-    public void theHeadingIsMeasuredUntilTheRobotGivesOne() {
+    public void theHeadingIsMeasuredUntilTheRobotGivesOne() throws Exception {
         Camera camera = new Camera();
         LimelightVisionIO io = new LimelightVisionIO(camera);
         check(io, 1, 40, 5);
         io.setRobotHeading(90);
-        assertEquals(90, camera.given, 0);
+        assertEquals((Double) 90.0, camera.given.poll(5, TimeUnit.SECONDS));
         check(io, 2, 90, 999);
         io.setRobotHeading(Double.NaN); // the odometry lost it
         check(io, 1, 40, 5);
+        io.stop();
+    }
+
+    /** The camera takes a heading and does not answer. The loop goes on, and later the camera gets the newest heading only. */
+    @Test(timeout = 10000)
+    public void aCameraThatHangsDoesNotStopTheLoop() throws Exception {
+        Camera camera = new Camera();
+        LimelightVisionIO io = new LimelightVisionIO(camera);
+        camera.hangs = true;
+        io.setRobotHeading(1);
+        assertEquals((Double) 1.0, camera.given.poll(5, TimeUnit.SECONDS));
+        for (int deg = 2; deg <= 50; deg++) io.setRobotHeading(deg);
+        assertNull("one request at a time", camera.given.poll(50, TimeUnit.MILLISECONDS));
+        camera.hangs = false;
+        assertEquals("the newest", (Double) 50.0, camera.given.poll(5, TimeUnit.SECONDS));
+        io.stop();
+    }
+
+    @Test(timeout = 10000)
+    public void nothingIsSentToACameraThatIsNotConnectedOrAfterStop() throws Exception {
+        Camera camera = new Camera();
+        LimelightVisionIO io = new LimelightVisionIO(camera);
+        camera.connected = false;
+        io.setRobotHeading(1);
+        assertNull(camera.given.poll(50, TimeUnit.MILLISECONDS));
+        camera.connected = true;
+        camera.hangs = true;
+        io.setRobotHeading(2);
+        assertEquals((Double) 2.0, camera.given.poll(5, TimeUnit.SECONDS));
+        io.setRobotHeading(3); // it waits when the OpMode ends
+        io.stop();
+        camera.hangs = false;
+        assertNull(camera.given.poll(50, TimeUnit.MILLISECONDS));
     }
 }

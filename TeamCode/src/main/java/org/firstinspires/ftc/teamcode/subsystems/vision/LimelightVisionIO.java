@@ -13,6 +13,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 
 /**
  * A Limelight 3A running an AprilTag pipeline, read through the FTC SDK's {@code Limelight3A} driver. While the robot
@@ -28,7 +30,8 @@ import java.util.List;
  * radians in the FTC field frame (origin at the field center).
  *
  * <p>The SDK driver polls the Limelight on its own thread; {@link #updateInputs} only reads the newest result.
- * {@code updateRobotOrientation} sends one small request to the Limelight per loop.
+ * {@code updateRobotOrientation} is a request too, and it waits up to 15 seconds for an answer. In the OpMode's loop the
+ * motors would keep their last power for that long, so the headings go out on a thread of their own.
  */
 public final class LimelightVisionIO implements VisionIO {
     /** Inches per meter. */
@@ -40,6 +43,24 @@ public final class LimelightVisionIO implements VisionIO {
     private long lastStamp = Long.MIN_VALUE;
     /** MegaTag2 takes the heading it is given; without one, MegaTag1 measures it from the tags. */
     private boolean headingGiven;
+    /** Holds only the newest heading (degrees) until the thread sends it. */
+    private final BlockingQueue<Double> newestHeading = new ArrayBlockingQueue<Double>(1);
+    private volatile boolean stopped;
+    private final Thread headingSender = new Thread("Limelight heading") {
+        @Override
+        public void run() {
+            while (!stopped) {
+                try {
+                    double deg = newestHeading.take(); // waits for the next one
+                    if (!stopped) limelight.updateRobotOrientation(deg);
+                } catch (InterruptedException e) {
+                    return; // the OpMode ended
+                } catch (RuntimeException e) {
+                    // the next heading is the next try
+                }
+            }
+        }
+    };
 
     /**
      * Finds the Limelight named {@code RobotConstants.Hardware.LIMELIGHT}, switches it to
@@ -56,12 +77,16 @@ public final class LimelightVisionIO implements VisionIO {
         this.limelight = limelight;
         limelight.pipelineSwitch(RobotConstants.Vision.PIPELINE);
         limelight.start();
+        headingSender.setDaemon(true);
+        headingSender.start();
     }
 
     @Override
     public void setRobotHeading(double ftcHeadingDeg) {
         headingGiven = finite(ftcHeadingDeg);
-        if (headingGiven) limelight.updateRobotOrientation(ftcHeadingDeg);
+        if (!headingGiven || !limelight.isConnected()) return;
+        newestHeading.poll(); // an older one that still waits
+        newestHeading.offer(ftcHeadingDeg);
     }
 
     @Override
@@ -136,6 +161,8 @@ public final class LimelightVisionIO implements VisionIO {
 
     @Override
     public void stop() {
+        stopped = true;
+        headingSender.interrupt();
         limelight.stop();
     }
 
