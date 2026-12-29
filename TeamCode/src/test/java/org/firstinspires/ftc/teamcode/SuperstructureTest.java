@@ -41,9 +41,11 @@ public class SuperstructureTest {
     static final class FakeIntakeIO implements Intake.IntakeIO {
         double power;
         double distanceCm = Double.NaN;
+        boolean failing;
 
         @Override
         public void setPower(double p) {
+            if (failing) throw new IllegalStateException("roller device failed");
             power = p;
         }
 
@@ -255,10 +257,67 @@ public class SuperstructureTest {
             step(s, false);
             holdPiece(held == 1);
             s.stow();
-            stepUntilTheNextRead(s);
+            for (int i = 0; i < (held == 1 ? 1 : 6); i++) stepUntilTheNextRead(s);
             assertSame(State.STOW, s.state());
             assertSame("held " + held, held == 1 ? Intake.Setpoint.HOLD : null, intake.setpoint());
         }
+    }
+
+    /** One reading can miss the piece. Rollers that stop then could drop it. */
+    @Test
+    public void stowKeepsHoldingWhenAReadingMissesThePiece() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.stow();
+        stepUntilTheNextRead(s);
+        for (int i = 0; i < 10; i++) {
+            holdPiece(false);
+            for (double t = 0; t < 0.4; t += DT) {
+                step(s, false);
+                assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+            }
+            holdPiece(true);
+            stepUntilTheNextRead(s);
+        }
+    }
+
+    /** STOW only changes rollers that hold or stand: your own run() and command() go on. */
+    @Test
+    public void stowDoesNotCancelTheIntakesOwnCommands() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.stow();
+        stepUntilTheNextRead(s);
+        KineticCommand out = intake.command(Intake.Setpoint.OUT);
+        out.initialize();
+        for (int i = 0; i < 50; i++) step(s, false);
+        assertSame(State.STOW, s.state());
+        assertSame(Intake.Setpoint.OUT, intake.setpoint());
+        assertFalse(out.isFinished());
+        holdPiece(false);
+        stepUntilTheNextRead(s);
+        assertTrue(out.isFinished());
+
+        KineticCommand in = intake.command(Intake.Setpoint.IN);
+        in.initialize();
+        for (int i = 0; i < 50; i++) step(s, false);
+        assertSame(Intake.Setpoint.IN, intake.setpoint());
+        assertFalse(in.isFinished());
+        holdPiece(true);
+        stepUntilTheNextRead(s);
+        assertTrue(in.isFinished());
+        assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+    }
+
+    /** The code around the mechanisms switches a failed one off. STOW must not send to it outside of that. */
+    @Test
+    public void stowSendsNothingToAnIntakeThatStands() {
+        Superstructure s = full();
+        s.stow();
+        stepUntilTheNextRead(s);
+        intakeIO.failing = true;
+        s.update();
+        assertNull(intake.setpoint());
     }
 
     @Test

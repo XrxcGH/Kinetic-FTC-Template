@@ -158,6 +158,33 @@ public class IntakeControllerTest {
         assertFalse(intake.hasPiece());
     }
 
+    /** Only IN changes by itself: with a piece at the sensor, OUT goes on, and a stopped intake stays stopped. */
+    @Test
+    public void aPieceDoesNotStartOrChangeTheOtherSetpoints() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        for (int i = 0; i < 3; i++) untilTheNextRead(intake);
+        assertNull(intake.setpoint());
+        intake.run(Intake.Setpoint.OUT);
+        for (int i = 0; i < 3; i++) untilTheNextRead(intake);
+        assertSame(Intake.Setpoint.OUT, intake.setpoint());
+    }
+
+    /** A button of your own that calls run(IN) in every loop: it takes a piece in, and then it only holds it. */
+    @Test
+    public void runningInInEveryLoopHoldsAPiece() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        for (int i = 0; i < 100; i++) {
+            intake.run(Intake.Setpoint.IN);
+            step(intake);
+            if (i > 10) assertEquals("loop " + i, RobotConstants.Mechanisms.Intake.HOLD_POWER, io.power, EPS);
+        }
+        assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+    }
+
     @Test
     public void theSensorSwitchesInToHoldOnceAPieceIsHeld() {
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;

@@ -166,7 +166,7 @@ public class Intake {
     public void run(Setpoint s) {
         if (s == Setpoint.IN && setpoint != Setpoint.IN) {
             readAtS = Double.NaN; // read now: the last piece may have left
-            firstReading = true;
+            firstReading = setpoint != Setpoint.HOLD; // a piece that is held is not on its way out
         }
         setpoint = s;
     }

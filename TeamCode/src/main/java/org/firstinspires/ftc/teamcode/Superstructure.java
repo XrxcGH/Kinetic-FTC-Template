@@ -104,6 +104,9 @@ public final class Superstructure {
     private final boolean[] noOpLogged = new boolean[STATES.length];
     private State state = State.IDLE;
     private boolean released;
+    /** When the sensor saw a piece last, and how long STOW holds on without seeing one: a reading can miss it (seconds). */
+    private double pieceSeenS = Double.NEGATIVE_INFINITY;
+    private static final double NO_PIECE_S = 0.5;
     private boolean noReleaseLogged;
     /** True after a score command gave up: a late release would drop the piece while the auto drives on. */
     private boolean keepPiece;
@@ -228,7 +231,10 @@ public final class Superstructure {
                 if (arm != null) arm.goTo(Arm.Setpoint.STOW);
                 if (turret != null) turret.aim(Turret.Setpoint.FORWARD);
                 if (flywheel != null) flywheel.stop();
-                holdOrStop();
+                if (intake != null) {
+                    if (intake.hasPiece()) intake.run(Intake.Setpoint.HOLD);
+                    else intake.stop();
+                }
                 if (claw != null) claw.set(Claw.Setpoint.CLOSED);
                 break;
             case EJECT:
@@ -247,12 +253,6 @@ public final class Superstructure {
         }
     }
 
-    /** In STOW, the rollers hold a piece, and without one they stop. */
-    private void holdOrStop() {
-        if (intake == null) return;
-        if (intake.hasPiece()) intake.run(Intake.Setpoint.HOLD);
-        else intake.stop();
-    }
 
     /**
      * Lets go of the piece once SCORE is ready: the claw opens. A robot without a claw keeps its piece until you put your
@@ -394,6 +394,8 @@ public final class Superstructure {
      * piece sensor. Call it once per loop after the mechanisms' updates (Robot does), so it sees this loop's readings.
      */
     public void update() {
+        double now = KineticCommands.nowS();
+        if (intake != null && intake.hasPiece()) pieceSeenS = now;
         if (state == State.INTAKE) {
             if (heldKnown() && intake.done(Intake.Setpoint.IN)) go(State.STOW);
         } else if (state == State.SCORE) {
@@ -402,7 +404,12 @@ public final class Superstructure {
                 release();
             }
         } else if (state == State.STOW && heldKnown()) {
-            holdOrStop(); // the sensor is read only 10 times a second, so STOW began with an old reading
+            // the sensor is read only 10 times a second, so STOW began with an old reading. Your own IN or OUT goes on
+            if (intake.hasPiece()) {
+                if (intake.setpoint() == null) intake.run(Intake.Setpoint.HOLD);
+            } else if (intake.setpoint() == Intake.Setpoint.HOLD && now - pieceSeenS >= NO_PIECE_S) {
+                intake.stop();
+            }
         }
     }
 
