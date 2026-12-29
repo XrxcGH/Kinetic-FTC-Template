@@ -436,6 +436,7 @@ public class DriveEncoderLocalizerTest {
     @Test
     public void anImuThatDoesNotTurnIsNamed() {
         for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null); // in TeleOp on the floor, as HARDWARE.md says
             // the hub is not mounted as the facings say: the wheels turn 120 degrees and the heading stays 0
             double r = b.drivetrain.equals("tank") ? TRACK / 2 : (TRACK + WHEELBASE) / 2;
             for (int i = 0; i < 12; i++) {
@@ -445,6 +446,60 @@ public class DriveEncoderLocalizerTest {
             assertTrue(b.loc.status(), b.loc.status().contains("the hub IMU does not see it"));
             assertTrue(Double.isNaN(b.loc.asPoseSource().pose()[0]));
         }
+    }
+
+    /** On the spot and in a curve, both ways, in an auto and in TeleOp: named within a turn of 100 degrees. */
+    @Test
+    public void anImuThatDoesNotTurnIsNamedInACurveToo() {
+        for (int auto = 0; auto < 2; auto++) {
+            for (double forward : new double[]{0, 0.5, 1}) {
+                for (double deg : new double[]{2, -2}) {
+                    for (Bot b : everyDrivetrain()) {
+                        b.loc.driveMotion(auto == 1 ? new double[3] : null, null);
+                        b.powered = true;
+                        for (int i = 0; i < 50; i++) {
+                            b.imu.heading = -Math.toRadians(deg); // move() adds the turn, so it stays 0
+                            b.move(forward, forward / 2, Math.toRadians(deg));
+                        }
+                        assertTrue(b.drivetrain + " " + forward + " " + deg + ": " + b.loc.status(),
+                                b.loc.status().contains("the hub IMU does not see it"));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Each wheel alone, forward and backward, for 4 seconds right after a real turn. */
+    @Test
+    public void aWheelThatSlipsIsNotAnImuFault() {
+        for (Bot b : everyDrivetrain()) {
+            if (b.wheels.length < 4) continue; // there the other side counts as an encoder that does not count
+            for (int slips = 0; slips < 4; slips++) {
+                for (int way = -1; way <= 1; way += 2) {
+                    b.loc.setPose(0, 0, 0);
+                    b.loc.driveMotion(null, null);
+                    for (int i = 0; i < 30; i++) b.move(0, 0, Math.toRadians(2));
+                    b.power(0.9 * way);
+                    for (int i = 0; i < 200; i++) {
+                        b.wheels[slips].roll(0.9 * way);
+                        b.loop();
+                        assertFalse(b.drivetrain + " " + slips + " " + way + ": " + b.loc.status(), b.loc.headingLost());
+                    }
+                    assertEquals("drive encoders and the hub IMU", b.loc.status());
+                }
+            }
+        }
+    }
+
+    /** The robot turns 32 degrees per second, and one wheel spins 50 inches per second faster than that. */
+    @Test
+    public void aWheelThatSlipsInASlowTurnIsNotAnImuFault() {
+        Bot b = new Bot("tank", 4, null);
+        for (int i = 0; i < 400; i++) {
+            b.wheels[1].roll(1);
+            b.move(0, 0, Math.toRadians(0.65));
+        }
+        assertFalse(b.loc.status(), b.loc.headingLost());
     }
 
     @Test
@@ -667,20 +722,27 @@ public class DriveEncoderLocalizerTest {
         }
     }
 
-    /** In TeleOp a driver may push a wall as long as they like. An auto that does so has a wrong pose. */
+    /**
+     * In TeleOp a driver may push a wall as long as they like, at 45 inches per second. The slipping wheel says nothing
+     * about the hub IMU either. An auto that does so has a wrong pose.
+     */
     @Test
     public void onlyAnAutoStopsAfterALongPushAtAWall() {
         for (int auto = 0; auto < 2; auto++) {
-            for (int slips : new int[]{1, 2, 4, 8, 6, 9}) { // each bit is a wheel
-                Bot b = new Bot("mecanum", 4, null);
-                b.loc.driveMotion(auto == 1 ? new double[3] : null, null);
-                drive(b, 20, 0.8, 0, 0);
-                b.power(0.6);
-                for (int i = 0; i < 200; i++) {
-                    for (int w = 0; w < 4; w++) if ((slips >> w & 1) == 1) b.wheels[w].roll(0.6);
-                    b.loop();
+            for (String drivetrain : new String[]{"mecanum", "xdrive", "tank"}) {
+                for (int slips : new int[]{1, 2, 4, 8, 6, 9}) { // each bit is a wheel
+                    Bot b = new Bot(drivetrain, 4, null);
+                    b.loc.driveMotion(auto == 1 ? new double[3] : null, null);
+                    drive(b, 20, 0.8, 0, 0);
+                    b.power(0.9);
+                    for (int i = 0; i < 200; i++) {
+                        for (int w = 0; w < 4; w++) if ((slips >> w & 1) == 1) b.wheels[w].roll(0.9);
+                        b.loop();
+                        assertFalse(drivetrain + " " + slips + ": " + b.loc.status(), b.loc.headingLost());
+                    }
+                    assertEquals(drivetrain + " " + slips + ": " + b.loc.status(), auto == 1, b.loc.poseLost());
+                    if (auto == 0) assertEquals("drive encoders and the hub IMU", b.loc.status());
                 }
-                assertEquals("wheels " + slips + ": " + b.loc.status(), auto == 1, b.loc.poseLost());
             }
         }
     }

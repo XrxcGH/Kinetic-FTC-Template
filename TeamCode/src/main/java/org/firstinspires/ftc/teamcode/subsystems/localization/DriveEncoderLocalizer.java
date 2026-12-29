@@ -126,7 +126,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     /** Per wheel: the speed its motor asks for, the speed it has, and for how long it may still roll by itself. */
     private final double[] askedInPerS = new double[4], inPerS = new double[4], freeMs = new double[4];
 
-    private double wheelTurn, imuTurn, turnCheckMs;
+    private double wheelTurn, imuTurn, slipTurn, turnCheckMs;
     private String encoderProblem, imuProblem, directionProblem;
     /** An auto drives. In TeleOp, a driver may push against a wall with one spinning wheel for a long time. */
     private boolean auto;
@@ -390,19 +390,25 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         super.setPose(x, y, headingRad);
     }
 
-    /** Compares the turn the wheels made with the turn the IMU saw. */
+    /**
+     * Compares the turn the wheels made with the turn the IMU saw. A wheel that slips at a wall looks like a turn too. But
+     * then the front wheels together roll farther than the back wheels, or less far, so that much of the turn is left out.
+     */
     private void checkImu(double byWheels, double byImu, double nowMs) {
         wheelTurn += byWheels;
         imuTurn += byImu;
-        boolean enough = Math.abs(wheelTurn) >= TURN_CHECK_RAD;
+        if (turnRadiusIn > 0) slipTurn += (corners[FL] + corners[FR] - corners[BL] - corners[BR]) / 4 / turnRadiusIn;
+        double turn = Math.abs(wheelTurn) - Math.abs(slipTurn);
+        boolean enough = turn >= TURN_CHECK_RAD;
         if (enough && encoderProblem == null && directionProblem == null) {
-            imuProblem = imuTurn / wheelTurn >= MIN_IMU_SHARE ? null
+            imuProblem = imuTurn * Math.signum(wheelTurn) >= MIN_IMU_SHARE * turn ? null
                     : "the wheels turn the robot but the hub IMU does not see it; check Localizer.IMU_LOGO_FACING, "
                             + "Localizer.IMU_USB_FACING, and the drive motor directions";
         }
         if (enough || encoderProblem != null || nowMs - turnCheckMs >= TURN_CHECK_MS) {
             wheelTurn = 0;
             imuTurn = 0;
+            slipTurn = 0;
             turnCheckMs = nowMs;
         }
     }

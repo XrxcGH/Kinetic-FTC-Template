@@ -158,7 +158,7 @@ When two wheels that are diagonal to each other, or three wheels, stop counting 
 
 At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 30 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall. The same can happen when a robot or a game piece holds yours in the middle of a path and one wheel slips 30 in. The pose is then about 1 ft wrong, so the stop is right, and the cable is not the cause.
 
-In TeleOp, one wheel or a diagonal pair may slip at a wall as long as it likes. When other wheels slip, the line `does not count` can still show after you pushed on something. If the wheel counts again, the cable is not the cause: press the reset heading button with the robot facing forward.
+In TeleOp, one wheel or a diagonal pair may slip at a wall as long as it likes, and the drive stays field-centric. When other wheels slip, the line `does not count` can still show after you pushed on something. If the wheel counts again, the cable is not the cause: press the reset heading button with the robot facing forward.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 
