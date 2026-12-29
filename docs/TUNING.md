@@ -78,7 +78,7 @@ They home again when the old zero may be wrong:
 
 So **one lost reading near the bottom can make a healthy lift or arm home again, and it switches a turret off that moves near its zero** until its zero is set again. In our simulation of healthy moves with one lost reading of 0.25 seconds and loops of 20 ms, that was 1 of 9 lifts, 1 of 5 arms, and 1 of 8 turrets, half of them with their motors off during the reading. A wrong zero would be worse. When it happens often, repair the hub's cable.
 
-When the hub starts again in a gap of 0.15 to 0.4 seconds, the code noticed it in every simulated run where the zero was off by more than 0.5 in or 5 degrees: at rest and in a move, with loops of 20, 50, and 100 ms. Two moments are harder: between INIT and START, and in the first loop after START. There, 2 to 6 of 100 lifts and 1 to 3 of 100 arms kept a wrong zero, up to 2.5 in and 33 degrees. A restart that takes less than 0.1 seconds can go unnoticed close to zero, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
+When the hub starts again in a gap of 0.15 to 0.4 seconds, the code noticed it in every simulated run where the zero was off by more than 0.5 in or 5 degrees: at rest and in a move, with loops of 20, 50, and 100 ms. Two moments are harder: between INIT and START, and in the first loop after START. There, 1 to 6 of 100 lifts and 1 to 3 of 100 arms kept a wrong zero, up to 3 in and 41 degrees. A restart that takes less than 0.1 seconds can go unnoticed close to zero, because the count then looks almost right. The zero is then a little wrong. For the example lift, arm, and turret it can be off by up to:
 
 | | At rest | In a fast move |
 |---|---|---|
