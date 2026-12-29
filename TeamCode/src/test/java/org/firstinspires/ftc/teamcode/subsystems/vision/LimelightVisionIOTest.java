@@ -40,6 +40,9 @@ public class LimelightVisionIOTest {
         boolean frozen;
         private int picture;
         private volatile int pipeline = 9; // from another program
+        /** How many pipeline requests it still refuses, how many it got, and whether it refuses the headings. */
+        volatile int refusedSwitches, switches;
+        volatile boolean refusesHeadings;
 
         public Camera() {
             super(null, null, InetAddress.getLoopbackAddress());
@@ -62,6 +65,11 @@ public class LimelightVisionIOTest {
         @Override
         public boolean pipelineSwitch(int index) {
             answer();
+            switches++;
+            if (refusedSwitches > 0) {
+                refusedSwitches--;
+                return false;
+            }
             pipeline = index;
             return true;
         }
@@ -69,7 +77,7 @@ public class LimelightVisionIOTest {
         @Override
         public boolean updateRobotOrientation(double yaw) {
             given.add(yaw);
-            return answer();
+            return answer() && !refusesHeadings;
         }
 
         private boolean answer() {
@@ -193,10 +201,15 @@ public class LimelightVisionIOTest {
         }
     }
 
-    /** Waits until the camera took a heading, so that MegaTag2 can be used. */
     private static VisionIO.Inputs untilStatus(LimelightVisionIO io, String status) throws Exception {
+        return untilStatus(io, status, Double.NaN);
+    }
+
+    /** Runs the loop until the camera has this status. It gives the heading in each loop, so a slow computer changes nothing. */
+    private static VisionIO.Inputs untilStatus(LimelightVisionIO io, String status, double headingDeg) throws Exception {
         VisionIO.Inputs in = new VisionIO.Inputs();
-        for (int i = 0; i < 1000 && !status.equals(in.status); i++) {
+        for (int i = 0; i < 2500 && !status.equals(in.status); i++) {
+            io.setRobotHeading(headingDeg);
             Thread.sleep(2);
             io.updateInputs(in);
         }
@@ -204,9 +217,7 @@ public class LimelightVisionIOTest {
         return in;
     }
 
-    private void check(LimelightVisionIO io, double xIn, double headingDeg, double sdDeg) {
-        VisionIO.Inputs in = new VisionIO.Inputs();
-        io.updateInputs(in);
+    private void check(VisionIO.Inputs in, double xIn, double headingDeg, double sdDeg) {
         assertTrue(in.hasPose);
         assertEquals(xIn, in.x, 1e-6);
         assertEquals(20, in.y, 1e-6);
@@ -219,14 +230,10 @@ public class LimelightVisionIOTest {
     public void theHeadingIsMeasuredUntilTheRobotGivesOne() throws Exception {
         Camera camera = new Camera();
         LimelightVisionIO io = new LimelightVisionIO(camera);
-        untilStatus(io, "OK");
-        check(io, 1, 40, 5);
-        io.setRobotHeading(90);
+        check(untilStatus(io, "OK"), 1, 40, 5);
+        check(untilStatus(io, "OK", 90), 2, 90, 999);
         assertEquals((Double) 90.0, camera.given.poll(5, TimeUnit.SECONDS));
-        untilStatus(io, "OK");
-        check(io, 2, 90, 999);
-        io.setRobotHeading(Double.NaN); // the odometry lost it
-        check(io, 1, 40, 5);
+        check(untilStatus(io, "OK"), 1, 40, 5); // the odometry lost it
         io.stop();
     }
 
@@ -240,6 +247,10 @@ public class LimelightVisionIOTest {
             io.updateInputs(in);
             assertTrue(in.fresh);
         }
+        assertTrue("10 + 10 ms in the camera, and 5 ms here", in.captureAgeMs >= 25);
+        camera.picture = -5; // its clock started again
+        io.updateInputs(in);
+        assertTrue(in.fresh);
         camera.frozen = true;
         long taken = in.captureNanos;
         io.updateInputs(in);
@@ -277,15 +288,55 @@ public class LimelightVisionIOTest {
     public void aCameraThatTakesNoHeadingGivesNoPose() throws Exception {
         Camera camera = new Camera();
         LimelightVisionIO io = new LimelightVisionIO(camera);
-        io.setRobotHeading(1);
-        assertTrue(untilStatus(io, "OK").hasPose);
+        assertTrue(untilStatus(io, "OK", 1).hasPose);
         camera.hangs = true;
-        io.setRobotHeading(2);
-        VisionIO.Inputs in = untilStatus(io, "NO_HEADING");
+        VisionIO.Inputs in = untilStatus(io, "NO_HEADING", 2);
         assertFalse(in.hasPose);
         assertTrue("it still sees the tags", in.valid);
         camera.hangs = false;
-        assertTrue(untilStatus(io, "OK").hasPose);
+        assertTrue(untilStatus(io, "OK", 2).hasPose);
+        io.stop();
+    }
+
+    @Test(timeout = 10000)
+    public void aCameraThatRefusesTheHeadingsGivesNoPose() throws Exception {
+        Camera camera = new Camera();
+        camera.refusesHeadings = true;
+        LimelightVisionIO io = new LimelightVisionIO(camera);
+        untilStatus(io, "OK");
+        VisionIO.Inputs in = new VisionIO.Inputs();
+        for (int i = 0; i < 50; i++) {
+            io.setRobotHeading(i);
+            Thread.sleep(2);
+            io.updateInputs(in);
+            assertEquals("NO_HEADING", in.status);
+        }
+        assertTrue(camera.given.size() > 0);
+        io.stop();
+    }
+
+    /** As in Vision check, where the camera gets no headings. It refuses the first request, and later it restarts. */
+    @Test(timeout = 20000)
+    public void thePipelineIsAskedForAgain() throws Exception {
+        Camera camera = new Camera();
+        camera.refusedSwitches = 1;
+        LimelightVisionIO io = new LimelightVisionIO(camera);
+        untilStatus(io, "OTHER_PIPELINE");
+        untilStatus(io, "OK");
+        camera.refusedSwitches = 1000;
+        camera.pipeline = 9;
+        VisionIO.Inputs in = untilStatus(io, "OTHER_PIPELINE", 1);
+        int before = camera.switches;
+        long begin = System.nanoTime();
+        for (int i = 0; i < 100; i++) {
+            io.setRobotHeading(i);
+            Thread.sleep(2);
+            io.updateInputs(in);
+        }
+        double seconds = (System.nanoTime() - begin) / 1e9;
+        assertTrue("about one request each second", camera.switches - before <= seconds + 1);
+        camera.refusedSwitches = 0;
+        untilStatus(io, "OK", 1);
         io.stop();
     }
 

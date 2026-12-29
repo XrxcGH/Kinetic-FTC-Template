@@ -360,10 +360,11 @@ public final class Vision {
         return inputs;
     }
 
-    /** False while the camera is unplugged, stopped, or has sent no new frame for a second. */
+    /** False while the camera is unplugged, stopped, on another pipeline, or has sent no new frame for a second. */
     private boolean answers() {
         String s = inputs.status;
-        return !("STALE".equals(s) || "DISCONNECTED".equals(s) || "STOPPED".equals(s) || "ERROR".equals(s));
+        return !("STALE".equals(s) || "DISCONNECTED".equals(s) || "STOPPED".equals(s) || "ERROR".equals(s)
+                || "OTHER_PIPELINE".equals(s));
     }
 
     /** True when the camera reported an error, or did not answer for a second. */

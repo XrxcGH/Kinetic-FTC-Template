@@ -172,7 +172,7 @@ public class VisionTest {
 
     @Test
     public void aSilentCameraFailsAfterASecondAndSeesNothing() {
-        for (String status : new String[]{"STALE", "DISCONNECTED", "STOPPED"}) {
+        for (String status : new String[]{"STALE", "DISCONNECTED", "STOPPED", "OTHER_PIPELINE"}) {
             camera = new FakeVisionIO();
             vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
             odometryOnly(0, 100);
@@ -501,6 +501,17 @@ public class VisionTest {
             assertEquals(late + " loops late", Math.toDegrees(heading), Math.toDegrees(localizer.device[2]), 0.01);
             assertEquals(late + " loops late", 36, localizer.device[1], 0.5);
         }
+    }
+
+    /** A webcam measures the heading from the tags, so its poses count in a turn of 60 degrees per second too. */
+    @Test
+    public void aWebcamPoseCountsInATurn() {
+        for (long ms = 0; ms <= 200; ms += 10) {
+            localizer.device[2] = Math.toRadians(0.06 * ms);
+            if (ms == 150) camera.see(1, 0, Math.toRadians(0.06 * 100), 100 * MS, 40, 3);
+            loop(ms);
+        }
+        assertEquals(KineticPoseEstimator.ACCEPTED, vision.lastDecision());
     }
 
     /** Two camera poses before the localizer's next update: the second one replaces the first. */

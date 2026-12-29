@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /**
  * A Limelight 3A running an AprilTag pipeline, read through the FTC SDK's {@code Limelight3A} driver. While the robot
@@ -41,6 +42,8 @@ public final class LimelightVisionIO implements VisionIO {
     private static final double STALE_MS = 1000;
     /** The camera took its last heading longer ago than this (milliseconds): the heading it uses is old. */
     private static final double HEADING_OLD_MS = 250;
+    /** While the pictures come from another pipeline, the camera is asked to switch this often. */
+    private static final long ASK_AGAIN_NANOS = 1000000000L;
 
     private final Limelight3A limelight;
     private final int pipeline = RobotConstants.Vision.PIPELINE;
@@ -54,19 +57,25 @@ public final class LimelightVisionIO implements VisionIO {
     /** Holds only the newest heading (degrees) until the thread sends it. */
     private final BlockingQueue<Double> newestHeading = new ArrayBlockingQueue<Double>(1);
     private volatile boolean stopped;
+    /** The camera is not known to be on {@link #pipeline}: at the start, and after it restarted. */
+    private volatile boolean otherPipeline = true;
     private final Thread sender = new Thread("Limelight requests") {
         @Override
         public void run() {
-            boolean switched = false;
+            long askedNanos = System.nanoTime() - ASK_AGAIN_NANOS;
             while (!stopped) {
                 try {
-                    if (!switched) switched = limelight.pipelineSwitch(pipeline);
-                    double deg = newestHeading.take(); // waits for the next one
-                    if (!stopped && limelight.updateRobotOrientation(deg)) headingTakenNanos = System.nanoTime();
+                    if (otherPipeline && System.nanoTime() - askedNanos >= ASK_AGAIN_NANOS) {
+                        askedNanos = System.nanoTime();
+                        limelight.pipelineSwitch(pipeline);
+                    }
+                    Double deg = newestHeading.poll(ASK_AGAIN_NANOS, TimeUnit.NANOSECONDS); // waits for the next one
+                    if (deg == null || stopped) continue;
+                    if (limelight.updateRobotOrientation(deg)) headingTakenNanos = System.nanoTime();
                 } catch (InterruptedException e) {
                     return; // the OpMode ended
                 } catch (RuntimeException e) {
-                    // the next heading is the next try
+                    // the next heading, or the next second, is the next try
                 }
             }
         }
@@ -103,12 +112,12 @@ public final class LimelightVisionIO implements VisionIO {
         boolean running = limelight.isRunning();
         inputs.connected = running && limelight.isConnected();
         LLResult r = limelight.getLatestResult();
-        boolean otherPipeline = r != null && r.getPipelineIndex() != pipeline; // until the camera has switched
+        if (r != null) otherPipeline = r.getPipelineIndex() != pipeline;
         if (r == null || otherPipeline) {
             inputs.clearTarget();
             inputs.fresh = false;
             inputs.status = !running ? "STOPPED" : !inputs.connected ? "DISCONNECTED"
-                    : otherPipeline ? "OTHER_PIPELINE" : "NO_TAGS";
+                    : r != null ? "OTHER_PIPELINE" : "NO_TAGS";
             return;
         }
         // the driver's own time stamps say when an answer came, also when the picture in it is an old one
