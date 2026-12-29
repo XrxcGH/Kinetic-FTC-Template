@@ -255,7 +255,7 @@ public class OpModesTest {
                 RobotConstants.Controls.DRIVER_RESET_HEADING, RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC));
         for (Button b : new Button[]{RobotConstants.Controls.OPERATOR_INTAKE, RobotConstants.Controls.OPERATOR_EJECT,
                 RobotConstants.Controls.OPERATOR_SCORE, RobotConstants.Controls.OPERATOR_STOW,
-                RobotConstants.Controls.OPERATOR_REHOME}) {
+                RobotConstants.Controls.OPERATOR_REHOME, RobotConstants.Controls.OPERATOR_TURRET_ZERO}) {
             assertFalse(b + " is both a driver and an operator button", driverButtons.contains(b));
         }
 

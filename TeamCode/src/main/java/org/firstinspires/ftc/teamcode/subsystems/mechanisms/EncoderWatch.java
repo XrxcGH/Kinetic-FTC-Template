@@ -9,7 +9,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * <ol>
  *   <li><b>What a push owes.</b> Every push should move the mechanism: by the volts above {@code KS}, divided by kV. The
  *       encoder must show at least a sixth of that ({@link #WORTH}), or the way is "owed". One loop, or one jump, pays for no
- *       more than its own push should have moved.</li>
+ *       more than its own push should have moved, but for one count at least.</li>
  *   <li><b>When it pauses.</b> The motor only holds the weight when the way owed is {@link #GOAL_SHARE} of the way to the
  *       goal, or {@link #BLIND_SHARE} of the whole travel.</li>
  *   <li><b>How it tries again.</b> With a short push after 0.5, 1, and 2 seconds, or when somebody asks for a goal. There are
@@ -19,10 +19,12 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  *       healthy mechanism. So does an arm that would fall over.</li>
  *   <li><b>What gives it new tries.</b> A goal farther away than the ones that failed, also the first one on the other side,
  *       or an encoder that clearly moves: one way in {@link #FOLLOW_LOOPS} loops, or until all that was owed is paid.
- *       Only new ground pays. Most loops of braking, when it moves back against the push, owe nothing.</li>
+ *       Only new ground pays. A loop of braking, when it clearly moves back against the push, owes nothing. A stick
+ *       that asks for less than {@link #STICK_VOLTS} gives new tries too.</li>
  *   <li><b>The limit of all that.</b> No rule here can tell every false count from a real one. So all pushes together stop
- *       after {@link #TOTAL_SHARE} of the whole travel, unless the count reaches new ground ({@link #NEW_WORTH}): a count
- *       that shakes or slides back pays for nothing. A rehome or the next INIT starts everything at 0.</li>
+ *       after {@link #TOTAL_SHARE} of the whole travel ({@link #STICK_SHARE} for a stick), unless the count reaches new
+ *       ground ({@link #NEW_WORTH}): a count that shakes or slides back pays for nothing. A rehome or the next INIT
+ *       starts everything at 0.</li>
  * </ol>
  *
  * <p>Past its highest point an arm falls the other way. So a paused arm that may be close to it gets less volts than its
@@ -56,6 +58,8 @@ final class EncoderWatch {
      * on the right way gets past it. Larger: a false count pushes longer. Smaller: a heavy arm that slips back is stopped.
      */
     static final double TOTAL_SHARE = 0.75;
+    /** The same while a driver's stick turns it: a stick can push toward a stop from anywhere, again and again. */
+    static final double STICK_SHARE = 0.35;
     /** One count of new ground pays for this many counts of a push. Twice {@link #WORTH}, so that it stops no slow mechanism. */
     static final double NEW_WORTH = 2 * WORTH;
     /** The first try comes after this long (seconds), and each later one after twice as long, up to the longest. */
@@ -294,7 +298,7 @@ final class EncoderWatch {
         if (weight.volts(position) * weight.volts(position + HOLD_SHARE * left * toward) < 0) left /= 2;
         offGoal = stick || Math.abs(goal - position) > tolerance;
         goalWay = !offGoal ? 0 : stick ? toward : Math.signum(goal - position);
-        double total = TOTAL_SHARE * range - unseen;
+        double total = (stick ? STICK_SHARE : TOTAL_SHARE) * range - unseen;
         double room = Math.min(left - guess * toward, total);
         if (newGoal) {
             heavier = 1; // it may have dropped the game piece
@@ -373,7 +377,7 @@ final class EncoderWatch {
         double should = Math.max(WEAK_SHARE * Math.abs(push), Math.abs(push) - kS) / kV * dt * ticksPerUnit;
         boolean moves = moved != 0 && Math.abs(moved) >= should / WORTH;
         stillS = moves ? 0 : stillS + dt;
-        double one = Math.max(1, should); // a loop pays for no more than its own push
+        double one = Math.max(1, should); // a loop pays for no more than its own push, but for one count at least
         boolean sameWay = pushed && push * way > 0;
         pushed = push != 0;
         if (pushed) way = Math.signum(push);
@@ -397,8 +401,8 @@ final class EncoderWatch {
                 rowLoops = 0;
             }
         }
-        // it is held; or it brakes, or something pushes it, but one small step back is only a count that shakes
-        if (push == 0 || moves && with < 0 && (rowLoops >= 2 || Math.abs(moved) > FOLLOW_TICKS)) return;
+        // it is held; or it brakes, or something pushes it, but a small step back is only a count that shakes
+        if (push == 0 || moves && with < 0 && Math.abs(moved) > FOLLOW_TICKS) return;
         double paid = Math.max(0, Math.min(newGround, one));
         double before = owed;
         double more = (should - WORTH * paid) / ticksPerUnit;
@@ -438,8 +442,7 @@ final class EncoderWatch {
         for (int i = 0; i <= 8; i++) most = Math.max(most, Math.abs(planned.volts(lowest + (highest - lowest) * i / 8)));
         if (sank * standingPush > 0 || sank * here * (heavier - 1) > 0) {
             heavier = 1;
-        } else if (sureHold && here != 0 && Math.abs(here) >= most / 2) {
-            // an arm that is almost upright weighs almost nothing there, so nothing can be learned from it
+        } else if (sureHold && here != 0) {
             double more = Math.max(-step, Math.min(step, standingPush));
             double limit = MAX_LOAD_VOLTS / most;
             heavier = 1 + Math.max(-limit, Math.min(limit, heavier - 1 + more / here));
@@ -472,13 +475,16 @@ final class EncoderWatch {
         return backward;
     }
 
+    /** How to start a mechanism again; the turret puts its own way in its place. */
+    static final String REHOME = "rehome or press INIT again";
+
     /** What the Driver Station shows while the motor only holds the weight although the goal is not reached; else null. */
     String notice() {
         if (!paused || !offGoal) return null;
         return tries < TRIES ? "it stopped before its goal, and the encoder stands still, so the motor only holds its weight. "
                 + "Check whether something blocks it, then the encoder cable" : "it stopped before its goal. The motor tried "
                 + TRIES + " times, but the encoder did not count, so it only holds the weight, and the same button does not "
-                + "start it again. Check the encoder cable first, then rehome or press INIT again";
+                + "start it again. Check the encoder cable first, then " + REHOME;
     }
 
     /**
@@ -511,6 +517,6 @@ final class EncoderWatch {
     /** The Driver Station's message for a mechanism that was switched off. */
     static String message(String constants) {
         return "switched off: the motor pushed but the encoder did not count. Check the encoder cable first, then whether "
-                + "it is jammed. Then rehome or press INIT again. If it happens again, check the gains in Mechanisms." + constants;
+                + "it is jammed. Then " + REHOME + ". If it happens again, check the gains in Mechanisms." + constants;
     }
 }

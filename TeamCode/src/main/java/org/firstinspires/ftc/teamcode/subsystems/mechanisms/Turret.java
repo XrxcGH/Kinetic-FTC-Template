@@ -13,6 +13,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.HubReads;
 
+import static org.firstinspires.ftc.teamcode.subsystems.mechanisms.EncoderWatch.REHOME;
+
 /**
  * A turret that turns left and right from facing forward, in degrees counterclockwise (seen from above), kept between
  * soft limits so its wires never wrap. Every number comes from {@code RobotConstants.Mechanisms.Turret}
@@ -27,7 +29,8 @@ import org.firstinspires.ftc.teamcode.hardware.HubReads;
  * <p>Zero: the turret has no homing; it must face forward when the first Turret is built, and that encoder reading is
  * 0 degrees. Zero carries over between OpModes (the encoder is never reset; zero is kept in a static field), so TeleOp
  * keeps the autonomous's zero. When the count does not fit any more ({@link SavedZero}), the turret stays off until the
- * next INIT. {@link #zeroHere()} sets zero again with the turret facing forward: hold the rehome button during INIT.
+ * operator sets zero again with the turret facing forward: with {@code OPERATOR_TURRET_ZERO} in TeleOp
+ * ({@link #zeroAtRest()}), or with the rehome button during INIT ({@link #zeroHere()}).
  *
  * <p>Soft limits: every target is clamped to {@code MIN_DEG} (clockwise, negative) to {@code MAX_DEG}
  * (counterclockwise), and {@link #manual(double)} power never pushes past them.
@@ -125,10 +128,12 @@ public class Turret {
     /** The turret cannot be this far outside its limits: then zero is wrong. */
     private static final double OUTSIDE_DEG = 30;
     static final String ZERO_LOST = "switched off: its angle is not known, because the encoder count started again or the "
-            + "turret was turned. Turn it to face forward, then press INIT again";
+            + "turret was turned";
 
     static final String NO_READING = "switched off: its hub does not answer, so its angle is not known. Check the hub's "
-            + "cables, turn the turret to face forward, then press INIT again";
+            + "cables";
+    /** The turret stands still when it stays within this many degrees for this long (seconds). */
+    private static final double STILL_DEG = 1, STILL_S = 0.5;
 
     private final TurretIO io;
     private final KineticMechanismControl control;
@@ -149,6 +154,8 @@ public class Turret {
     };
     /** Why the turret is switched off; null when all is well. */
     private String problem;
+    /** The count around which it stands still, and since when (seconds). */
+    private double stillTicks = Double.NaN, stillSinceS;
 
     /** The turret on the robot (Robot builds it only when {@code Turret.ENABLED} is true). */
     public Turret(HardwareMap hardwareMap) {
@@ -267,6 +274,20 @@ public class Turret {
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
+    /**
+     * The operator says that the turret faces forward: this angle is 0 degrees, and a turret that was switched off works
+     * again. It turns only when the next goal comes. Returns false and changes nothing while it turns, while it is on its
+     * way to a goal, or while its hub does not answer. Nobody else can tell where it faces, so ask only for a long press.
+     */
+    public boolean zeroAtRest() {
+        boolean turning = manualPower != 0 && !Double.isNaN(manualPower) || !Double.isNaN(goal()) && !control.atTarget();
+        if (turning && problem == null && encoderWatch.notice() == null) return false;
+        if (Double.isNaN(stillTicks) || KineticCommands.nowS() - stillSinceS < STILL_S) return false;
+        stop();
+        zeroHere();
+        return problem == null;
+    }
+
     /** Forgets the zero carried between OpModes, so the next Turret built zeroes where it is (tests; a new robot). */
     public static void forgetZero() {
         ZERO.forget();
@@ -315,6 +336,10 @@ public class Turret {
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
         else if (!Double.isNaN(manualPower)) control.power(manualPower);
         double ticks = io.positionTicks();
+        if (!(Math.abs(ticks - stillTicks) <= STILL_DEG * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG)) {
+            stillTicks = ticks;
+            stillSinceS = KineticCommands.nowS();
+        }
         if (!checkCount(ticks)) {
             send(0);
             return;
@@ -324,8 +349,7 @@ public class Turret {
         double volts = encoderWatch.step(KineticCommands.nowS(), ticks, control.position(), goal(),
                 RobotConstants.Mechanisms.Turret.TOLERANCE_DEG, wanted, RobotConstants.Mechanisms.Turret.KS, RobotConstants.Mechanisms.Turret.KV, NO_WEIGHT);
         if (Double.isNaN(volts)) {
-            // nobody knows the turret's angle any more: off until the next INIT, with the turret facing forward
-            problem = encoderWatch.problem(NAME, false) + ". Turn it to face forward before the next INIT";
+            problem = encoderWatch.problem(NAME, false); // nobody knows the turret's angle any more
             ZERO.forget();
             send(0);
         } else {
@@ -357,12 +381,20 @@ public class Turret {
 
     /** Why the turret is switched off, in plain words for the Driver Station; null when all is well. */
     public String problem() {
-        return problem;
+        return problem == null ? null : problem.replace(" Then " + REHOME + ".", "") + ". Then " + zeroAgain();
     }
 
     /** Why the turret stopped before its goal, for the Driver Station; null otherwise. */
     public String notice() {
-        return problem == null ? encoderWatch.notice() : null;
+        String notice = problem == null ? encoderWatch.notice() : null;
+        return notice == null ? null : notice.replace(REHOME, zeroAgain());
+    }
+
+    /** How to start the turret again; the watch says "rehome", but the turret has no stop to look for. */
+    private static String zeroAgain() {
+        RobotConstants.Button zero = RobotConstants.Controls.OPERATOR_TURRET_ZERO;
+        return "turn the turret to face forward, and " + (zero == RobotConstants.Button.NONE ? ""
+                : "hold " + zero + " for 1 second in TeleOp, or ") + "press INIT again";
     }
 
     /** The turret's angle in degrees, counterclockwise from forward (from the last update). */

@@ -78,6 +78,8 @@ public class EncoderWatchTest {
         }
         assertTrue("pushes for " + pushed + " degrees", pushed < (EncoderWatch.TOTAL_SHARE + 0.1) * RANGE);
         assertTrue("and it used them: " + pushed, pushed > EncoderWatch.TOTAL_SHARE * RANGE / 2);
+        for (int i = 0; i < 1000; i++) loop(90, 176, 4, LIFT);
+        assertTrue("three tries without room for a push count too, so it is switched off", off);
     }
 
     /** A loose cable jumps by a whole turn of the motor whenever the motor pushes. Each jump pays for one loop at most. */
@@ -158,6 +160,16 @@ public class EncoderWatchTest {
         assertEquals("10 s later", 0, pause(90, 170, 2.9, LIFT), 0.01);
     }
 
+    /** Near its highest point an arm weighs little, but one that sinks there still gets more volts. */
+    @Test
+    public void anArmThatSinksNearItsHighestPointGetsMoreVolts() {
+        watch.restart(false, true);
+        double before = pause(92, 118, 2, ARM);
+        watch.restart(false, true);
+        double after = sink(92, 118, 2, 10, 0.3, ARM);
+        assertTrue("before " + before + ", after " + after, after > before + 0.1);
+    }
+
     /** A dead encoder whose count shakes or drifts looks alive in every rule but one: it reaches no new ground. */
     @Test
     public void aCountThatOnlyShakesDoesNotKeepThePush() {
@@ -170,6 +182,7 @@ public class EncoderWatchTest {
         watch.restart(false, true);
         assertEquals("a rehome starts again", 2, loop(90, 170, 2, LIFT), 1e-9);
     }
+
     /** A dead encoder that drifts slowly the right way: each count is new ground, but far too little of it. */
     @Test
     public void aSlowDriftDoesNotKeepThePush() {
@@ -178,6 +191,30 @@ public class EncoderWatchTest {
             loop(90, 170, 2, LIFT);
         }
         assertTrue("it pushed for " + pushed + " degrees", pushed > 0.3 * RANGE && pushed < 3 * RANGE);
+    }
+
+    /** A long healthy move saves nothing up: when the encoder fails after it, the push ends as early as without it. */
+    @Test
+    public void aHealthyMoveBeforeTheFaultBuysNoLongerPush() {
+        for (int i = 0; i < 500; i++) {
+            ticks += 200; // as far as a push of 2 volts moves it
+            assertEquals(2, loop(90, 170, 2, LIFT), 1e-9);
+        }
+        pushed = 0;
+        aSlowDriftDoesNotKeepThePush();
+    }
+
+    /** A stick turns a turret with a dead encoder to and fro. All pushes together stay below the way from the middle to a stop. */
+    @Test
+    public void allPushesOfAStickHaveASmallerLimit() {
+        for (int i = 0; i < 12000; i++) {
+            double volts = i % 50 < 10 ? 0 : i / 50 % 4 == 0 ? -4 : 4;
+            double sent = watch.step(now += LOOP, 0, 0, Double.NaN, 2, volts, 0, KV, p -> 0);
+            if (Double.isNaN(sent)) break;
+            pushed += Math.abs(sent) / KV * LOOP;
+        }
+        assertTrue("pushes for " + pushed + " degrees", pushed < (EncoderWatch.STICK_SHARE + 0.1) * RANGE);
+        assertTrue("and it used them: " + pushed, pushed > EncoderWatch.STICK_SHARE * RANGE / 2);
     }
 
     /** A count that drifts down while the lift is held looks like a lift that sinks. The tries that this gives have an end. */

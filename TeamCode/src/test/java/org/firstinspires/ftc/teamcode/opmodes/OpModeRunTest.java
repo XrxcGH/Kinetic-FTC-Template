@@ -235,6 +235,42 @@ public class OpModeRunTest {
         assertEquals(in, intake.power, 0.05);
     }
 
+    /** Its hub started again in a match: the operator turns the turret forward and holds a button, and it works again. */
+    @Test
+    public void theOperatorSetsTheZeroOfATurretInTeleOp() {
+        Turret.forgetZero();
+        RobotConstants.Mechanisms.Turret.ENABLED = true;
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        FakeHardwareMap.Motor turret = rig.hardware.motor(RobotConstants.Hardware.TURRET);
+        rig.initAndStart();
+        rig.loop(20);
+        turret.rawTicks = 5000;
+        rig.loop(20);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("hold DPAD_UP for 1 second in TeleOp"));
+        rig.operator.dpad_up = true;
+        rig.loop(150); // 0.75 seconds
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("hold the button for 1 second"));
+        rig.operator.dpad_up = false;
+        rig.loop(100);
+        assertTrue("a short press does nothing", rig.screen.toString().contains("Turret: switched off"));
+        rig.operator.dpad_up = true;
+        for (int i = 0; i < 220; i++) {
+            turret.rawTicks += 1; // it still turns
+            rig.loop(1);
+        }
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("NOT set"));
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Turret: switched off"));
+        rig.operator.dpad_up = false;
+        rig.loop(1);
+        rig.operator.dpad_up = true;
+        rig.loop(220);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("was set to 0 degrees"));
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("switched off"));
+        assertEquals("nothing turns by itself", 0, turret.power, 0);
+    }
+
     /** INIT shows a turret that was not forward at the first INIT, and the held button sets its zero. */
     @Test
     public void initShowsTheTurretsAngleAndSetsItsZero() {
@@ -528,6 +564,24 @@ public class OpModeRunTest {
             rig.stop();
         }
         assertFalse("after START it is old", PoseHandoff.take(KineticCommands.nowS(), new double[3]));
+    }
+
+    /** The sensor fails after somebody turned the robot in the first INIT: nobody knows its heading, so the old pose is useless. */
+    @Test
+    public void aPoseThatWasLostInTheFirstInitIsNotUsedInTheSecond() {
+        PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+        for (int init = 0; init < 2; init++) {
+            rig = new OpModeRig(new TeleOpMain(), nowS);
+            pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+            rig.init();
+            rig.initLoop(20);
+            assertEquals(rig.screen.toString(), init == 0, rig.screen.toString().contains("pose from the Auto"));
+            pinpoint.pose(60, 36, 0);
+            rig.initLoop(4);
+            pinpoint.unplugged = true;
+            rig.initLoop(20);
+            rig.stop();
+        }
     }
 
     /** The robot is turned by hand while TeleOp waits for START: the pose from the Auto must turn with it. */

@@ -17,6 +17,7 @@ Every button comes from `RobotConstants.Controls`. To move an action to another 
 | `OPERATOR_SCORE` | `Y` | Operator | Pressed: the superstructure goes to its score state. |
 | `OPERATOR_STOW` | `A` | Operator | Pressed: the superstructure goes to its stow state. |
 | `OPERATOR_REHOME` | `DPAD_DOWN` | Operator | Held for 1 second: every mechanism stops, then the lift and arm move down to find zero again. A short press does nothing. |
+| `OPERATOR_TURRET_ZERO` | `DPAD_UP` | Operator | Held for 1 second in TeleOp: "the turret faces forward now". That sets its zero again. It works only while the turret stands still. A short press does nothing. |
 
 A button is one of `NONE`, `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK_BUTTON`, `RIGHT_STICK_BUTTON`, `BACK`, or `START`. `NONE` leaves an action unbound. The names follow the fields of the SDK's `Gamepad` class.
 
@@ -44,13 +45,14 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 | `OPERATOR_SCORE` | `SCORE` | The lift and arm go to their score setpoints and the flywheel spins up. Once everything is at its target, the claw opens. Without a claw nothing lets go of the piece: put your own release (a feeder, a kicker) in `Superstructure.release()`. |
 | `OPERATOR_STOW` | `STOW` | The lift and arm go to stow, the turret faces forward, the flywheel stops, the intake holds a piece it has, and the claw closes. |
 | `OPERATOR_EJECT` (held) | `EJECT` | The intake runs out and the claw opens. Releasing the button stows. |
-| `OPERATOR_REHOME` | `IDLE` | Hold the button for 1 second, so an accidental press cannot lower a raised lift. During INIT, holding it sets the turret's zero instead. Everything stops. Then the lift and the arm move slowly down to their bottom stops to find zero. It also switches a mechanism on again after a problem. Keep hands away. |
+| `OPERATOR_REHOME` | `IDLE` | Hold the button for 1 second, so an accidental press cannot lower a raised lift. During INIT, holding it sets the turret's zero instead. Everything stops. Then the lift and the arm move slowly down to their bottom stops to find zero. It also switches a mechanism on again after a problem, except the turret. Keep hands away. |
+| `OPERATOR_TURRET_ZERO` | Stays the same | For a turret that switched itself off. When it faces forward and stands still, hold the button for 1 second. In a match, press it only when you see that the turret faces forward. Outside a match, turn it by hand first and let go. The `Turret zero` line says whether the zero was set. The turret turns again at the next button that moves it. |
 
 A mechanism that is off (`ENABLED` is false, or its device was missing) is skipped. The rows describe the shipped example. The table in `Superstructure.java` is the one to change for your game.
 
 **When the Driver Station shows `Hub problem`.** That hub does not answer, so the code cannot read or control anything on it. A hub without power has its motors off. With only a loose data cable, the motors can go on with their last power for up to about 3 seconds: press STOP, and keep hands away. Then check its power cable and its data cable. When it answers again, the lift and the arm may move down slowly to find zero again (the `Mechanism note` line says so): keep hands away.
 
-**When the Driver Station shows `Mechanism problem`.** That mechanism is switched off, and the line says why. The others keep working. SCORE does not release the piece while a mechanism it needs is off; use eject. After you fixed the cause, hold `OPERATOR_REHOME` for 1 second. See [When a mechanism switches itself off](TUNING.md#when-a-mechanism-switches-itself-off).
+**When the Driver Station shows `Mechanism problem`.** That mechanism is switched off, and the line says why. The others keep working. SCORE does not release the piece while a mechanism it needs is off; use eject. After you fixed the cause, hold `OPERATOR_REHOME` for 1 second. For the turret, turn it to face forward, let go, and hold `OPERATOR_TURRET_ZERO` for 1 second. See [When a mechanism switches itself off](TUNING.md#when-a-mechanism-switches-itself-off).
 
 **When the Driver Station shows `Mechanism note`.** A mechanism homes again, so keep hands away, or it stopped before its goal. In that case its encoder stands still, and the motor only holds the weight. It tries again by itself a few times, and when you press the button again. After three failed tries in a row, the same button does not start another push. A button for the other direction still does. Check its encoder cable first, then whether something blocks it. Then rehome or press INIT again.
 

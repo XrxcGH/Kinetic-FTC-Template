@@ -176,7 +176,7 @@ public final class Superstructure {
     /**
      * Stops everything, then moves the lift and the arm slowly down to their bottom stops to find zero again. It also
      * switches a mechanism on again after a problem. Keep hands away: the lift and the arm move at once. The turret has
-     * no stop to look for: turn it to face forward and press INIT again.
+     * no stop to look for: {@link Turret#zeroAtRest()} sets its zero.
      */
     public void rehome() {
         for (int i = 0; i < codeProblems.length; i++) codeProblems[i] = null;

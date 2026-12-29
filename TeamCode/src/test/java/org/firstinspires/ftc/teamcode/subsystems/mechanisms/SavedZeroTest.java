@@ -13,8 +13,10 @@ public class SavedZeroTest {
     private static final double SPEED = 2500;
     /** Without its motor it sinks 2 inches per second. */
     private static final double SINKS = 200;
-    /** So far from 0 is the count of a hub that started again in a lost reading of 0.27 seconds. */
-    private static final double RESTARTED = SLACK / 4 + 1.5 * SINKS * 0.27 + 0.06 * SPEED;
+    /** So far from 0 is the count of a hub that started again in a lost reading of so many seconds. */
+    private static double restarted(double seconds, double speed) {
+        return SLACK / 4 + 1.5 * SINKS * seconds + 0.06 * speed;
+    }
 
     private final SavedZero zero = new SavedZero();
     private double now;
@@ -208,16 +210,44 @@ public class SavedZeroTest {
     /** A hub that started again at any moment of one lost reading shows 0, or a count to which the mechanism sank since. */
     @Test
     public void aHubThatStartsAgainInOneLostReadingLosesTheZero() {
-        for (double from = 60; from <= 1900; from += 20) {
-            for (double sank = 0; sank <= RESTARTED; sank += 10) {
-                standAt(from);
-                zero.noReading(0, SINKS);
-                assertSame("from " + from + ", sank " + sank, SavedZero.Check.LOST, read(0.27, -sank));
+        for (double gap : new double[]{0.12, 0.15, 0.2, 0.27}) {
+            for (double from = 60; from <= 1900; from += 20) {
+                for (double sank = 0; sank < restarted(gap, SPEED) - 1; sank += 10) {
+                    standAt(from);
+                    zero.noReading(0, SINKS);
+                    assertSame(gap + " s from " + from + ", sank " + sank, SavedZero.Check.LOST, read(gap, -sank));
+                }
+                double at = from;
+                standAt(at);
+                for (int i = 1; i <= 4; i++) assertSame(SavedZero.Check.GOOD, read(0.02, at += SPEED * 0.02));
+                zero.noReading(SPEED, SINKS);
+                assertSame("it coasted up", SavedZero.Check.LOST, read(gap, restarted(gap, SPEED) - 1));
             }
-            standAt(from);
-            for (int i = 1; i <= 4; i++) assertSame(SavedZero.Check.GOOD, read(0.02, from += SPEED * 0.02));
-            zero.noReading(SPEED, SINKS);
-            assertSame("it coasted up", SavedZero.Check.LOST, read(0.27, RESTARTED - 1));
+        }
+    }
+
+    /** A turret that was held lags behind its plan, and then turns much faster than planned: it also coasts farther. */
+    @Test
+    public void aMechanismFasterThanPlannedCoastsFartherAfterARestart() {
+        for (int seen = 0; seen < 2; seen++) { // its speed was seen, or only its volts are known
+            standAt(1000);
+            for (int i = 1; i <= 4 * seen; i++) assertSame(SavedZero.Check.GOOD, read(0.02, 1000 + 50 * 2.5 * i, 2.5 * SPEED));
+            zero.noReading(seen == 1 ? 0 : 2.5 * SPEED, SINKS);
+            assertSame(SavedZero.Check.LOST, read(0.27, restarted(0.27, 2.5 * SPEED) - 1));
+        }
+    }
+
+    /** The hub lost power between INIT and START. The lift sinks a little until its motor holds it again. */
+    @Test
+    public void aRestartBetweenInitAndStartIsNoticed() {
+        for (double at = 60; at <= SLACK; at += 20) {
+            for (double sinks : new double[]{0, 4, 10}) {
+                standAt(at);
+                assertTrue(zero.carryOver(at, SLACK));
+                assertSame(SavedZero.Check.WAIT, read(0.05, 0));
+                assertSame("at " + at, SavedZero.Check.WAIT, read(0.05, -sinks));
+                assertSame(SavedZero.Check.LOST, read(0.05, -2 * sinks));
+            }
         }
     }
 
@@ -255,6 +285,7 @@ public class SavedZeroTest {
         zero.noReading(0, SINKS); // no volts are sent while the hub is silent, but it moved before
         assertSame(SavedZero.Check.LOST, read(0.27, 120));
     }
+
     /** One lost reading takes the SDK 250 ms. A longer silence is no glitch: the hub may have started again. */
     @Test
     public void aLongSilenceIsNotOneLostReading() {

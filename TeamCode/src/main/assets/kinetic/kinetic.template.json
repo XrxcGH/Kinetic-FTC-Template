@@ -4997,6 +4997,45 @@
       ]
     },
     {
+      "id": "Controls.OPERATOR_TURRET_ZERO",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Controls"
+      ],
+      "member": "OPERATOR_TURRET_ZERO",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Controls.OPERATOR_TURRET_ZERO",
+        "kind": "staticField"
+      },
+      "group": "Controls",
+      "label": "Operator: turret faces forward",
+      "valueKind": "enum",
+      "enumType": "Button",
+      "enumValues": [
+        "NONE",
+        "A",
+        "B",
+        "X",
+        "Y",
+        "DPAD_UP",
+        "DPAD_DOWN",
+        "DPAD_LEFT",
+        "DPAD_RIGHT",
+        "LEFT_BUMPER",
+        "RIGHT_BUMPER",
+        "LEFT_TRIGGER",
+        "RIGHT_TRIGGER",
+        "LEFT_STICK_BUTTON",
+        "RIGHT_STICK_BUTTON",
+        "BACK",
+        "START"
+      ]
+    },
+    {
       "id": "Auto.COMMAND_TIMEOUT_S",
       "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
       "classChain": [

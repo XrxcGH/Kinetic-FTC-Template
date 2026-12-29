@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
 import org.firstinspires.ftc.teamcode.subsystems.drive.TankDrive;
+import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 
 import java.util.Locale;
@@ -29,7 +30,8 @@ import java.util.Locale;
  *       always drives robot-centric.</li>
  *   <li>Operator: {@code OPERATOR_INTAKE} intakes, {@code OPERATOR_SCORE} scores, {@code OPERATOR_STOW} stows,
  *       {@code OPERATOR_EJECT} ejects while held (stow on release), and {@code OPERATOR_REHOME}, held for a
- *       second, moves the lift and the arm down to find zero again.</li>
+ *       second, moves the lift and the arm down to find zero again. {@code OPERATOR_TURRET_ZERO}, held for a second,
+ *       says that the turret faces forward now.</li>
  * </ul>
  *
  * <p>The drive mode and field "forward" come from the Kinetic library, so the driver's buttons and the app's Drive mode
@@ -65,6 +67,8 @@ public class TeleOpMain extends OpMode {
     private double forwardRad = Double.NaN;
     private String forwardAlliance;
     private Kinetic.DriveMode mode = Kinetic.DriveMode.ROBOT;
+    /** What became of the last press of the turret's zero button; null before the first. */
+    private String turretZero;
 
     @Override
     public void init() {
@@ -123,12 +127,16 @@ public class TeleOpMain extends OpMode {
         mode = drive(driver, robot.drive(), robot.localizer().headingLost(), heading, gamepad1.left_stick_x,
                 gamepad1.left_stick_y, gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
+        if (robot.turret() != null) turretFacesForward(operator, robot.turret());
         addTelemetry();
     }
 
     @Override
     public void stop() {
-        if (poseSet && !robot.localizer().poseLost()) { // after START nothing is saved any more, so this changes nothing
+        // after START nothing is saved any more, so this changes nothing
+        if (poseSet && robot.localizer().poseLost()) {
+            PoseHandoff.clear(); // nobody knows how the robot was turned since then: the next INIT uses the heading at START
+        } else if (poseSet) {
             RobotState s = robot.state();
             PoseHandoff.moved(s.x, s.y, s.headingRad);
         }
@@ -233,6 +241,16 @@ public class TeleOpMain extends OpMode {
         }
     }
 
+    /** In TeleOp, a long press says that the turret faces forward now, so that angle becomes 0 degrees. */
+    private void turretFacesForward(GamepadEdges operator, Turret turret) {
+        RobotConstants.Button button = RobotConstants.Controls.OPERATOR_TURRET_ZERO;
+        if (operator.pressed(button)) turretZero = "hold the button for 1 second, with the turret facing forward";
+        if (operator.longPressed(button, REHOME_HOLD_S)) {
+            turretZero = turret.zeroAtRest() ? "was set to 0 degrees. The turret turns again at the next command"
+                    : "NOT set, because the turret moves or its hub does not answer. Let it stand still, then press again";
+        }
+    }
+
     /** The Driver Station lines, sent every loop (telemetry clears after each loop, so a one-time line vanishes). */
     private void addTelemetry() {
         RobotState s = robot.state();
@@ -250,6 +268,7 @@ public class TeleOpMain extends OpMode {
                 && s.mode != RobotState.Mode.INIT
                 ? "robot-centric (heading lost; press " + RobotConstants.Controls.DRIVER_RESET_HEADING + " to try again)"
                 : driveLine(robot.drive(), mode));
+        if (turretZero != null) telemetry.addData("Turret zero", turretZero);
         telemetry.addData("Superstructure", s.superstructure);
         if (s.heldKnown) telemetry.addData("Held", s.heldCount);
         // during INIT the report's Device status section already shows the localizer's status

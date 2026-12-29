@@ -4,7 +4,9 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -87,6 +89,7 @@ public final class ExampleConstants {
         RobotConstants.Controls.OPERATOR_SCORE = RobotConstants.Button.Y;
         RobotConstants.Controls.OPERATOR_STOW = RobotConstants.Button.A;
         RobotConstants.Controls.OPERATOR_REHOME = RobotConstants.Button.DPAD_DOWN;
+        RobotConstants.Controls.OPERATOR_TURRET_ZERO = RobotConstants.Button.DPAD_UP;
     }
 
     /** The template's example lift, arm, and turret: their sizes, limits, positions, and gains. */
@@ -215,6 +218,21 @@ public final class ExampleConstants {
         RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN = 1;
         RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG = 2.865;
         RobotConstants.Vision.MAX_FRAME_AGE_MS = 250;
+    }
+
+    /** The constants whose values {@link #install()} changed, each as "Lift.KG: before, now". */
+    List<String> changed() {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<Field, Object> e : saved.entrySet()) {
+            Field f = e.getKey();
+            try {
+                if (f.get(null).equals(e.getValue())) continue;
+                out.add(f.getDeclaringClass().getSimpleName() + "." + f.getName() + ": " + e.getValue() + ", " + f.get(null));
+            } catch (IllegalAccessException ex) {
+                throw new IllegalStateException(ex);
+            }
+        }
+        return out;
     }
 
     /** Puts the team's values back. */

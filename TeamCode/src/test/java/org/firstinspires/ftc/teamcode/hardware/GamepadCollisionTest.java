@@ -115,8 +115,8 @@ public class GamepadCollisionTest {
         assertEquals(Collections.<String>emptyList(), messages(check(in, ROBOT), HardwareValidation.Level.WARNING));
 
         in = oneGamepad();
-        in.driverResetHeading = Button.NONE;
-        in.operatorStow = Button.NONE;
+        in.driverResetHeading = in.driverSlowMode = Button.NONE;
+        in.operatorStow = in.operatorScore = Button.NONE;
         assertEquals(Collections.<String>emptyList(), messages(check(in, ROBOT), HardwareValidation.Level.WARNING));
     }
 }

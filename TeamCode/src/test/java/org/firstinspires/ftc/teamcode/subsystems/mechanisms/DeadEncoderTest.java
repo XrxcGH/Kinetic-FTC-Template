@@ -220,7 +220,7 @@ public class DeadEncoderTest {
     public void aRestartInOneFailedReadNeverLeavesAWrongZero() {
         RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
         for (double loop : new double[]{0.02, 0.1}) {
-            for (double read : new double[]{0.14, 0.26, 0.4}) {
+            for (double read : new double[]{0.1, 0.14, 0.26, 0.4}) {
                 for (int moment = 0; moment <= 2; moment++) {
                     for (double from = 9; from <= 171; from += 18) {
                         for (int moves = 0; moves < 2; moves++) {
@@ -286,6 +286,7 @@ public class DeadEncoderTest {
             clock.advance(loop);
         }
     }
+
     /** The arm weighs most when it is level. */
     private void fall(double seconds) {
         for (double t = 0; t < seconds - DT / 2; t += DT) {
@@ -618,7 +619,7 @@ public class DeadEncoderTest {
     }
 
     @Test
-    public void aTurretWhoseCountsDoNotFitStaysOffUntilTheNextInit() {
+    public void aTurretWhoseCountsDoNotFitStaysOffUntilItsZeroIsSetAgain() {
         real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.01, 0);
         real.position = 500;
         Turret turret = new Turret(real);
@@ -863,6 +864,35 @@ public class DeadEncoderTest {
         assertEquals("it does not turn on", 560, real.position, 3);
         assertEquals(0, real.volts, 0);
         assertTrue(turret.problem(), turret.problem().contains("face forward"));
+
+        for (int i = 0; i < 50; i++) { // somebody turns it to face forward
+            real.position -= 1.2;
+            real.encoder -= 1.2 * real.ticksPerUnit;
+            run(turret, DT);
+            assertFalse("not while it turns", turret.zeroAtRest());
+        }
+        run(turret, 0.3);
+        assertFalse("nor right after that", turret.zeroAtRest());
+        run(turret, 0.3);
+        assertTrue(turret.zeroAtRest());
+        assertNull(turret.problem());
+        double forward = real.position;
+        run(turret, 2);
+        assertEquals("it waits for the next goal", forward, real.position, 0.01);
+        turret.aim(40);
+        run(turret, 0.1);
+        assertFalse("not on its way to a goal", turret.zeroAtRest());
+        run(turret, 3);
+        assertEquals(forward + 40, real.position, 2);
+        turret.manual(0.05);
+        real.jammed = true;
+        run(turret, 1);
+        assertFalse("not while a stick turns it", turret.zeroAtRest());
+        turret.stop();
+        run(turret, 1);
+        real.encoder = Double.NaN;
+        run(turret, 1);
+        assertFalse("not while its hub is silent", turret.zeroAtRest());
     }
 
     @Test

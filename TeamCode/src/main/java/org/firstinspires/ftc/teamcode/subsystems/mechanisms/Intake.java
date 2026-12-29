@@ -4,6 +4,7 @@ import com.kinetic.Kinetic;
 import com.kinetic.KineticMechanismControl;
 import com.kinetic.KineticMechanismView;
 import com.kinetic.auto.KineticCommand;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -133,6 +134,12 @@ public class Intake {
     private final KineticMechanismView view;
     private final KineticMechanismView.Wheel rollers;
     private Setpoint setpoint;
+    /**
+     * The robot waits for the distance sensor each time it is read, about 20 to 40 ms in our simulation. So it is read only
+     * this often (seconds). Larger: the intake holds a piece later. Smaller: more slow loops.
+     */
+    static final double READ_EVERY_S = 0.1;
+    private double readAtS = Double.NaN;
     private boolean hasPiece;
     private double power;
 
@@ -205,8 +212,13 @@ public class Intake {
 
     /** Reads the piece sensor, switches IN to HOLD once a piece is held, and sends the roller power. Every loop. */
     public void update() {
-        double d = RobotConstants.Mechanisms.Intake.HAS_SENSOR ? io.pieceDistanceCm() : Double.NaN;
-        hasPiece = d < RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM; // NaN reads as no piece
+        double now = KineticCommands.nowS();
+        if (!RobotConstants.Mechanisms.Intake.HAS_SENSOR) {
+            hasPiece = false;
+        } else if (!(Math.abs(now - readAtS) < READ_EVERY_S)) {
+            readAtS = now;
+            hasPiece = io.pieceDistanceCm() < RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM; // NaN reads as no piece
+        }
         if (setpoint == Setpoint.IN && hasPiece) setpoint = Setpoint.HOLD;
         double want = setpoint == null ? 0 : setpoint.power();
         if (setpoint == null) control.stop();
@@ -223,7 +235,7 @@ public class Intake {
 
     // ------------------------------------------------------------------------------------------------ readouts
 
-    /** True when the sensor saw a game piece in the last update (always false without a sensor). */
+    /** True when the sensor saw a game piece when it was read last (always false without a sensor). */
     public boolean hasPiece() {
         return hasPiece;
     }

@@ -291,6 +291,7 @@ public final class HardwareSelection {
         public RobotConstants.Button operatorScore = RobotConstants.Button.Y;
         public RobotConstants.Button operatorStow = RobotConstants.Button.A;
         public RobotConstants.Button operatorRehome = RobotConstants.Button.DPAD_DOWN;
+        public RobotConstants.Button operatorTurretZero = RobotConstants.Button.DPAD_UP;
 
         /**
          * Today's values: {@code RobotConstants} as it is now (saved tunables already applied, {@code Setup}
@@ -350,6 +351,7 @@ public final class HardwareSelection {
             in.operatorScore = RobotConstants.Controls.OPERATOR_SCORE;
             in.operatorStow = RobotConstants.Controls.OPERATOR_STOW;
             in.operatorRehome = RobotConstants.Controls.OPERATOR_REHOME;
+            in.operatorTurretZero = RobotConstants.Controls.OPERATOR_TURRET_ZERO;
             return in;
         }
 

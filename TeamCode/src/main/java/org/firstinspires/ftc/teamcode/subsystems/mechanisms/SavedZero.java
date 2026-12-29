@@ -52,7 +52,7 @@ final class SavedZero {
      * healthy moves near 0 home again. Smaller: a hub that started again may go unnoticed.
      */
     static final double SINK_FASTER = 1.5;
-    /** And it first coasts for about this long (seconds) at its planned speed. */
+    /** And it first coasts for about this long (seconds) at its planned speed, or as fast as it really was. */
     static final double COAST_S = 0.06;
     /** One slow loop counts as at most this long. */
     private static final double MAX_LOOP_S = 0.5;
@@ -141,8 +141,9 @@ final class SavedZero {
         double near = slackTicks * NEAR_ZERO_SHARE;
         double jump = Math.abs(ticks - lastTicks);
         double sinks = sinkSpeed * seconds;
+        double real = Math.max(maxTicksPerS / 3, Math.max(Math.abs(speed), Math.abs(sentBefore)));
         // a hub that started again at any moment of the gap shows a count this close to 0
-        if (!(Math.abs(ticks) <= near + sinks + COAST_S * maxTicksPerS / 3)) {
+        if (!(Math.abs(ticks) <= near + sinks + COAST_S * real)) {
             return jump <= near || gap == 1 && seconds <= ONE_READ_S && jump <= slackTicks + maxTicksPerS * seconds;
         }
         boolean moved = Math.max(Math.abs(speed), Math.abs(sentBefore)) * seconds > near;
@@ -179,7 +180,7 @@ final class SavedZero {
         double near = fastest * loopS;
         boolean fits;
         if (Double.isNaN(lastS)) {
-            fits = stillFits(ticks, slackTicks);
+            fits = stillFits(ticks, misfits > 0 ? slackTicks * NEAR_ZERO_SHARE : slackTicks); // a restarted hub counts on slowly
         } else if (Math.abs(ticks) <= Math.max(NEAR_ZERO_TICKS, near) * (misfits + 1)) {
             // after a glitch it must also have gone on about as before: half as fast to one and a half times as fast
             fits = glitch ? Math.abs(ticks - lastTicks - speed * loopS)

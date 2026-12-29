@@ -55,7 +55,7 @@ public class TemplateMapTest {
     /**
      * Targets in the shipped map. A new tunable in RobotConstants needs a target too, so this number then goes up.
      */
-    private static final int SHIPPED_TARGETS = 188;
+    private static final int SHIPPED_TARGETS = 189;
 
     private static final Set<String> APPLIES = new HashSet<String>(Arrays.asList("immediate", "nextInit", "rebuild",
             "deploy"));
@@ -527,15 +527,23 @@ public class TemplateMapTest {
         Map<String, Object> cam = poi("Camera");
         assertNotNull("robot3d.json has a Camera POI", cam);
         assertEquals("camera", cam.get("type"));
-        assertEquals(RobotConstants.Vision.CAMERA_FORWARD_IN, num(cam.get("xIn")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_RIGHT_IN, -num(cam.get("yIn")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_UP_IN, num(cam.get("zIn")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_YAW_DEG, num(cam.get("yawDeg")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_PITCH_DEG, num(cam.get("pitchDeg")) - 90, EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_ROLL_DEG, num(cam.get("rollDeg")), EPS);
+        assertEquals("CAMERA_FORWARD_IN" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_FORWARD_IN,
+                num(cam.get("xIn")), EPS);
+        assertEquals("CAMERA_RIGHT_IN" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_RIGHT_IN,
+                -num(cam.get("yIn")), EPS);
+        assertEquals("CAMERA_UP_IN" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_UP_IN,
+                num(cam.get("zIn")), EPS);
+        assertEquals("CAMERA_YAW_DEG" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_YAW_DEG,
+                num(cam.get("yawDeg")), EPS);
+        assertEquals("CAMERA_PITCH_DEG" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_PITCH_DEG,
+                num(cam.get("pitchDeg")) - 90, EPS);
+        assertEquals("CAMERA_ROLL_DEG" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_ROLL_DEG,
+                num(cam.get("rollDeg")), EPS);
         List<Object> res = TemplateAssets.list(TemplateAssets.obj(cam.get("camera")).get("resolution"));
-        assertEquals(RobotConstants.Vision.WEBCAM_WIDTH_PX, num(res.get(0)), EPS);
-        assertEquals(RobotConstants.Vision.WEBCAM_HEIGHT_PX, num(res.get(1)), EPS);
+        assertEquals("WEBCAM_WIDTH_PX" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.WEBCAM_WIDTH_PX,
+                num(res.get(0)), EPS);
+        assertEquals("WEBCAM_HEIGHT_PX" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.WEBCAM_HEIGHT_PX,
+                num(res.get(1)), EPS);
     }
 
     @Test

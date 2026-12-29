@@ -424,15 +424,16 @@ public final class HardwareValidation {
 
     /**
      * With {@code Controls.OPERATOR_GAMEPAD = 1}, one gamepad carries both sets of buttons: each operator button that
-     * is also a driver button would run both actions at once. So would two actions of one person on the same button. {@code NONE} is no button, so it never collides.
+     * is also a driver button would run both actions at once. So would two actions of one person on the same button.
+     * {@code NONE} is no button, so it never collides.
      */
     private static void checkControls(HardwareSelection.Inputs in, List<Problem> out) {
         String[] driverNames = {"DRIVER_SLOW_MODE", "DRIVER_RESET_HEADING", "DRIVER_TOGGLE_FIELD_CENTRIC"};
         RobotConstants.Button[] driver = {in.driverSlowMode, in.driverResetHeading, in.driverToggleFieldCentric};
         String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW",
-                "OPERATOR_REHOME"};
+                "OPERATOR_REHOME", "OPERATOR_TURRET_ZERO"};
         RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow,
-                in.operatorRehome};
+                in.operatorRehome, in.operatorTurretZero};
         checkTwice(driverNames, driver, "gamepad 1", out);
         checkTwice(operatorNames, operator, "the operator's gamepad", out);
         if (in.operatorGamepad != 1) return;

@@ -25,6 +25,7 @@ public class IntakeControllerTest {
         double power;
         double distanceCm = Double.NaN;
         double volts = 12.0;
+        int reads;
 
         @Override
         public void setPower(double p) {
@@ -33,6 +34,7 @@ public class IntakeControllerTest {
 
         @Override
         public double pieceDistanceCm() {
+            reads++;
             return distanceCm;
         }
 
@@ -97,6 +99,19 @@ public class IntakeControllerTest {
         assertEquals(Math.max(-0.5, RobotConstants.Mechanisms.Intake.OUT_POWER), io.power, EPS);
     }
 
+    /** The sensor makes the whole robot wait, so it is read only sometimes; long enough for its next reading. */
+    private void untilTheNextRead(Intake intake) {
+        for (double t = 0; t < Intake.READ_EVERY_S + DT; t += DT) step(intake);
+    }
+
+    @Test
+    public void theSensorIsNotReadInEveryLoop() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        for (double t = 0; t < 2; t += DT) step(intake);
+        assertTrue(io.reads + " reads in 2 s", io.reads >= 15 && io.reads <= 21);
+    }
+
     @Test
     public void theSensorSwitchesInToHoldOnceAPieceIsHeld() {
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
@@ -109,7 +124,7 @@ public class IntakeControllerTest {
         assertFalse("IN is not done without a piece", intake.command(Intake.Setpoint.IN).isFinished());
 
         io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
-        step(intake);
+        untilTheNextRead(intake);
         assertTrue(intake.hasPiece());
         assertSame(Intake.Setpoint.HOLD, intake.setpoint());
         assertEquals(RobotConstants.Mechanisms.Intake.HOLD_POWER, io.power, EPS);
@@ -117,7 +132,7 @@ public class IntakeControllerTest {
         assertFalse("OUT is not done while a piece is held", intake.command(Intake.Setpoint.OUT).isFinished());
 
         io.distanceCm = Double.NaN; // no reading counts as no piece
-        step(intake);
+        untilTheNextRead(intake);
         assertFalse(intake.hasPiece());
     }
 

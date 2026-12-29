@@ -162,6 +162,11 @@ public class SuperstructureTest {
         s.update();
     }
 
+    /** The intake reads its sensor only sometimes: long enough for its next reading. */
+    private void stepUntilTheNextRead(Superstructure s) {
+        for (double t = 0; t < 0.1 + DT; t += DT) step(s, false);
+    }
+
     private void holdPiece(boolean held) {
         intakeIO.distanceCm = held ? RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2 : Double.NaN;
     }
@@ -217,7 +222,7 @@ public class SuperstructureTest {
         step(s, false);
         assertSame(State.INTAKE, s.state());
         holdPiece(true);
-        step(s, false);
+        stepUntilTheNextRead(s);
         assertSame("a held piece ends INTAKE", State.STOW, s.state());
         assertSame("the piece is held", Intake.Setpoint.HOLD, intake.setpoint());
         assertSame(Claw.Setpoint.CLOSED, claw.setpoint());
@@ -266,7 +271,7 @@ public class SuperstructureTest {
                 Superstructure s = full();
                 s.go(from);
                 holdPiece(held == 1);
-                step(s, false);
+                stepUntilTheNextRead(s);
                 assertTrue(s.stow());
                 assertSame(from + " to STOW", State.STOW, s.state());
                 assertSame(Claw.Setpoint.CLOSED, claw.setpoint());
@@ -310,7 +315,7 @@ public class SuperstructureTest {
         step(s, false);
         assertFalse("no piece yet", in.isFinished());
         holdPiece(true);
-        step(s, false);
+        stepUntilTheNextRead(s);
         assertTrue("a piece is held", in.isFinished());
 
         KineticCommand score = s.command(State.SCORE);
@@ -326,7 +331,7 @@ public class SuperstructureTest {
         step(s, false);
         assertFalse("still holds the piece", eject.isFinished());
         holdPiece(false);
-        step(s, false);
+        stepUntilTheNextRead(s);
         assertTrue(eject.isFinished());
         assertSame("the rollers keep running until the next command", Intake.Setpoint.OUT, intake.setpoint());
 
@@ -419,7 +424,7 @@ public class SuperstructureTest {
 
         Superstructure withSensor = full();
         holdPiece(true);
-        step(withSensor, false);
+        stepUntilTheNextRead(withSensor);
         withSensor.publish();
         assertTrue(withSensor.heldKnown());
         assertEquals(1, withSensor.heldCount());
@@ -430,7 +435,7 @@ public class SuperstructureTest {
         assertEquals(KineticRoles.HELD_COUNT, t.meta().get("role"));
 
         holdPiece(false);
-        step(withSensor, false);
+        stepUntilTheNextRead(withSensor);
         withSensor.publish();
         assertEquals(0.0, (Double) topicValue(Superstructure.HELD_TOPIC), EPS);
     }

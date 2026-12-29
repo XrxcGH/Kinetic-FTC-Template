@@ -436,7 +436,7 @@ public class RobotBuildTest {
         assertSame(Superstructure.State.INTAKE, s.superstructure);
         assertSame(LedSignals.Signal.INTAKING, r.leds().shown());
         parts.intakeIO.distanceCm = 0;
-        update(r);
+        for (int i = 0; i < 6; i++) update(r); // the intake reads its sensor only every 0.1 seconds
         assertEquals(1, s.heldCount);
         assertTrue(s.holdsPiece());
         assertSame("a held piece stows", Superstructure.State.STOW, s.superstructure);
