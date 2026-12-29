@@ -39,8 +39,9 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
  * pose goes in with {@code addVision}, which accepts it or names the reason it was refused (stale, a jump, too far,
  * and so on). The estimator runs in SHADOW by default: the fused pose is published as "Field/Fused" for the app to
  * compare with odometry, and the localizer is never moved. With {@code RobotConstants.Vision.FUSION_ENABLED} true it
- * runs in APPLY, and each accepted correction is handed to the localizer's {@link VisionCorrection}
- * ({@link VisionCorrection#addCorrection}), which applies it at the localizer's next update: one correction path. The
+ * runs in APPLY, and after each accepted camera pose the whole fused pose is handed to the localizer's
+ * {@link VisionCorrection} ({@link VisionCorrection#writeBack}), which applies it at the localizer's next update: one
+ * correction path. The
  * trust settings are read every loop, so they can be tuned while running: odometry trust from
  * {@code FUSION_ODOMETRY_XY_STD_DEV_IN} and {@code FUSION_ODOMETRY_HEADING_STD_DEV_DEG}, vision trust from
  * {@code FUSION_XY_STD_DEV_IN} and {@code FUSION_HEADING_STD_DEV_DEG}, and the frame age limit from
@@ -283,8 +284,8 @@ public final class Vision {
         if (RobotConstants.Vision.FUSION_ENABLED && estimator.correctedThisLoop()) {
             VisionCorrection correction = localizer.visionCorrection();
             if (correction != null) {
-                correction.addCorrection(estimator.correctionX(), estimator.correctionY(),
-                        estimator.correctionHeading());
+                // the whole fused pose, not the estimator's corrections: a pose that they are added to drifts
+                correction.writeBack(pose, estimator.x(), estimator.y(), estimator.heading());
                 handedOver = true;
             }
         }

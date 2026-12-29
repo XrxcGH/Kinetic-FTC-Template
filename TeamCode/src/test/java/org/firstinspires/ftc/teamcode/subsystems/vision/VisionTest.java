@@ -17,6 +17,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -455,16 +456,66 @@ public class VisionTest {
         // the estimator saw the localizer jump by its own correction, so it does not count it twice
         assertEquals(localizer.pose()[0], vision.estimator().x(), 1e-6);
 
-        // more frames keep pulling the localizer toward the camera, never past it
+        // more frames keep pulling the localizer toward the camera, and stop there
         for (long t = 130; t <= 600; t += 10) {
             camera.see(4, 0, 0, (t - 20) * MS, 30, 12);
             loop(t);
         }
         loop(610);
         double x = localizer.pose()[0];
-        assertTrue("the localizer moved most of the way: " + x, x > 3 && x <= 4 + 1e-6);
         // the estimator skips corrections under 0.002 in when it looks for them, so a few thousandths can stay
+        assertTrue("the localizer moved most of the way: " + x, x > 3 && x <= 4.01);
         assertEquals(localizer.pose()[0], vision.estimator().x(), 0.01);
+    }
+
+    /** Average distance (in) from the true place on a 40 in/s drive back and forth with odometry noise, 25 frames a second. */
+    private double averageError(int seed) {
+        localizer = new FakeLocalizer();
+        vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
+        Random noise = new Random(seed);
+        double x = -40, sum = 0;
+        localizer.setPose(x, 0, 0);
+        vision.resetPose(x, 0, 0);
+        for (int i = 1; i <= 1500; i++) {
+            double step = i % 100 < 90 ? (i / 100 % 2 == 0 ? 0.8 : -0.8) : 0; // sharp starts and stops
+            x += step;
+            localizer.device[0] += step + 0.02 * noise.nextGaussian();
+            localizer.device[1] += 0.02 * noise.nextGaussian();
+            if (i % 2 == 0) {
+                camera.see(x + 0.7 * noise.nextGaussian(), 0.7 * noise.nextGaussian(), 0.026 * noise.nextGaussian(),
+                        i * 20 * MS, 40, 3, 4);
+            }
+            loop(i * 20);
+            sum += Math.hypot(localizer.pose()[0] - x, localizer.pose()[1]);
+        }
+        return sum / 1500;
+    }
+
+    @Test
+    public void theCorrectedPoseDoesNotDriftWithOdometryNoise() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        double sum = 0;
+        for (int seed = 1; seed <= 10; seed++) sum += averageError(seed) / 10;
+        assertTrue("average error " + sum, sum < 0.8);
+    }
+
+    @Test
+    public void turningFusionOnWritesTheWholeFusedPoseBack() {
+        RobotConstants.Vision.FUSION_ENABLED = false;
+        odometryOnly(0, 100);
+        for (long t = 110; t <= 600; t += 10) {
+            camera.see(4, 0, 0, (t - 20) * MS, 30, 12);
+            loop(t);
+        }
+        assertEquals(0.0, localizer.pose()[0], 0);
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        camera.see(4, 0, 0, 600 * MS, 30, 12);
+        loop(610);
+        double fused = vision.estimator().x();
+        assertTrue("the fused pose is at the camera's: " + fused, fused > 3);
+        loop(620);
+        assertEquals("with one correction", fused, localizer.pose()[0], EPS);
+        assertEquals(fused, vision.estimator().x(), 1e-6);
     }
 
     @Test

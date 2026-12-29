@@ -276,6 +276,25 @@ public class VisionCorrectionTest {
     }
 
     @Test
+    public void aWrittenBackPoseReplacesWhatWaitsAndKeepsTheMotionSince() {
+        VisionCorrection c = on();
+        double[] pose = still(c);
+        pose[0] = 10;
+        pose[2] = 3.1;
+        c.addCorrection(5, 5, 0.5);
+        c.writeBack(pose, 12, 1, 3.0);
+        c.writeBack(pose, 13, 2, -3.1); // the newest one counts, and the heading goes the short way
+        c.writeBack(pose, Double.NaN, 0, 0); // not a number: ignored
+        pose[0] += 0.5; // the robot moved before the next update
+        assertTrue(c.apply(pose, 100));
+        assertEquals(13.5, pose[0], EPS);
+        assertEquals(2.0, pose[1], EPS);
+        assertEquals(-3.1, pose[2], EPS);
+        assertEquals(2 * Math.PI - 6.2, c.turnedRad(), EPS);
+        assertFalse("applied once", c.apply(pose, 110));
+    }
+
+    @Test
     public void aHandedOverCorrectionNeedsFusionOnAndAFreshPose() {
         VisionCorrection off = new VisionCorrection(false, 2.0, 4.0, 250.0, 1.0, 2.0);
         double[] pose = still(off);

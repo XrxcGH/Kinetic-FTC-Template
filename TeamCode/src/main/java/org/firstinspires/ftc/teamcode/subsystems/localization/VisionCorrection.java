@@ -7,8 +7,8 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 /**
  * An optional pose correction from vision: nudges the localizer's pose toward an AprilTag (or other) field pose,
  * weighted by how much each source is trusted. Off by default: it does nothing until
- * {@code RobotConstants.Vision.FUSION_ENABLED} is true and something calls {@link #addMeasurement} or
- * {@link #addCorrection}.
+ * {@code RobotConstants.Vision.FUSION_ENABLED} is true and something calls {@link #addMeasurement},
+ * {@link #writeBack}, or {@link #addCorrection}.
  *
  * <p>The input is a plain field pose, so any camera code can feed it: x and y in inches, heading in radians (NaN when
  * the camera gives no heading: only the position is corrected), the time the image was taken (milliseconds on the
@@ -27,10 +27,10 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * </ol>
  * Only the newest result is kept between updates. No allocation per loop.
  *
- * <p>A correction already weighted elsewhere, such as the template's {@code Vision}, whose
- * {@code KineticPoseEstimator} gates and weights each camera pose, comes in through {@link #addCorrection}: it is
- * added to the pose in full at the next update (when fusion is on), so every vision correction reaches the localizer
- * through this one class.
+ * <p>A pose already fused elsewhere, such as the template's {@code Vision}, whose {@code KineticPoseEstimator} gates
+ * and weights each camera pose, comes in through {@link #writeBack}: the pose moves to it at the next update (when
+ * fusion is on). A single weighted correction comes in through {@link #addCorrection}. So every vision correction
+ * reaches the localizer through this one class.
  *
  * <p>The no-argument constructor reads {@code RobotConstants.Vision} on every update: FUSION_ENABLED, the vision trust
  * (FUSION_XY_STD_DEV_IN and FUSION_HEADING_STD_DEV_DEG), the odometry trust (FUSION_ODOMETRY_XY_STD_DEV_IN and
@@ -134,8 +134,8 @@ public final class VisionCorrection {
     /**
      * Hands over a correction that is already weighted, in the localizer's frame: the next update adds it to the pose
      * in full (when fusion is on), with no trust weighting and no age check of its own. Corrections that arrive before
-     * that update add up. A {@code KineticPoseEstimator} in APPLY gives one: {@code correctionX()},
-     * {@code correctionY()}, and {@code correctionHeading()}. Call it from the OpMode thread.
+     * that update add up. Do not use it for the corrections of a {@code KineticPoseEstimator}: see {@link #writeBack}.
+     * Call it from the OpMode thread.
      *
      * @param dx         inches to add to x
      * @param dy         inches to add to y
@@ -151,6 +151,26 @@ public final class VisionCorrection {
         cx += dx;
         cy += dy;
         ch += dHeadingRad;
+        pendingCorrection = true;
+    }
+
+    /**
+     * Hands over the whole pose that the localizer should have instead of {@code pose}, its pose now: the next update
+     * moves it by the difference (when fusion is on), so the robot's motion until then stays. It replaces a correction
+     * not yet applied. {@code Vision} writes the fused pose back this way. Adding the estimator's correctionX(),
+     * correctionY(), and correctionHeading() instead lets the pose drift: a correction that the estimator misses in
+     * the odometry's noise would never be repaired. Call it from the OpMode thread.
+     *
+     * @param pose       the localizer's pose now, {x, y, heading}; it is only read
+     * @param x          the x it should have, inches
+     * @param y          the y it should have, inches
+     * @param headingRad the heading it should have, radians, counterclockwise
+     */
+    public void writeBack(double[] pose, double x, double y, double headingRad) {
+        if (!finite(x) || !finite(y) || !finite(headingRad)) return;
+        cx = x - pose[0];
+        cy = y - pose[1];
+        ch = DeadWheelMath.wrap(headingRad - pose[2]);
         pendingCorrection = true;
     }
 
@@ -176,7 +196,7 @@ public final class VisionCorrection {
     }
 
     /**
-     * Applies the pending correction ({@link #addCorrection}) and the pending result ({@link #addMeasurement}) to
+     * Applies the pending correction ({@link #writeBack} or {@link #addCorrection}) and the pending result ({@link #addMeasurement}) to
      * {@code pose} {x, y, heading} in place, in that order. Returns true when the pose changed. The history moves with
      * the pose, so a later result is measured against the corrected path. {@link #lastResult()} tells what happened to
      * the result, or to the correction when only a correction was pending.
