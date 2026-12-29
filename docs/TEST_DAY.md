@@ -41,6 +41,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
   > **STOP** if it shows an error. Put every encoder cable on the same port number as its motor, press INIT, and do this step again. If all cables are right, see step 7 of [Before anything moves](START_HERE.md#before-anything-moves). Do not run an auto before it passes.
 - [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
   You should see: the robot goes where the left stick points.
+  If not: two motors are plugged into each other's ports, see step 6 of [Before anything moves](START_HERE.md#before-anything-moves).
 - [ ] **3.4** Turn in place both ways: the right stick turns the robot the way it is pushed
 - [ ] **3.5** Slow mode (right trigger by default) makes the robot slower while it is held
 - [ ] **3.6** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it

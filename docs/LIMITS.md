@@ -15,8 +15,8 @@ After a power loss the hub counts from 0 again, wherever the mechanism is. A cou
 | When the hub starts again | How many kept a wrong zero | How wrong |
 |---|---|---|
 | Between STOP and the next INIT | 2 of 100 lifts and 1 of 100 arms. A lift that rests in the lowest 15% of its travel, with its zero at count 0: 8 of 100. | up to 3.5 in and 37 degrees |
-| Between INIT and START | 1 to 2 of 100 lifts and 1 of 100 arms | up to 1.5 in and 17 degrees |
-| In the first loop after START | none of 2,748 lifts and 2 of 2,754 arms | up to 15 degrees |
+| Between INIT and START | 1 to 2 of 100 lifts and 1 of 100 arms | up to 1.5 in and 20 degrees |
+| In the first loop after START | 1 of about 38,000 lifts and 13 of about 38,000 arms | up to about 40 degrees, and in rare cases a few inches |
 
 Every further STOP and INIT keeps such a zero. Holding rehome repaired all of them.
 

@@ -61,8 +61,9 @@ For each mechanism you use:
 
 1. Set `Mechanisms.<Name>.ENABLED` to true, and set its hardware constants (directions, limit switch, second motor). Check its device names in the configuration.
 2. Measure its geometry (ticks per inch, ticks per degree, travel limits) and type it in. These are marked MEASURE.
-3. Open the Mechanisms page in Kinetic. Work down its steps: Devices, Calibrate, Check, Tune, and Save. Calibrate sets the zero and the limits, Check confirms each motor and encoder, Tune finds the gains with the game piece loaded, and Save writes the gains into `RobotConstants.Mechanisms.<Name>`.
-4. Run the mechanism checks from the Test Day page. [TEST_DAY.md](TEST_DAY.md) has a step for each.
+3. Leave room between the soft limits and the end stops: a lift or a turret with a dead encoder rolls on a little before it stops. Do not put an arm goal just past the arm's highest point: the arm can ignore the next goal there, also in an auto.
+4. Open the Mechanisms page in Kinetic. Work down its steps: Devices, Calibrate, Check, Tune, and Save. Calibrate sets the zero and the limits, Check confirms each motor and encoder, Tune finds the gains with the game piece loaded, and Save writes the gains into `RobotConstants.Mechanisms.<Name>`.
+5. Run the mechanism checks from the Test Day page. [TEST_DAY.md](TEST_DAY.md) has a step for each.
 
 Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mechanisms page needs the robot on blocks, or the mechanism free to move. Keep hands away from it, and have one person ready to press STOP. See [Mechanisms](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/mechanisms.md) for each step.
 
@@ -74,7 +75,7 @@ They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
 - The count shows a height or an angle that is impossible.
-- The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. The Driver Station then shows `Mechanism note`.
+- The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. In the first loop after START, any lost reading counts. The Driver Station then shows `Mechanism note`.
 
 So **one lost reading near the bottom can make a healthy lift or arm home again, and it can switch off a turret** whose count is within about 15 degrees of 0, until its zero is set again. A wrong zero would be worse. When it happens often, repair the hub's cable.
 
@@ -88,7 +89,8 @@ To set its zero again in TeleOp, the turret must face forward and stand still. T
 
 - In a match, nobody may touch the robot, so the button helps only when the turret already faces forward. Outside a match, turn it by hand and let go first.
 - Nothing happens after a short press, while the turret turns, or while the encoder gives no reading.
-- A turret that works and stands more than 30 degrees from its zero refuses: the press was probably a mistake. When its zero is really wrong, press STOP, turn it to face forward, press INIT, and hold `OPERATOR_REHOME` for 1 second.
+- A turret that is not switched off refuses more than 30 degrees from the zero that INIT gave it: the press was probably a mistake. Several small presses together cannot get past that either. In a match, steer it forward first, or leave it. When its zero is really wrong, press STOP, turn it to face forward, press INIT, and hold `OPERATOR_REHOME` for 1 second.
+- A turret that is switched off takes any angle, also when something only blocked it and its encoder is good. The code cannot tell that from a dead encoder.
 - A new INIT alone sets the zero only when the turret is switched off. Otherwise it keeps the zero it has.
 - When the turret was switched off because its encoder did not count, repair the cable before you press. Each press starts it again, and with a dead encoder it can turn about 20 degrees farther each time.
 
@@ -125,7 +127,7 @@ A raised lift or arm that is switched off only has the motor brake. The brake sl
 1. It works out how far the push would have moved the mechanism, without the volts that only overcome friction (`KS`). At 3/4 of the way to the goal, or at 6% of the whole travel, it pauses. The motor then only holds the weight, and the Driver Station shows `Mechanism note`.
 2. It tries again with a short, weak push after 0.5, 1, and 2 seconds, and when you press the button again, but not sooner than half a second after the last try. When the encoder follows the motor, the move goes on.
 3. When three tries in a row failed, no matter whether the clock or a button started them, and the mechanism still wants a hard push (3 volts or more), it is switched off, and the Driver Station shows `Mechanism problem`. That is about 5 seconds after the encoder stopped. With a smaller push it stays paused, because friction alone can hold a healthy mechanism that long. A lift or an arm that just homed is different: until its encoder has counted once, 0.3 volts are enough to switch it off. It still rests on its stop, so that does no harm. An arm close to its highest point stays paused too, because without power it falls.
-4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** A goal farther away than the ones that failed gets three tries of its own, and so does the first goal in the other direction. A push that `KI` made harder gets one more.
+4. After three failed tries, the same button does not start another push. **Check the encoder cable first. Then rehome or press INIT again.** A goal farther away than the ones that failed gets three tries of its own, and so does the first goal in the other direction. A push that `KI` made harder gets one more. A paused arm that may be close to its highest point does not try by itself: look at it first, then press the button again.
 5. All pushes together never go farther than three quarters of the whole travel (a third when a driver turns the turret with a stick) while the count reaches no new ground, whoever asks for them. A count that shakes, or that goes back and forth, does not start this again. A count that goes on in the direction of the push does, and so does a rehome or the next INIT.
 6. A mechanism that sinks while it is paused gets more volts, up to 2.5 volts more than `KG` says, and for 8 seconds in all until the next goal.
 
@@ -143,11 +145,11 @@ To check it, run the **Vision check** OpMode where the camera sees two tags. Wit
 2. Press A on gamepad 1. That sets the odometry pose, which starts at 0, to the vision pose.
 3. Push the robot 2 ft by hand, with the tags still in view. The two poses should still agree.
 
-In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier.
+In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier. The `Vision` line then says `NO_HEADING` when the camera does not take it, and there is no pose.
 
 Turn on `Vision.FUSION_ENABLED` only after the camera position is right. With it off, vision never moves the localizer. The Kinetic app shows the fused pose beside the odometry pose, so you can compare them first. When the odometry pose is already right after a full practice match, leave fusion off: each camera frame brings its own error, and a good odometry pose alone is then steadier. After each good frame, fusion writes the whole fused pose to the localizer.
 
-With fusion on and a webcam, the first tag also corrects the heading. A Limelight takes the heading from the odometry, so it cannot correct it: the robot must start at the pose its auto says. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
+With fusion on and a webcam, the first tag also corrects the heading. A Limelight gets the heading from the odometry, so fusion uses only its position, and only while the robot turns slower than 30 degrees per second. `FUSION_HEADING_STD_DEV_DEG` does nothing with it. The robot must start at the pose its auto says. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
 
 ## A tuning loop that works
 
