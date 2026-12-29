@@ -882,27 +882,87 @@ public class OpModeRunTest {
     /** The heading comes back while the driver holds the stick: the robot must not suddenly go another way. */
     @Test
     public void aHeadingThatComesBackWaitsForTheStick() {
-        RobotConstants.Localizer.TYPE = "driveEncoders";
-        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
-        rig = new OpModeRig(new TeleOpMain(), nowS);
-        FakeHardwareMap.Imu imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
-        rig.initAndStart();
-        rig.driver.left_stick_y = -1;
-        blockedTurn(50);
-        assertTrue(rig.screen.toString(), rig.screen.toString().contains("robot-centric (heading lost"));
-        turnLeft90(imu);
-        rig.loop(20);
+        aHeadingComesBack();
         String screen = rig.screen.toString();
         assertFalse(screen, screen.contains("error"));
         assertTrue(screen, screen.contains("robot-centric (let go of the left stick once"));
         assertDrivesForward();
+        float[][] held = {{1, 0}, {0, -0.3f}}; // fully to the side, and a little forward
+        for (float[] stick : held) {
+            rig.driver.left_stick_x = stick[0];
+            rig.driver.left_stick_y = stick[1];
+            rig.loop(20);
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("let go of the left stick once"));
+        }
 
+        rig.driver.left_stick_x = 0;
         rig.driver.left_stick_y = 0;
         rig.loop(20);
         rig.driver.left_stick_y = -1;
         rig.loop(20);
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("Drive field-centric"));
         assertDrivesRight();
+    }
+
+    /** Few sticks rest at exactly 0. Inside the drive's deadband, or very near the center, the stick counts as let go. */
+    @Test
+    public void aStickThatRestsOffCenterCountsAsLetGo() {
+        double[][] rests = {{0.05, 0.08, 0}, {0.2, 0.15, 0}, {0.15, 0.12, 0.12}}; // deadband, stick x, stick y
+        for (double[] rest : rests) {
+            RobotConstants.Controls.STICK_DEADBAND = rest[0];
+            aHeadingComesBack();
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("let go of the left stick once"));
+            rig.driver.left_stick_x = (float) rest[1];
+            rig.driver.left_stick_y = (float) rest[2];
+            rig.loop(2);
+            assertTrue("deadband " + rest[0] + "\n" + rig.screen, rig.screen.toString().contains("Drive field-centric"));
+            rig.stop();
+        }
+    }
+
+    /** The reset heading button makes the robot's front "forward", so nothing jumps, and the driver can keep the stick held. */
+    @Test
+    public void theResetHeadingButtonDoesNotWaitForTheStick() {
+        teleOpAfterAnAuto();
+        pinpoint.unplugged = true;
+        rig.loop(60);
+        pinpoint.unplugged = false;
+        rig.loop(20);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("robot-centric"));
+        rig.driver.back = true;
+        rig.loop(5);
+        rig.driver.back = false;
+        assertDrivesForward();
+        for (int i = 0; i < 90; i++) { // the robot turns to the left
+            pinpoint.headingRad += Math.PI / 180;
+            rig.loop(1);
+        }
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Drive field-centric"));
+        assertDrivesRight();
+    }
+
+    /** A tank drive is never field-centric, so the Drive line must not promise that. */
+    @Test
+    public void aTankIsNotToldThatItBecomesFieldCentric() {
+        OpModeRig.installFiles("mirrorX", "tank", 90);
+        aHeadingComesBack();
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Drive robot-centric (tank)"));
+    }
+
+    /** TeleOp, field-centric, with the left stick held forward: the heading is lost, and then it comes back. */
+    private void aHeadingComesBack() {
+        RobotConstants.Localizer.TYPE = "driveEncoders";
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        TeleOpMain teleOp = new TeleOpMain();
+        rig = new OpModeRig(teleOp, nowS);
+        FakeHardwareMap.Imu imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1;
+        blockedTurn(50);
+        assertTrue(teleOp.builtRobot().localizer().headingLost());
+        turnLeft90(imu);
+        rig.loop(20);
+        assertFalse(teleOp.builtRobot().localizer().headingLost());
     }
 
     /** The hub IMU error ends the auto. Then another robot turns this one, and the IMU follows: the turn before is missing. */

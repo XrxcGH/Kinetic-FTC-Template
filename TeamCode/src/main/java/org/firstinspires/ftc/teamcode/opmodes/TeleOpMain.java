@@ -67,7 +67,7 @@ public class TeleOpMain extends OpMode {
     private double forwardRad = Double.NaN;
     private String forwardAlliance;
     private Kinetic.DriveMode mode = Kinetic.DriveMode.ROBOT;
-    /** After a lost heading, the drive stays robot-centric until the left stick was near the center once. */
+    /** After a lost heading, the drive stays robot-centric until a change to field-centric cannot surprise the driver. */
     private boolean waitForStick;
     /** What became of the last press of the turret's zero button. */
     private String turretZero;
@@ -134,8 +134,7 @@ public class TeleOpMain extends OpMode {
         double heading = robot.driveHeadingRad() - visionTurnSinceReset();
         watchForward(heading);
         if (robot.localizer().headingLost()) waitForStick = true;
-        else if (Math.hypot(gamepad1.left_stick_x, gamepad1.left_stick_y)
-                <= Math.max(0.1, RobotConstants.Controls.STICK_DEADBAND)) waitForStick = false;
+        else if (stickIsLetGo() || forwardIsTheRobotsFront(heading)) waitForStick = false;
         mode = drive(driver, robot.drive(), waitForStick, heading, gamepad1.left_stick_x,
                 gamepad1.left_stick_y, gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
@@ -154,6 +153,17 @@ public class TeleOpMain extends OpMode {
             PoseHandoff.moved(s.x, s.y, s.headingRad);
         }
         if (robot != null) robot.stop();
+    }
+
+    /** The left stick is very near its center, or the drive reads it as zero. */
+    private boolean stickIsLetGo() {
+        double x = Math.abs(gamepad1.left_stick_x), y = Math.abs(gamepad1.left_stick_y);
+        return Math.hypot(x, y) <= 0.1 || Math.max(x, y) <= RobotConstants.Controls.STICK_DEADBAND;
+    }
+
+    /** Within 10 degrees, field-centric and robot-centric go the same way, as after the reset heading button. */
+    private static boolean forwardIsTheRobotsFront(double headingRad) {
+        return Math.abs(Kinetic.Units.wrapRadians(Kinetic.driveHeading(headingRad))) < Math.toRadians(10);
     }
 
     /**
@@ -298,7 +308,7 @@ public class TeleOpMain extends OpMode {
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         String drive = driveLine(robot.drive(), mode);
-        if (waitForStick && mode == Kinetic.DriveMode.FIELD) {
+        if (waitForStick && mode == Kinetic.DriveMode.FIELD && !(robot.drive() instanceof TankDrive)) {
             drive = robot.localizer().headingLost()
                     ? "robot-centric (heading lost; press " + RobotConstants.Controls.DRIVER_RESET_HEADING + " to try again)"
                     : "robot-centric (let go of the left stick once, then it is field-centric again)";
