@@ -391,7 +391,7 @@ public final class Superstructure {
      */
     public void update() {
         if (state == State.INTAKE) {
-            if (heldKnown() && intake.hasPiece()) go(State.STOW);
+            if (heldKnown() && intake.done(Intake.Setpoint.IN)) go(State.STOW);
         } else if (state == State.SCORE) {
             if (!released && !keepPiece && ready()) {
                 released = true;

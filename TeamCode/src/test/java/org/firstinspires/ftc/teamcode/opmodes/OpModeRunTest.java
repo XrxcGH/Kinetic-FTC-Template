@@ -13,6 +13,7 @@ import org.firstinspires.ftc.teamcode.FakePinpoint;
 import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.vision.LimelightVisionIOTest;
@@ -23,6 +24,7 @@ import org.junit.Test;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -307,12 +309,66 @@ public class OpModeRunTest {
         holdTurretZero();
         String screen = rig.screen.toString();
         assertTrue(screen, screen.contains("NOT set") && screen.contains("40 degrees") && screen.contains("press INIT"));
+        assertTrue(screen, screen.contains("In a match, steer it forward first") && screen.contains("hold DPAD_DOWN for 1"));
         assertFalse(screen, screen.contains("Mechanism problem"));
         turnTurret(turret, -20); // a small error can be corrected
         holdTurretZero();
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("was set to 0 degrees"));
         rig.loop(1100); // 5.5 seconds
         assertFalse("the line goes away", rig.screen.toString().contains("Turret zero"));
+    }
+
+    /** Far from its zero, and it turns: the reason is that it turns. */
+    @Test
+    public void theTurretZeroButtonAsksForAStandstillFirst() {
+        FakeHardwareMap.Motor turret = teleOpWithATurret();
+        rig.initAndStart();
+        turnTurret(turret, 70);
+        rig.operator.dpad_up = true;
+        for (int i = 0; i < 220; i++) {
+            turret.rawTicks -= 0.1 * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG; // 20 degrees per second
+            rig.loop(1);
+        }
+        rig.operator.dpad_up = false;
+        String screen = rig.screen.toString();
+        assertTrue(screen, screen.contains("NOT set, because the turret moves or its hub does not answer"));
+    }
+
+    /** Without a rehome button, no text may say "hold NONE". */
+    @Test
+    public void theTurretsTextsWorkWithoutARehomeButton() {
+        RobotConstants.Controls.OPERATOR_REHOME = RobotConstants.Button.NONE;
+        FakeHardwareMap.Motor turret = teleOpWithATurret();
+        rig.init();
+        rig.initLoop(5);
+        String texts = rig.screen.toString();
+        rig.start();
+        turnTurret(turret, 60);
+        holdTurretZero();
+        texts += rig.screen;
+        turret.throwing = true;
+        rig.loop(1);
+        turret.throwing = false;
+        holdTurretZero();
+        texts += rig.screen;
+        assertFalse(texts, texts.contains("NONE"));
+        assertTrue(texts, texts.contains("set OPERATOR_REHOME in RobotConstants first"));
+        assertTrue(texts, texts.contains("Press STOP and INIT again, because the turret's code failed"));
+    }
+
+    /** Only the turret's own code counts: a lift whose code failed does not lock the turret's button. */
+    @Test
+    public void theTurretCanBeZeroedWhileTheLiftsCodeFailed() {
+        teleOpWithATurret();
+        FakeHardwareMap.Motor lift = lift();
+        rig.initAndStart();
+        rig.loop(1);
+        lift.throwing = true;
+        rig.loop(120);
+        holdTurretZero();
+        String screen = rig.screen.toString();
+        assertTrue(screen, screen.contains("Lift: switched off: its code failed"));
+        assertTrue(screen, screen.contains("was set to 0 degrees"));
     }
 
     /** A button that is down at START does not count, and a turret with failed code needs the rehome button first. */
@@ -365,7 +421,7 @@ public class OpModeRunTest {
             turret.rawTicks += 8 * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
             rig.initLoop(5);
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("8 deg from forward"));
-            assertTrue(rig.screen.toString(), rig.screen.toString().contains("on gamepad 2 for 1 second"));
+            assertTrue(rig.screen.toString(), rig.screen.toString().contains("on gamepad 2, hold DPAD_DOWN for 1 second"));
             rig.operator.dpad_down = true;
             rig.initLoop(240); // 1.2 seconds
             assertTrue(rig.screen.toString(), rig.screen.toString().contains("Turret 0 deg from forward"));
@@ -388,7 +444,7 @@ public class OpModeRunTest {
             rig.init();
             rig.initLoop(3);
             assertTrue(rig.screen.toString(), rig.screen.toString().contains(
-                    opMode == 0 ? "on gamepad 1 for 1 second" : "on gamepad 2 for 1 second"));
+                    opMode == 0 ? "on gamepad 1, hold" : "on gamepad 2, hold"));
             rig.stop();
             rig = null;
         }
@@ -734,6 +790,70 @@ public class OpModeRunTest {
                 && rig.frontRight.power > 0.2 && Math.abs(rig.frontLeft.power - rig.frontRight.power) < 0.05);
     }
 
+    /** One wheel rolls this far (inches) the way that drives the robot forward. */
+    private void roll(FakeHardwareMap.Motor motor, double in) {
+        double ticks = in / (Math.PI * RobotConstants.Drive.WHEEL_DIAMETER_IN) * Resolved.fromConstants().driveTicksPerRev()
+                * RobotConstants.Drive.GEAR_RATIO;
+        motor.rawTicks += motor.direction == DcMotorSimple.Direction.REVERSE ? -ticks : ticks;
+    }
+
+    /** One wheel slips at a wall for 2 seconds. The hub IMU is right, so the stick still points along the field. */
+    @Test
+    public void aSlippingWheelKeepsTheDriveFieldCentric() {
+        for (int slips = 0; slips < 4; slips++) {
+            RobotConstants.Localizer.TYPE = "driveEncoders";
+            Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+            rig = new OpModeRig(new TeleOpMain(), nowS);
+            FakeHardwareMap.Imu imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
+            rig.initAndStart();
+            rig.driver.right_stick_x = -0.5f;
+            double radius = KineticAuto.project().effectiveRadiusIn();
+            for (int i = 0; i < 100; i++) { // a turn of 90 degrees to the left
+                imu.yawRad += Math.PI / 200;
+                roll(rig.frontLeft, -radius * Math.PI / 200);
+                roll(rig.backLeft, -radius * Math.PI / 200);
+                roll(rig.frontRight, radius * Math.PI / 200);
+                roll(rig.backRight, radius * Math.PI / 200);
+                rig.loop(1);
+            }
+            rig.driver.right_stick_x = 0;
+            rig.driver.left_stick_x = 1;
+            FakeHardwareMap.Motor[] wheels = {rig.frontLeft, rig.frontRight, rig.backLeft, rig.backRight};
+            for (int i = 0; i < 400; i++) { // 45 inches per second
+                roll(wheels[slips], 0.225 * Math.signum(wheels[slips].power));
+                rig.loop(1);
+            }
+            rig.driver.left_stick_x = 0;
+            rig.driver.left_stick_y = -1;
+            rig.loop(100);
+            String screen = rig.screen.toString();
+            assertTrue(screen, screen.contains("Drive field-centric"));
+            assertFalse(screen, screen.contains("error"));
+            assertTrue("away from the driver is the robot's right now", rig.frontLeft.power > 0.3
+                    && rig.frontRight.power < -0.3 && rig.backLeft.power < -0.3 && rig.backRight.power > 0.3);
+            rig.stop();
+        }
+    }
+
+    /** The camera takes the pipeline request at INIT and does not answer: INIT and STOP must not wait for it. */
+    @Test(timeout = 20000)
+    public void aLimelightThatHangsAtInitDoesNotHoldUpTheOpMode() {
+        RobotConstants.Vision.ENABLED = true;
+        RobotConstants.Vision.BACKEND = "limelight";
+        LimelightVisionIOTest.Camera camera = new LimelightVisionIOTest.Camera();
+        camera.hangs = true;
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.hardware.add(RobotConstants.Hardware.LIMELIGHT, camera);
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1;
+        rig.loop(100);
+        assertTrue(rig.drivePower() > 0.3);
+        rig.stop();
+        rig = null;
+        camera.hangs = false;
+    }
+
     /** The camera takes a request and does not answer: the drivers must keep control of the robot. */
     @Test(timeout = 20000)
     public void theDriveFollowsTheStickWhileTheLimelightHangs() {
@@ -746,6 +866,10 @@ public class OpModeRunTest {
         rig.initAndStart();
         rig.driver.left_stick_y = -1;
         rig.loop(100);
+        for (int i = 0; i < 1000 && !rig.screen.toString().contains("Vision OK"); i++) {
+            LockSupport.parkNanos(2000000); // the camera's thread runs in real time
+            rig.loop(1);
+        }
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("Vision OK"));
         assertTrue(rig.drivePower() > 0.3);
         camera.hangs = true;

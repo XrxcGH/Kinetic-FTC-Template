@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
+import com.kinetic.auto.KineticCommand;
 import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
@@ -125,6 +126,20 @@ public class IntakeControllerTest {
         step(intake);
         assertSame(Intake.Setpoint.IN, intake.setpoint());
         assertFalse(intake.hasPiece());
+    }
+
+    /** A command asks whether it is done before the sensor was read again. */
+    @Test
+    public void anIntakeCommandWaitsForANewReading() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        step(intake);
+        KineticCommand in = intake.command(Intake.Setpoint.IN);
+        in.initialize();
+        assertFalse(in.isFinished());
+        step(intake);
+        assertTrue(in.isFinished());
     }
 
     @Test

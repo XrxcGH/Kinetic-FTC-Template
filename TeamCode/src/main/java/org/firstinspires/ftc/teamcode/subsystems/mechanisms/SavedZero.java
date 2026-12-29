@@ -13,7 +13,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * ({@link #noReading}) the zero is kept only when the mechanism stood still and the count is the same as before. After one
  * lost reading it may also have moved on, but not when the count is close to 0: a hub that started again at any moment of
  * the gap shows that too, wherever the mechanism is. Nobody can tell, so the zero is given up. A few lost readings within
- * {@link #GLITCH_S} only count as one long loop.
+ * {@link #GLITCH_S} only count as one long loop. In the first loop after START, any lost reading counts.
  *
  * <p>What it cannot see: a move by hand smaller than the slack between two OpModes, and a count that starts again while
  * it was near 0 anyway, in less time than {@link #GLITCH_S} or between two OpModes. "Near 0" is a quarter of the slack plus

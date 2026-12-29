@@ -228,6 +228,23 @@ public class SuperstructureTest {
         assertSame(Claw.Setpoint.CLOSED, claw.setpoint());
     }
 
+    /** INTAKE pressed by mistake and STOW right after it, with a piece in the robot: the rollers keep holding it. */
+    @Test
+    public void aQuickStowAfterIntakeKeepsHoldingThePiece() {
+        for (int loops = 0; loops <= 6; loops++) {
+            Superstructure s = full();
+            holdPiece(true);
+            s.stow();
+            stepUntilTheNextRead(s);
+            s.stow();
+            s.intake();
+            for (int i = 0; i < loops; i++) step(s, false);
+            s.stow();
+            stepUntilTheNextRead(s);
+            assertSame(loops + " loops later", Intake.Setpoint.HOLD, intake.setpoint());
+        }
+    }
+
     @Test
     public void intakeWithoutASensorStaysUntilTold() {
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = false;

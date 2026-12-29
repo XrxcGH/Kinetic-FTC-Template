@@ -121,6 +121,8 @@ public class Turret {
 
     /** The count at 0 degrees (facing forward), kept from the autonomous into TeleOp. */
     private static final SavedZero ZERO = new SavedZero();
+    /** How far (degrees) {@link #zeroAtRest()} moved zero since {@link #zeroHere()}; kept like the zero itself. */
+    private static double correctedDeg;
     /** Between two OpModes, or in one loop on top of its speed, the turret may turn this far (degrees). */
     private static final double SLACK_DEG = 10;
     /** The fastest turn that counts as one (degrees per second); a hand is faster than the motor. */
@@ -132,7 +134,7 @@ public class Turret {
 
     static final String NO_READING = "switched off: its hub does not answer, so its angle is not known. Check the hub's "
             + "cables";
-    /** A working turret this far from its zero (degrees) does not face forward, so {@link #zeroAtRest()} refuses. */
+    /** How far (degrees) all presses of {@link #zeroAtRest()} together may move the zero of a turret that works. */
     private static final double FAR_DEG = 30;
     /** The turret stands still when it stays within this many degrees for this long (seconds). */
     private static final double STILL_DEG = 1, STILL_S = 0.5;
@@ -157,7 +159,7 @@ public class Turret {
     /** Why the turret is switched off; null when all is well. */
     private String problem;
     /** The count around which it stands still, and since when (seconds). */
-    private double stillTicks = Double.NaN, stillSinceS;
+    private double stillTicks = Double.NaN, stillSinceS = Double.NaN;
 
     /** The turret on the robot (Robot builds it only when {@code Turret.ENABLED} is true). */
     public Turret(HardwareMap hardwareMap) {
@@ -270,6 +272,7 @@ public class Turret {
             return;
         }
         ZERO.set(ticks);
+        correctedDeg = 0;
         problem = null;
         encoderWatch.restart(false, false);
         ZERO.rightWay(false);
@@ -278,23 +281,29 @@ public class Turret {
 
     /**
      * The operator says that the turret faces forward: this angle is 0 degrees, and a turret that was switched off works
-     * again. It turns only when the next goal comes. Returns false and changes nothing while it turns, while it is on its
-     * way to a goal, while its hub does not answer, or when it is {@link #farFromZero()}. Nobody else can tell where it
-     * faces, so ask only for a long press.
+     * again. It turns only when the next goal comes. Returns false and changes nothing when it is not {@link #atRest()}, or
+     * when it works and is more than 30 degrees {@link #fromFirstZero()}: that press is a mistake. Nobody else can tell
+     * where it faces, so ask only for a long press.
      */
     public boolean zeroAtRest() {
-        if (farFromZero()) return false;
-        boolean turning = manualPower != 0 && !Double.isNaN(manualPower) || !Double.isNaN(goal()) && !control.atTarget();
-        if (turning && problem == null && encoderWatch.notice() == null) return false;
-        if (Double.isNaN(stillTicks) || KineticCommands.nowS() - stillSinceS < STILL_S) return false;
+        double moved = problem == null ? fromFirstZero() : 0;
+        if (!atRest() || Math.abs(moved) > FAR_DEG) return false;
         stop();
         zeroHere();
+        correctedDeg = moved;
         return problem == null;
     }
 
-    /** The turret works, and its good zero says that it does not face forward: a new zero here would be pressed by mistake. */
-    public boolean farFromZero() {
-        return problem == null && encoderWatch.notice() == null && Math.abs(position()) > FAR_DEG;
+    /** False while it turns, while it is on its way to a goal, and while its hub does not answer. */
+    public boolean atRest() {
+        boolean turning = manualPower != 0 && !Double.isNaN(manualPower) || !Double.isNaN(goal()) && !control.atTarget();
+        if (turning && problem == null && encoderWatch.notice() == null) return false;
+        return KineticCommands.nowS() - stillSinceS >= STILL_S; // a count that is "not a number" never stands still
+    }
+
+    /** The angle (degrees) from the zero of INIT, or of the first press after it was switched off, so presses cannot add up. */
+    public double fromFirstZero() {
+        return correctedDeg + position();
     }
 
     /** Forgets the zero carried between OpModes, so the next Turret built zeroes where it is (tests; a new robot). */

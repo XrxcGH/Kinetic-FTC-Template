@@ -893,6 +893,7 @@ public class DeadEncoderTest {
         real.encoder = Double.NaN;
         run(turret, 1);
         assertFalse("not while its hub is silent", turret.zeroAtRest());
+        assertNull("nothing changed", turret.problem());
     }
 
     private Turret turretAt(double deg) {
@@ -919,14 +920,50 @@ public class DeadEncoderTest {
         assertNotNull(turret.problem());
         assertTrue("its zero was lost", turret.zeroAtRest());
 
-        turret = turretAt(-60);
-        real.jammed = true;
-        turret.aim(60);
-        for (int i = 0; i < 100 && turret.notice() == null; i++) run(turret, DT);
-        run(turret, 0.4);
-        assertNull(turret.problem());
-        assertNotNull(turret.notice());
-        assertTrue("its encoder stands still, so its angle may be wrong", turret.zeroAtRest());
+        for (int from = -20; from >= -60; from -= 40) {
+            turret = turretAt(from);
+            real.jammed = true;
+            turret.aim(60);
+            for (int i = 0; i < 100 && turret.notice() == null; i++) run(turret, DT);
+            run(turret, 0.4);
+            assertNull(turret.problem());
+            assertNotNull(turret.notice());
+            assertEquals("something only blocked it, so its angle is right", from == -20, turret.zeroAtRest());
+        }
+    }
+
+    /** Five presses at 25 degrees would move both limits by 125 degrees. INIT with the turret forward starts over. */
+    @Test
+    public void smallCorrectionsOfTheZeroDoNotAddUp() {
+        assertFalse(turretAt(35).zeroAtRest());
+        Turret turret = turretAt(25);
+        assertTrue(turret.zeroAtRest());
+        assertFalse("it stands at 0 now, but 25 from the zero of INIT", correctedAt(turret, 25));
+        assertFalse("nor in the next OpMode", correctedAt(new Turret(real), 25));
+        turret.zeroHere();
+        assertTrue("INIT set a new zero", correctedAt(turret, 25));
+        assertTrue("back toward the zero of INIT", correctedAt(turret, -25));
+    }
+
+    /** Turns to {@code deg} and presses the zero button. */
+    private boolean correctedAt(Turret turret, double deg) {
+        turret.aim(deg);
+        run(turret, 3);
+        return turret.zeroAtRest();
+    }
+
+    /** A push of less than 3 volts may not move a healthy turret. A harder one does, so then its encoder must count. */
+    @Test
+    public void onlyAStickOfThreeVoltsIsWatched() {
+        for (double volts : new double[]{2.5, 3.5}) {
+            forgetZeros();
+            real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.05, 0);
+            real.encoderDead = true;
+            Turret turret = new Turret(real);
+            turret.manual(volts / 12);
+            run(turret, 10);
+            assertEquals(volts + " V: " + turret.problem(), volts > 3, turret.problem() != null);
+        }
     }
 
     /** Hard volts for only one loop, then the hub starts again and the turret coasts. Its speed was not seen yet. */

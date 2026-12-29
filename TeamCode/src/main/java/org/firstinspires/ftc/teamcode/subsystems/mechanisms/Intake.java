@@ -162,7 +162,7 @@ public class Intake {
 
     /** Runs the rollers at a named power. update() sends it. */
     public void run(Setpoint s) {
-        if (s == Setpoint.IN && setpoint != Setpoint.IN) hasPiece = false; // the last reading may show a piece that left
+        if (s == Setpoint.IN && setpoint != Setpoint.IN) readAtS = Double.NaN; // read now: the last piece may have left
         setpoint = s;
     }
 
@@ -202,9 +202,9 @@ public class Intake {
     }
 
     /** True when the job of {@code s} is done (see {@link #command(Setpoint)}). */
-    boolean done(Setpoint s) {
+    public boolean done(Setpoint s) {
         if (!RobotConstants.Mechanisms.Intake.HAS_SENSOR) return true;
-        if (s == Setpoint.IN) return hasPiece;
+        if (s == Setpoint.IN) return hasPiece && setpoint != Setpoint.IN; // update() switched to HOLD
         if (s == Setpoint.OUT) return !hasPiece;
         return true;
     }
