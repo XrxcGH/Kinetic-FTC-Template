@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
+import org.firstinspires.ftc.teamcode.subsystems.vision.LimelightVisionIOTest;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -269,6 +270,83 @@ public class OpModeRunTest {
         assertTrue(rig.screen.toString(), rig.screen.toString().contains("was set to 0 degrees"));
         assertFalse(rig.screen.toString(), rig.screen.toString().contains("switched off"));
         assertEquals("nothing turns by itself", 0, turret.power, 0);
+    }
+
+    /** TeleOp with a turret that works, and the operator's buttons as shipped. */
+    private FakeHardwareMap.Motor teleOpWithATurret() {
+        Turret.forgetZero();
+        RobotConstants.Mechanisms.Turret.ENABLED = true;
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        return rig.hardware.motor(RobotConstants.Hardware.TURRET);
+    }
+
+    /** Holds D-pad up until its long press counted, and lets go. */
+    private void holdTurretZero() {
+        rig.operator.dpad_up = true;
+        rig.loop(220);
+        rig.operator.dpad_up = false;
+    }
+
+    /** Turns the turret by hand, 1 degree in each loop, and lets it stand still. */
+    private void turnTurret(FakeHardwareMap.Motor turret, int deg) {
+        for (int i = 0; i < Math.abs(deg); i++) {
+            turret.rawTicks += Math.signum(deg) * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
+            rig.loop(1);
+        }
+        rig.loop(120);
+    }
+
+    /** One press at 40 degrees would move both limits by 40 degrees. The good zero knows better than the operator. */
+    @Test
+    public void aTurretThatWorksRefusesAZeroFarFromItsOwn() {
+        FakeHardwareMap.Motor turret = teleOpWithATurret();
+        rig.initAndStart();
+        turnTurret(turret, 40);
+        holdTurretZero();
+        String screen = rig.screen.toString();
+        assertTrue(screen, screen.contains("NOT set") && screen.contains("40 degrees") && screen.contains("press INIT"));
+        assertFalse(screen, screen.contains("Mechanism problem"));
+        turnTurret(turret, -20); // a small error can be corrected
+        holdTurretZero();
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("was set to 0 degrees"));
+        rig.loop(1100); // 5.5 seconds
+        assertFalse("the line goes away", rig.screen.toString().contains("Turret zero"));
+    }
+
+    /** A button that is down at START does not count, and a turret with failed code needs the rehome button first. */
+    @Test
+    public void theTurretZeroButtonSaysWhatItCannotRepair() {
+        FakeHardwareMap.Motor turret = teleOpWithATurret();
+        rig.init();
+        rig.initLoop(10);
+        rig.operator.dpad_up = true;
+        rig.initLoop(5);
+        rig.start();
+        rig.loop(250);
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("Turret zero"));
+        rig.operator.dpad_up = false;
+        turret.throwing = true;
+        rig.loop(1);
+        turret.throwing = false;
+        holdTurretZero();
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Turret: switched off: its code failed"));
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("NOT set. Hold DPAD_DOWN for 1 second first"));
+        rig.operator.dpad_down = true;
+        rig.loop(220);
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("switched off"));
+    }
+
+    @Test
+    public void theTurretZeroButtonDoesNothingWithoutATurret() {
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        RobotConstants.Controls.OPERATOR_GAMEPAD = 2;
+        rig.initAndStart();
+        rig.loop(2);
+        holdTurretZero();
+        assertFalse(rig.screen.toString(), rig.screen.toString().contains("Turret"));
     }
 
     /** INIT shows a turret that was not forward at the first INIT, and the held button sets its zero. */
@@ -584,6 +662,32 @@ public class OpModeRunTest {
         }
     }
 
+    /** The sensor is dead from the first loop: after a real wait nobody knows how the robot was turned. A short INIT proves nothing. */
+    @Test
+    public void aSensorThatNeverAnswersInTheFirstInitMakesTheOldPoseUseless() {
+        for (int loops : new int[]{10, 160}) { // 0.05 and 0.8 seconds
+            PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+            for (int init = 0; init < 2; init++) {
+                rig = new OpModeRig(new TeleOpMain(), nowS);
+                pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+                pinpoint.unplugged = init == 0;
+                rig.init();
+                rig.initLoop(loops);
+                assertEquals(loops + " loops: " + rig.screen, init == 0 || loops == 10,
+                        rig.screen.toString().contains("pose from the Auto"));
+                rig.stop();
+            }
+        }
+    }
+
+    /** INIT stopped with a list of problems, so there is no robot. The pose from the Auto still counts. */
+    @Test
+    public void stopAfterAnInitThatFailedChangesNothing() {
+        PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS());
+        new TeleOpMain().stop();
+        assertTrue(PoseHandoff.take(KineticCommands.nowS(), new double[3]));
+    }
+
     /** The robot is turned by hand while TeleOp waits for START: the pose from the Auto must turn with it. */
     @Test
     public void aRobotMovedDuringInitKeepsTheRightPose() {
@@ -628,6 +732,28 @@ public class OpModeRunTest {
         assertEquals(90, Math.toDegrees(teleOp.builtRobot().state().headingRad), 1);
         assertTrue("still forward: " + rig.frontLeft.power + ", " + rig.frontRight.power, rig.frontLeft.power > 0.2
                 && rig.frontRight.power > 0.2 && Math.abs(rig.frontLeft.power - rig.frontRight.power) < 0.05);
+    }
+
+    /** The camera takes a request and does not answer: the drivers must keep control of the robot. */
+    @Test(timeout = 20000)
+    public void theDriveFollowsTheStickWhileTheLimelightHangs() {
+        RobotConstants.Vision.ENABLED = true;
+        RobotConstants.Vision.BACKEND = "limelight";
+        LimelightVisionIOTest.Camera camera = new LimelightVisionIOTest.Camera();
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        rig.hardware.add(RobotConstants.Hardware.LIMELIGHT, camera);
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1;
+        rig.loop(100);
+        assertTrue(rig.screen.toString(), rig.screen.toString().contains("Vision OK"));
+        assertTrue(rig.drivePower() > 0.3);
+        camera.hangs = true;
+        rig.loop(5);
+        rig.driver.left_stick_y = 0;
+        rig.loop(100);
+        assertEquals("the stick was let go", 0, rig.drivePower(), 0.01);
+        camera.hangs = false;
     }
 
     /** "auto" picks a camera: the message is about that camera, not about the word "auto". */

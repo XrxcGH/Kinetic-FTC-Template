@@ -895,6 +895,79 @@ public class DeadEncoderTest {
         assertFalse("not while its hub is silent", turret.zeroAtRest());
     }
 
+    private Turret turretAt(double deg) {
+        forgetZeros();
+        real = new Mechanism(RobotConstants.Mechanisms.Turret.TICKS_PER_DEG, 0.01, 0);
+        real.friction = 0.05;
+        real.position = 500;
+        Turret turret = new Turret(real);
+        turret.aim(deg);
+        run(turret, 3);
+        assertEquals(500 + deg, real.position, 2);
+        return turret;
+    }
+
+    /** It was on its way to a goal when it stopped, so the old goal is still there. It must not keep the button from working. */
+    @Test
+    public void aTurretThatStoppedOnItsWayCanBeZeroed() {
+        Turret turret = turretAt(-60);
+        assertFalse("it works, and it does not face forward", turret.zeroAtRest());
+        turret.aim(60);
+        run(turret, 0.2);
+        real.encoder += 5000;
+        run(turret, 1);
+        assertNotNull(turret.problem());
+        assertTrue("its zero was lost", turret.zeroAtRest());
+
+        turret = turretAt(-60);
+        real.jammed = true;
+        turret.aim(60);
+        for (int i = 0; i < 100 && turret.notice() == null; i++) run(turret, DT);
+        run(turret, 0.4);
+        assertNull(turret.problem());
+        assertNotNull(turret.notice());
+        assertTrue("its encoder stands still, so its angle may be wrong", turret.zeroAtRest());
+    }
+
+    /** Hard volts for only one loop, then the hub starts again and the turret coasts. Its speed was not seen yet. */
+    @Test
+    public void theVoltsBeforeARestartCountForATurretToo() {
+        Turret turret = turretAt(-60);
+        turret.manual(0.6);
+        run(turret, DT);
+        assertTrue("power " + turret.power() + ", " + turret.notice(), turret.power() > 0.5);
+        real.encoder = Double.NaN;
+        run(turret, DT);
+        clock.advance(0.25);
+        real.encoder = 30 * real.ticksPerUnit; // from 0 again, and 30 degrees farther
+        turret.update();
+        assertNotNull(turret.problem());
+    }
+
+    /** The turret does not rehome, so no text may say so. The advice comes before "If it happens again". */
+    @Test
+    public void theTurretsTextsNameItsOwnButton() {
+        for (int bound = 0; bound < 2; bound++) {
+            RobotConstants.Controls.OPERATOR_TURRET_ZERO = bound == 1 ? RobotConstants.Button.X : RobotConstants.Button.NONE;
+            forgetZeros();
+            Turret turret = turretAt(0);
+            real.encoderDead = true;
+            turret.aim(60);
+            StringBuilder texts = new StringBuilder();
+            for (int i = 0; i < 500 && turret.problem() == null; i++) {
+                run(turret, DT);
+                texts.append(turret.notice());
+            }
+            String problem = turret.problem();
+            assertNotNull(problem);
+            texts.append(problem);
+            assertFalse(problem, texts.toString().contains("rehome"));
+            assertEquals(problem, bound == 1, texts.toString().contains("hold X for 1 second"));
+            assertFalse(problem, texts.toString().contains("NONE"));
+            assertTrue(problem, problem.indexOf("face forward") < problem.indexOf("If it happens again"));
+        }
+    }
+
     @Test
     public void anImpossibleHeightAboveTheTopIsNotDrivenFrom() {
         Lift lift = lift(0.3, 0.6);

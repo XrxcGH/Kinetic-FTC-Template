@@ -92,6 +92,7 @@ public class DriveEncoderLocalizerTest {
             KineticProject project = project(drivetrain);
             topSpeedIn = project.robot.maxWheelSpeedIn;
             loc = new DriveEncoderLocalizer(wheels, imu, correction, project, null);
+            loc.driveMotion(new double[3], null); // as in an auto
             loc.update(0);
         }
 
@@ -663,6 +664,24 @@ public class DriveEncoderLocalizerTest {
                 b.loop();
             }
             assertFalse("wheels " + slips + ": " + b.loc.status(), b.loc.poseLost());
+        }
+    }
+
+    /** In TeleOp a driver may push a wall as long as they like. An auto that does so has a wrong pose. */
+    @Test
+    public void onlyAnAutoStopsAfterALongPushAtAWall() {
+        for (int auto = 0; auto < 2; auto++) {
+            for (int slips : new int[]{1, 2, 4, 8, 6, 9}) { // each bit is a wheel
+                Bot b = new Bot("mecanum", 4, null);
+                b.loc.driveMotion(auto == 1 ? new double[3] : null, null);
+                drive(b, 20, 0.8, 0, 0);
+                b.power(0.6);
+                for (int i = 0; i < 200; i++) {
+                    for (int w = 0; w < 4; w++) if ((slips >> w & 1) == 1) b.wheels[w].roll(0.6);
+                    b.loop();
+                }
+                assertEquals("wheels " + slips + ": " + b.loc.status(), auto == 1, b.loc.poseLost());
+            }
         }
     }
 

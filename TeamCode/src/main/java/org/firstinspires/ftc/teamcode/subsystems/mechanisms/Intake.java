@@ -162,6 +162,7 @@ public class Intake {
 
     /** Runs the rollers at a named power. update() sends it. */
     public void run(Setpoint s) {
+        if (s == Setpoint.IN && setpoint != Setpoint.IN) hasPiece = false; // the last reading may show a piece that left
         setpoint = s;
     }
 

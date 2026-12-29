@@ -251,6 +251,31 @@ public class SavedZeroTest {
         }
     }
 
+    /** In the first loop after START nobody knows how long the hub was silent, so only the same count far from 0 is right. */
+    @Test
+    public void aRestartInTheFirstLoopIsNoticed() {
+        for (int at = -40; at <= 40; at += 10) { // up at a count of about 0
+            zero.set(-1900);
+            for (double t = -1900; t <= at; t += 10) read(0.02, t);
+            assertTrue(zero.carryOver(at, SLACK));
+            zero.noReading(0, SINKS);
+            assertSame("0 instead of " + at, SavedZero.Check.LOST, read(0.27, 0));
+        }
+        zero.set(-1900);
+        for (double t = -1900; t <= -400; t += 10) read(0.02, t);
+        assertTrue(zero.carryOver(-400, SLACK));
+        zero.noReading(0, SINKS);
+        assertSame("it may have sunk that far since", SavedZero.Check.LOST, read(1, -380));
+        standAt(0);
+        assertTrue(zero.carryOver(0, SLACK));
+        zero.noReading(0, SINKS);
+        assertSame("at the bottom, 0 is right either way", SavedZero.Check.GOOD, read(0.27, 0));
+        standAt(1900);
+        assertTrue(zero.carryOver(1900, SLACK));
+        zero.noReading(0, SINKS);
+        assertSame("the hub kept its count", SavedZero.Check.GOOD, read(0.27, 1900));
+    }
+
     /** A little farther from 0, no restarted hub can be, so a healthy move goes on. The heavier it is, the farther that is. */
     @Test
     public void onlyACountCloseToZeroIsDoubted() {

@@ -108,6 +108,18 @@ public class GamepadCollisionTest {
         }
     }
 
+    /** TeleOp reads the turret's zero button only when there is a turret. */
+    @Test
+    public void theTurretsButtonIsCheckedOnlyWithATurret() {
+        for (int turret = 0; turret < 2; turret++) {
+            HardwareSelection.Inputs in = plain();
+            in.turretEnabled = turret == 1;
+            in.operatorScore = in.operatorTurretZero = Button.DPAD_UP;
+            String warnings = messages(check(in, ROBOT), HardwareValidation.Level.WARNING).toString();
+            assertEquals(warnings, turret == 1, warnings.contains("OPERATOR_SCORE and OPERATOR_TURRET_ZERO are both DPAD_UP"));
+        }
+    }
+
     @Test
     public void twoGamepadsAndUnboundButtonsNeverCollide() {
         HardwareSelection.Inputs in = plain();

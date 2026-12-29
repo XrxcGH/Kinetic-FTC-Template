@@ -16,9 +16,10 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
  * {@link #GLITCH_S} only count as one long loop.
  *
  * <p>What it cannot see: a move by hand smaller than the slack between two OpModes, and a count that starts again while
- * it was near 0 anyway, in less time than {@link #GLITCH_S}. "Near 0" is a quarter of the slack plus the way it can move in
- * one loop. The zero is then wrong by that much: TUNING.md has the numbers of our simulation. The soft limit may keep the
- * lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit tests check every case.
+ * it was near 0 anyway, in less time than {@link #GLITCH_S} or between two OpModes. "Near 0" is a quarter of the slack plus
+ * the way it can move in one loop. The zero is then wrong by that much: LIMITS.md has the numbers of our simulation. The
+ * soft limit may keep the lift above its switch, so only the rehome button is sure to repair it. No hardware here, so unit
+ * tests check every case.
  */
 final class SavedZero {
     /** What the newest count says. */
@@ -136,8 +137,13 @@ final class SavedZero {
         return Math.abs(ticks - lastTicks) <= slack; // "not a number" does not fit
     }
 
-    /** Whether this count, the first one after a gap of so many seconds, proves that the hub kept its counts. */
+    /**
+     * Whether this count, the first one after a gap of so many seconds, proves that the hub kept its counts. In the first
+     * loops of an OpMode nobody knows how long the gap was: "not a number".
+     */
     private boolean fitsAfterGap(double ticks, double seconds, double slackTicks, double maxTicksPerS) {
+        boolean first = Double.isNaN(seconds);
+        if (first) seconds = 1; // longer than one lost reading, so only the same count is right
         double near = slackTicks * NEAR_ZERO_SHARE;
         double jump = Math.abs(ticks - lastTicks);
         double sinks = sinkSpeed * seconds;
@@ -150,7 +156,7 @@ final class SavedZero {
         if (moved || jump > near) return false;
         // it stood still at this count, but sinking from 0 after a restart can end here too
         boolean sankHere = lastTicks <= near && lastTicks >= -near - sinks;
-        return !sankHere || Math.abs(lastTicks - zeroTicks) <= near;
+        return !first && !sankHere || Math.abs(lastTicks - zeroTicks) <= near;
     }
 
     /**

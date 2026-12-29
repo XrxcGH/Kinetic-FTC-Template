@@ -433,7 +433,7 @@ public final class HardwareValidation {
         String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW",
                 "OPERATOR_REHOME", "OPERATOR_TURRET_ZERO"};
         RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow,
-                in.operatorRehome, in.operatorTurretZero};
+                in.operatorRehome, in.turretEnabled ? in.operatorTurretZero : RobotConstants.Button.NONE};
         checkTwice(driverNames, driver, "gamepad 1", out);
         checkTwice(operatorNames, operator, "the operator's gamepad", out);
         if (in.operatorGamepad != 1) return;

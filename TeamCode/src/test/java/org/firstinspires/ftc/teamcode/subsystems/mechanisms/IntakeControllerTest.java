@@ -112,6 +112,21 @@ public class IntakeControllerTest {
         assertTrue(io.reads + " reads in 2 s", io.reads >= 15 && io.reads <= 21);
     }
 
+    /** The piece just left, and the last reading still says that it is there. */
+    @Test
+    public void aNewIntakeForgetsTheLastReading() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        intake.run(Intake.Setpoint.OUT);
+        step(intake);
+        io.distanceCm = Double.NaN;
+        intake.run(Intake.Setpoint.IN);
+        step(intake);
+        assertSame(Intake.Setpoint.IN, intake.setpoint());
+        assertFalse(intake.hasPiece());
+    }
+
     @Test
     public void theSensorSwitchesInToHoldOnceAPieceIsHeld() {
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;

@@ -67,15 +67,22 @@ public class TeleOpMain extends OpMode {
     private double forwardRad = Double.NaN;
     private String forwardAlliance;
     private Kinetic.DriveMode mode = Kinetic.DriveMode.ROBOT;
-    /** What became of the last press of the turret's zero button; null before the first. */
+    /** What became of the last press of the turret's zero button. */
     private String turretZero;
+    /** When that line goes away again, and how long it is shown (seconds). */
+    private double turretZeroUntilS;
+    private static final double SHOW_S = 5;
+    /** When INIT was pressed, and how long an INIT at least gives the position sensor to answer (seconds). */
+    private double initAtS;
+    private static final double SENSOR_S = 0.5;
 
     @Override
     public void init() {
         robot = Robot.create(hardwareMap);
         driver = new GamepadEdges(gamepad1);
         operator = new GamepadEdges(operatorGamepad(gamepad1, gamepad2));
-        handedOff = PoseHandoff.take(KineticCommands.nowS(), handoff);
+        initAtS = KineticCommands.nowS();
+        handedOff = PoseHandoff.take(initAtS, handoff);
         forwardIsField = handedOff;
         mode = Kinetic.driveMode(defaultMode());
         addTelemetry();
@@ -127,14 +134,15 @@ public class TeleOpMain extends OpMode {
         mode = drive(driver, robot.drive(), robot.localizer().headingLost(), heading, gamepad1.left_stick_x,
                 gamepad1.left_stick_y, gamepad1.right_stick_x);
         operate(operator, robot.superstructure());
-        if (robot.turret() != null) turretFacesForward(operator, robot.turret());
+        if (robot.turret() != null) turretFacesForward();
         addTelemetry();
     }
 
     @Override
     public void stop() {
         // after START nothing is saved any more, so this changes nothing
-        if (poseSet && robot.localizer().poseLost()) {
+        boolean neverSet = handedOff && !poseSet && KineticCommands.nowS() - initAtS > SENSOR_S; // the sensor never answered
+        if (neverSet || poseSet && robot.localizer().poseLost()) {
             PoseHandoff.clear(); // nobody knows how the robot was turned since then: the next INIT uses the heading at START
         } else if (poseSet) {
             RobotState s = robot.state();
@@ -242,14 +250,31 @@ public class TeleOpMain extends OpMode {
     }
 
     /** In TeleOp, a long press says that the turret faces forward now, so that angle becomes 0 degrees. */
-    private void turretFacesForward(GamepadEdges operator, Turret turret) {
+    private void turretFacesForward() {
         RobotConstants.Button button = RobotConstants.Controls.OPERATOR_TURRET_ZERO;
-        if (operator.pressed(button)) turretZero = "hold the button for 1 second, but only when the turret faces"
-                + " forward. A zero set at the wrong angle is worse than a turret that is off";
-        if (operator.longPressed(button, REHOME_HOLD_S)) {
-            turretZero = turret.zeroAtRest() ? "was set to 0 degrees. The turret turns again at the next command"
-                    : "NOT set, because the turret moves or its hub does not answer. Let it stand still, then press again";
+        if (operator.pressed(button)) {
+            showTurretZero("hold the button for 1 second, but only when the turret faces forward. A zero set at the wrong "
+                    + "angle is worse than a turret that is off");
         }
+        if (!operator.longPressed(button, REHOME_HOLD_S)) return;
+        Turret turret = robot.turret();
+        if (robot.superstructure().codeFailed(Turret.NAME)) {
+            showTurretZero("NOT set. Hold " + RobotConstants.Controls.OPERATOR_REHOME + " for 1 second first, because the "
+                    + "turret's code failed");
+        } else if (turret.farFromZero()) {
+            showTurretZero(String.format(Locale.US, "NOT set, because the turret works and stands at %.0f degrees. Is that "
+                    + "wrong? Press STOP, turn it to face forward, press INIT, and hold %s for 1 second", turret.position(),
+                    RobotConstants.Controls.OPERATOR_REHOME));
+        } else if (turret.zeroAtRest()) {
+            showTurretZero("was set to 0 degrees. The turret turns again at the next command");
+        } else {
+            showTurretZero("NOT set, because the turret moves or its hub does not answer. Let it stand still, then press again");
+        }
+    }
+
+    private void showTurretZero(String line) {
+        turretZero = line;
+        turretZeroUntilS = KineticCommands.nowS() + SHOW_S;
     }
 
     /** The Driver Station lines, sent every loop (telemetry clears after each loop, so a one-time line vanishes). */
@@ -269,7 +294,7 @@ public class TeleOpMain extends OpMode {
                 && s.mode != RobotState.Mode.INIT
                 ? "robot-centric (heading lost; press " + RobotConstants.Controls.DRIVER_RESET_HEADING + " to try again)"
                 : driveLine(robot.drive(), mode));
-        if (turretZero != null) telemetry.addData("Turret zero", turretZero);
+        if (KineticCommands.nowS() < turretZeroUntilS) telemetry.addData("Turret zero", turretZero);
         telemetry.addData("Superstructure", s.superstructure);
         if (s.heldKnown) telemetry.addData("Held", s.heldCount);
         // during INIT the report's Device status section already shows the localizer's status

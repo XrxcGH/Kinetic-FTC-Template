@@ -128,6 +128,8 @@ public class DriveEncoderLocalizer extends Localizers.Base {
 
     private double wheelTurn, imuTurn, turnCheckMs;
     private String encoderProblem, imuProblem, directionProblem;
+    /** An auto drives. In TeleOp, a driver may push against a wall with one spinning wheel for a long time. */
+    private boolean auto;
     /** Whether {@link #encoderProblem} only says that every wheel stands still, so the pose misses nothing. */
     private boolean stuckOnly;
 
@@ -296,11 +298,17 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             missing[i] = Math.max(0, missing[i] + says - 10 * Math.abs(rolled[i]));
             if (othersRolled[i] >= SOME_ROLL_IN || missing[i] >= SOME_ROLL_IN) stuckOnly = false;
             if (encoderProblem == null && (missing[i] >= OTHERS_ROLL_IN || standing[i] >= TWO_ROLL_IN
-                    || standingLong[i] >= ONE_ROLL_IN || !counted[i] && stuckMs[i] >= STUCK_MS)) {
+                    || auto && standingLong[i] >= ONE_ROLL_IN || !counted[i] && stuckMs[i] >= STUCK_MS)) {
                 encoderProblem = "the encoder of " + wheels[i].name() + " does not count; check its encoder cable";
                 stuckOnly = othersRolled[i] < SOME_ROLL_IN && missing[i] < SOME_ROLL_IN;
             }
         }
+    }
+
+    /** Robot gives the powers only in an auto. */
+    @Override
+    public void driveMotion(double[] powers, double[] wheels) {
+        auto = powers != null;
     }
 
     /** The front wheels together roll as far as the back wheels together, however the robot moves: so three give the fourth. */

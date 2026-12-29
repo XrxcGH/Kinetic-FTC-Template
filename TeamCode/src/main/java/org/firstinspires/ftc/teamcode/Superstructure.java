@@ -554,6 +554,12 @@ public final class Superstructure {
         return isOff(0) || isOff(1) || isOff(2) || isOff(3) || isOff(5);
     }
 
+    /** True when the code of the mechanism with this name failed. Only {@link #rehome()} switches it on again. */
+    public boolean codeFailed(String name) {
+        for (int i = 0; i < MECHANISMS.length; i++) if (MECHANISMS[i].equals(name)) return codeProblems[i] != null;
+        return false;
+    }
+
     /** True when this mechanism (its place in {@link #MECHANISMS}) switched itself off or its code failed. */
     private boolean isOff(int i) {
         if (codeProblems[i] != null) return true;

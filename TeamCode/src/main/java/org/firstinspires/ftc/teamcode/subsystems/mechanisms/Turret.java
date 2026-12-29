@@ -132,6 +132,8 @@ public class Turret {
 
     static final String NO_READING = "switched off: its hub does not answer, so its angle is not known. Check the hub's "
             + "cables";
+    /** A working turret this far from its zero (degrees) does not face forward, so {@link #zeroAtRest()} refuses. */
+    private static final double FAR_DEG = 30;
     /** The turret stands still when it stays within this many degrees for this long (seconds). */
     private static final double STILL_DEG = 1, STILL_S = 0.5;
 
@@ -277,15 +279,22 @@ public class Turret {
     /**
      * The operator says that the turret faces forward: this angle is 0 degrees, and a turret that was switched off works
      * again. It turns only when the next goal comes. Returns false and changes nothing while it turns, while it is on its
-     * way to a goal, or while its hub does not answer. Nobody else can tell where it faces, so ask only for a long press.
+     * way to a goal, while its hub does not answer, or when it is {@link #farFromZero()}. Nobody else can tell where it
+     * faces, so ask only for a long press.
      */
     public boolean zeroAtRest() {
+        if (farFromZero()) return false;
         boolean turning = manualPower != 0 && !Double.isNaN(manualPower) || !Double.isNaN(goal()) && !control.atTarget();
         if (turning && problem == null && encoderWatch.notice() == null) return false;
         if (Double.isNaN(stillTicks) || KineticCommands.nowS() - stillSinceS < STILL_S) return false;
         stop();
         zeroHere();
         return problem == null;
+    }
+
+    /** The turret works, and its good zero says that it does not face forward: a new zero here would be pressed by mistake. */
+    public boolean farFromZero() {
+        return problem == null && encoderWatch.notice() == null && Math.abs(position()) > FAR_DEG;
     }
 
     /** Forgets the zero carried between OpModes, so the next Turret built zeroes where it is (tests; a new robot). */
@@ -381,7 +390,8 @@ public class Turret {
 
     /** Why the turret is switched off, in plain words for the Driver Station; null when all is well. */
     public String problem() {
-        return problem == null ? null : problem.replace(" Then " + REHOME + ".", "") + ". Then " + zeroAgain();
+        if (problem == null) return null;
+        return problem.contains(REHOME) ? problem.replace(REHOME, zeroAgain()) : problem + ". Then " + zeroAgain();
     }
 
     /** Why the turret stopped before its goal, for the Driver Station; null otherwise. */
