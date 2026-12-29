@@ -263,6 +263,7 @@ public class SavedZeroTest {
         }
         zero.set(-1900);
         for (double t = -1900; t <= -400; t += 10) read(0.02, t);
+        read(0.02, -400); // it stands still
         assertTrue(zero.carryOver(-400, SLACK));
         zero.noReading(0, SINKS);
         assertSame("it may have sunk that far since", SavedZero.Check.LOST, read(1, -380));
