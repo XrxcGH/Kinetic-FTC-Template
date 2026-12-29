@@ -31,7 +31,7 @@ To rename a device, change either side: the name in the configuration, or the st
 | `INTAKE` | `intake` | Intake motor | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is false. |
 | `INTAKE_SERVO_LEFT` | `intakeLeft` | Left continuous-rotation intake servo | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is true. |
 | `INTAKE_SERVO_RIGHT` | `intakeRight` | Right continuous-rotation intake servo | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is true. |
-| `INTAKE_SENSOR` | `intakeSensor` | Game piece distance sensor | The intake is enabled and `Mechanisms.Intake.HAS_SENSOR` is true. |
+| `INTAKE_SENSOR` | `intakeSensor` | Game piece distance sensor | The intake is enabled and `Mechanisms.Intake.HAS_SENSOR` is true. The robot waits for each reading, so the code reads it only 10 times a second. |
 | `CLAW` | `claw` | Claw servo | `Mechanisms.Claw.ENABLED` is true. |
 | `LED` | `led` | Indicator light on a servo port | Optional. Without it the light stays off and the robot runs. |
 
@@ -145,7 +145,18 @@ So **check the encoders on blocks before the first auto**: in TeleOp, hold the l
 
 With loops of 250 ms, expect 4 ft on a straight leg, 7 ft on a diagonal or turning leg, and 13 ft with swapped cables. An X-drive goes about half as far again, and with swapped cables up to 17 ft on a turning leg. The checks also compare with the top wheel speed in `kinetic.project.json`: when that is twice the real one, they come late or not at all.
 
-A wheel that stops counting is named after about 1 ft in most cases, also when two on the same side or at the same end stop together. On a leg close to 45 degrees it can take 5 to 12 ft in our simulation, and more on an X-drive. When three wheels stop counting, or two that are diagonal to each other, or every wheel that drives on this leg, it looks the same as a healthy robot at a wall, where some wheels slip and the others stand still. So **the auto does not stop** then. Be ready to press STOP. At a wall, a healthy robot can still be stopped by mistake when both wheels of one side slip and the other side stands still.
+A wheel that stops counting is named after about 1 ft on a straight or sideways leg, also when two on the same side or at the same end stop together. These are the distances for one wheel in our simulation, with legs of 6 ft:
+
+| Direction of the leg | Mecanum: half of the autos within, longest | X-drive: half of the autos within, longest | Autos that ended in the wrong place without an error |
+|---|---|---|---|
+| Straight, sideways, or up to 15 degrees from that | 1 ft, 1.5 ft | 1.5 ft, 2 ft | none |
+| 15 to 29 degrees from a diagonal | 2 ft, 5.5 ft | 2.5 ft, 4.5 ft | none |
+| 6 to 14 degrees from a diagonal | 2 ft, 6.5 ft | 3 ft, 6.5 ft | 36% and 39% |
+| A diagonal (45 degrees), or up to 5 degrees from it | 2 ft, 2.5 ft | 3 ft, 3 ft | 9% |
+
+When two wheels that are diagonal to each other, or three wheels, stop counting together, it takes longer: the auto stops only after one other wheel rolled 24 in. A tank drove up to 3 ft in our simulation. A mecanum drove 3 to 4 ft in half of the autos, and up to 9 ft (an X-drive up to 15 ft). **About one auto in four did not stop at all**, and none stopped when all four wheels stopped counting. Be ready to press STOP.
+
+At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 24 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 

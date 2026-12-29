@@ -59,6 +59,12 @@ public class DriveEncoderLocalizer extends Localizers.Base {
      * robot can slip with one wheel or with one diagonal pair.
      */
     private static final double TWO_ROLL_IN = 6;
+    /**
+     * The same for a single other wheel. After several encoders failed, or one on a leg close to 45 degrees, only one is
+     * left that rolls with its motor. Larger: such a robot drives farther with a wrong pose. Smaller: a healthy robot that
+     * slips with one wheel at a wall is stopped.
+     */
+    private static final double ONE_ROLL_IN = 24;
     /** Less than this (inches) that a wheel did not count leaves the pose right. */
     private static final double SOME_ROLL_IN = 1;
     /** This far is a warning for the log at the end of an auto. */
@@ -101,7 +107,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private final boolean tank;
     private final double strafeMultiplier, turnRadiusIn, axisScale, wheelInPerS;
 
-    private final double[] lastTicks, ticks, rolled, stuckMs, othersRolled, missing, standing;
+    private final double[] lastTicks, ticks, rolled, stuckMs, othersRolled, missing, standing, standingLong;
     private final boolean[] counted;
     /** Travel or speed of the four corners (inches), and the {forward, left, turn} they give. */
     private final double[] corners = new double[4], twist = new double[3];
@@ -158,6 +164,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         othersRolled = new double[wheels.length];
         missing = new double[wheels.length];
         standing = new double[wheels.length];
+        standingLong = new double[wheels.length];
         counted = new boolean[wheels.length];
     }
 
@@ -283,12 +290,13 @@ public class DriveEncoderLocalizer extends Localizers.Base {
             double others = p < least ? 0 : wheels.length == 2 ? most : second;
             if (rolled[i] == 0) othersRolled[i] += others;
             standing[i] = rolled[i] == 0 ? standing[i] + (p < least ? 0 : Math.max(0, Math.min(driven, diagonal))) : 0;
+            standingLong[i] = rolled[i] == 0 ? standingLong[i] + (p < least ? 0 : Math.max(driven, diagonal)) : 0;
             // on another motor's port it may count a little, although the other three wheels say that this one rolls
             double says = Math.min(others, Math.abs(asTheOthersSay(i)));
             missing[i] = Math.max(0, missing[i] + says - 10 * Math.abs(rolled[i]));
             if (othersRolled[i] >= SOME_ROLL_IN || missing[i] >= SOME_ROLL_IN) stuckOnly = false;
             if (encoderProblem == null && (missing[i] >= OTHERS_ROLL_IN || standing[i] >= TWO_ROLL_IN
-                    || !counted[i] && stuckMs[i] >= STUCK_MS)) {
+                    || standingLong[i] >= ONE_ROLL_IN || !counted[i] && stuckMs[i] >= STUCK_MS)) {
                 encoderProblem = "the encoder of " + wheels[i].name() + " does not count; check its encoder cable";
                 stuckOnly = othersRolled[i] < SOME_ROLL_IN && missing[i] < SOME_ROLL_IN;
             }
@@ -364,7 +372,7 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     public void setPose(double x, double y, double headingRad) {
         directionProblem = null;
         encoderProblem = null;
-        for (double[] sum : new double[][]{stuckMs, othersRolled, missing, standing}) Arrays.fill(sum, 0);
+        for (double[] sum : new double[][]{stuckMs, othersRolled, missing, standing, standingLong}) Arrays.fill(sum, 0);
         for (int m = 0; m < MOVES; m++) {
             for (int i = 0; i < 4; i++) {
                 with[m][i] = against[m][i] = 0;

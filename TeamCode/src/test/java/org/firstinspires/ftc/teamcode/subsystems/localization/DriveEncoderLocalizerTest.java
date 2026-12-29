@@ -374,9 +374,31 @@ public class DriveEncoderLocalizerTest {
                     drive(b, 20, speed * move[0], speed * move[1], 0);
                     for (int w = 0; w < 4; w++) b.wheels[w].unplugged = (dead >> w & 1) == 1;
                     drive(b, (int) (12 / speed), speed * move[0], speed * move[1], 0); // 9.6 in
-                    // three wheels, or the two of a diagonal, can also be a healthy robot at a wall
+                    // three wheels, or the two of a diagonal, can also be a healthy robot at a wall, so they take longer
                     boolean likeAWall = Integer.bitCount(dead) == 3 || dead == 6 || dead == 9;
                     assertEquals("wheels " + dead + ": " + b.loc.status(), !likeAWall, b.loc.poseLost());
+                    drive(b, (int) (22 / speed), speed * move[0], speed * move[1], 0); // 27 in in all
+                    assertTrue("wheels " + dead + ": " + b.loc.status(), b.loc.status().contains("does not count"));
+                }
+            }
+        }
+    }
+
+    /** Close to 45 degrees only two wheels get much power. When the encoder of one fails, only the other one still rolls. */
+    @Test
+    public void aCableThatComesLooseOnADiagonalLegIsFound() {
+        for (String drivetrain : new String[]{"mecanum", "xdrive"}) {
+            for (int dead = 0; dead < 4; dead++) {
+                boolean left = dead == 1 || dead == 2; // the two wheels that drive the robot forward and to the left
+                for (double lean : new double[]{0.9, 1, 1.1}) {
+                    Bot b = new Bot(drivetrain, 4, null);
+                    double side = 0.5 / STRAFE * lean * (left ? 1 : -1);
+                    drive(b, 40, 0.5, side, 0);
+                    assertFalse(b.loc.status(), b.loc.poseLost());
+                    b.wheels[dead].unplugged = true;
+                    drive(b, 40, 0.5, side, 0); // each of the two wheels rolls about 1 in in a loop, or 0.7 on an X-drive
+                    assertTrue(drivetrain + " " + dead + " " + lean + ": " + b.loc.status(),
+                            b.loc.status().contains("the encoder of " + b.wheels[dead].name() + " does not count"));
                 }
             }
         }
@@ -624,7 +646,11 @@ public class DriveEncoderLocalizerTest {
         }
     }
 
-    /** A healthy robot pushes on a wall: one wheel or one diagonal pair slips, and the others stand still. */
+    /**
+     * A healthy robot pushes on a wall: one wheel or one diagonal pair slips, and the others stand still. The wheels roll 18
+     * in here, in 0.6 seconds: by then a path that ends a little past the wall is over. After 24 in it looks like encoders
+     * that failed, and the auto stops.
+     */
     @Test
     public void wheelsThatSlipAtAWallDoNotStopAnAuto() {
         for (int slips : new int[]{1, 2, 4, 8, 6, 9}) { // each bit is a wheel
@@ -632,7 +658,7 @@ public class DriveEncoderLocalizerTest {
             drive(b, 20, 0.8, 0, 0);
             b.powered = false;
             b.power(0.6);
-            for (int i = 0; i < 150; i++) {
+            for (int i = 0; i < 30; i++) {
                 for (int w = 0; w < 4; w++) if ((slips >> w & 1) == 1) b.wheels[w].roll(0.6);
                 b.loop();
             }
