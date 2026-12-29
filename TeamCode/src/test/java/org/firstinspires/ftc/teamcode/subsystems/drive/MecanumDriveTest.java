@@ -4,6 +4,7 @@ import com.kinetic.Kinetic;
 import com.kinetic.auto.KineticDrivetrains;
 import com.kinetic.auto.KineticProject;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.junit.After;
@@ -23,14 +24,7 @@ import static org.junit.Assert.assertTrue;
 public class MecanumDriveTest {
     private static final double EPS = 1e-9;
 
-    private double driveSpeed;
-    private double turnSpeed;
-    private double slowScale;
-    private double deadband;
-    private double gearRatio;
-    private double batteryFilter;
-    private int batteryEveryLoops;
-
+    private final ExampleConstants constants = new ExampleConstants();
     private FakeDriveIO io;
     private FakePose pose;
     private MecanumDrive drive;
@@ -56,13 +50,7 @@ public class MecanumDriveTest {
 
     @Before
     public void setUp() {
-        driveSpeed = RobotConstants.Drive.TELEOP_DRIVE_SPEED;
-        turnSpeed = RobotConstants.Drive.TELEOP_TURN_SPEED;
-        slowScale = RobotConstants.Drive.SLOW_MODE_SCALE;
-        deadband = RobotConstants.Controls.STICK_DEADBAND;
-        gearRatio = RobotConstants.Drive.GEAR_RATIO;
-        batteryFilter = RobotConstants.Drive.BATTERY_FILTER;
-        batteryEveryLoops = RobotConstants.Drive.BATTERY_EVERY_LOOPS;
+        constants.install();
         RobotConstants.Drive.TELEOP_DRIVE_SPEED = 1.0;
         RobotConstants.Drive.TELEOP_TURN_SPEED = 1.0;
         RobotConstants.Drive.SLOW_MODE_SCALE = 0.4;
@@ -74,13 +62,7 @@ public class MecanumDriveTest {
 
     @After
     public void tearDown() {
-        RobotConstants.Drive.TELEOP_DRIVE_SPEED = driveSpeed;
-        RobotConstants.Drive.TELEOP_TURN_SPEED = turnSpeed;
-        RobotConstants.Drive.SLOW_MODE_SCALE = slowScale;
-        RobotConstants.Controls.STICK_DEADBAND = deadband;
-        RobotConstants.Drive.GEAR_RATIO = gearRatio;
-        RobotConstants.Drive.BATTERY_FILTER = batteryFilter;
-        RobotConstants.Drive.BATTERY_EVERY_LOOPS = batteryEveryLoops;
+        constants.restore();
     }
 
     /** A project whose feedforward is in volts, so the drive reads the battery. */

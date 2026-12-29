@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.subsystems.localization;
 
-import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
 import org.junit.Test;
 
@@ -13,14 +12,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** Localizers: the type ids are Drive Tuning's, the default is one of them, and an unknown id is refused. */
+/** Localizers: the type ids are Drive Tuning's, and an unknown id is refused. */
 public class LocalizersTest {
     @Test
     public void typeIdsAreDriveTuningIds() {
-        // DriveLocalizerKind in Kinetic's protocol.ts, the ids RobotConstantsTest allows
+        // DriveLocalizerKind in Kinetic's protocol.ts. RobotConstantsTest checks the team's own choice, which can be "auto"
         assertArrayEquals(new String[]{"pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders"},
                 Localizers.TYPES);
-        assertTrue(Arrays.asList(Localizers.TYPES).contains(RobotConstants.Localizer.TYPE));
     }
 
     /** Every localizer the setup check accepts can be built, so a passing setup never fails at the next step. */
