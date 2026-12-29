@@ -452,19 +452,135 @@ public class DriveEncoderLocalizerTest {
     @Test
     public void anImuThatDoesNotTurnIsNamedInACurveToo() {
         for (int auto = 0; auto < 2; auto++) {
-            for (double forward : new double[]{0, 0.5, 1}) {
-                for (double deg : new double[]{2, -2}) {
-                    for (Bot b : everyDrivetrain()) {
-                        b.loc.driveMotion(auto == 1 ? new double[3] : null, null);
-                        b.powered = true;
-                        for (int i = 0; i < 50; i++) {
-                            b.imu.heading = -Math.toRadians(deg); // move() adds the turn, so it stays 0
-                            b.move(forward, forward / 2, Math.toRadians(deg));
+            for (int share = 0; share >= -1; share--) { // the IMU stands still, or it turns the wrong way
+                for (double forward : new double[]{0, 0.5, 1}) {
+                    for (double deg : new double[]{2, -2}) {
+                        for (Bot b : everyDrivetrain()) {
+                            b.loc.driveMotion(auto == 1 ? new double[3] : null, null);
+                            b.powered = true;
+                            for (int i = 1; i <= 50; i++) {
+                                b.imu.heading = Math.toRadians(share * i * deg - deg); // move() adds the turn
+                                b.move(forward, forward / 2, Math.toRadians(deg));
+                            }
+                            assertTrue(b.drivetrain + " " + share + " " + forward + " " + deg + ": " + b.loc.status(),
+                                    b.loc.status().contains("the hub IMU does not see it"));
                         }
-                        assertTrue(b.drivetrain + " " + forward + " " + deg + ": " + b.loc.status(),
-                                b.loc.status().contains("the hub IMU does not see it"));
                     }
                 }
+            }
+        }
+    }
+
+    /** Turns the wheels in {@code slips} (each bit is a wheel), and the robot stands still, so the IMU sees nothing. */
+    private static void blockedTurn(Bot b, int slips, int loops) {
+        for (int i = 0; i < loops; i++) {
+            for (int w = 0; w < b.wheels.length; w++) {
+                double way = w % 2 == 0 ? -1 : 1;
+                b.wheels[w].power = way;
+                b.wheels[w].roll(way * ((slips >> w & 1) == 1 ? 0.9 : 0.05));
+            }
+            b.loop();
+        }
+    }
+
+    /** Another robot holds this one for 2 seconds. The hub IMU was right before, so once is no proof against it. */
+    @Test
+    public void aBlockedTurnDoesNotTakeTheHeading() {
+        for (int slips = 1; slips < 16; slips++) {
+            for (Bot b : everyDrivetrain()) {
+                if (b.wheels.length < 4 && slips != 3) continue;
+                b.loc.driveMotion(null, null);
+                for (int i = 0; i < 15; i++) b.move(0, 0, Math.toRadians(2));
+                blockedTurn(b, slips, 100);
+                assertFalse(b.drivetrain + " " + slips + ": " + b.loc.status(), b.loc.headingLost());
+            }
+        }
+    }
+
+    /** The hub IMU worked, and then its heading stays. The first turn could be a slip, the second one names it. */
+    @Test
+    public void anImuThatFailsLaterIsNamedInTheSecondTurn() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            for (int i = 0; i < 15; i++) b.move(0, 0, Math.toRadians(2));
+            for (int turns = 0; turns < 2; turns++) {
+                assertFalse(b.loc.status(), b.loc.headingLost());
+                b.power(0);
+                for (int i = 0; i < 150; i++) b.loop();
+                for (int i = 0; i < 50; i++) {
+                    b.imu.heading -= Math.toRadians(2); // move() adds the turn
+                    b.move(0, 0, Math.toRadians(2));
+                }
+            }
+            assertTrue(b.loc.status(), b.loc.headingLost());
+        }
+    }
+
+    /** An auto with a wrong heading drives into something, so there the first turn is enough. */
+    @Test
+    public void anAutoStopsInTheFirstTurnThatTheImuDoesNotSee() {
+        for (Bot b : everyDrivetrain()) {
+            for (int i = 0; i < 15; i++) b.move(0, 0, Math.toRadians(2));
+            blockedTurn(b, 15, 60);
+            assertTrue(b.loc.status(), b.loc.headingLost());
+        }
+    }
+
+    /** Blocked before the first real turn: the error shows, and it ends when the IMU follows the wheels for 25 degrees. */
+    @Test
+    public void theImuErrorEndsWhenTheImuFollowsTheWheels() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            blockedTurn(b, 15, 60);
+            assertTrue(b.loc.status(), b.loc.headingLost());
+            b.power(0);
+            for (int i = 0; i < 150; i++) b.loop();
+            for (int i = 0; i < 25; i++) b.move(0, 0, Math.toRadians(-1));
+            assertEquals("drive encoders and the hub IMU", b.loc.status());
+        }
+    }
+
+    /** The turn before the pose was set does not count any more: 50 degrees twice are not 100. */
+    @Test
+    public void aNewPoseForgetsTheTurnBefore() {
+        Bot b = new Bot("mecanum", 4, null);
+        for (int turns = 0; turns < 2; turns++) {
+            b.loc.setPose(0, 0, 0);
+            blockedTurn(b, 15, 13);
+            assertFalse(b.loc.status(), b.loc.headingLost());
+        }
+    }
+
+    /** The slip of a push that is over does not hide a hub IMU that does not turn. */
+    @Test
+    public void anImuThatDoesNotTurnIsNamedAfterASlipToo() {
+        for (Bot b : everyDrivetrain()) {
+            if (b.wheels.length < 4) continue;
+            b.loc.driveMotion(null, null);
+            b.power(0.9);
+            for (int i = 0; i < 200; i++) {
+                b.wheels[0].roll(0.9);
+                b.loop();
+            }
+            b.power(0);
+            for (int i = 0; i < 300; i++) b.loop();
+            assertFalse(b.loc.status(), b.loc.headingLost());
+            blockedTurn(b, 15, 60);
+            assertTrue(b.loc.status(), b.loc.headingLost());
+        }
+    }
+
+    /** As the Driver Station says. A hub IMU that really does not turn is named again in the next turn. */
+    @Test
+    public void theResetHeadingButtonGivesTheImuAnotherChance() {
+        for (Bot b : everyDrivetrain()) {
+            b.loc.driveMotion(null, null);
+            for (int turns = 0; turns < 2; turns++) {
+                blockedTurn(b, 15, 60);
+                assertTrue(b.loc.status(), b.loc.headingLost());
+                b.loc.setPose(0, 0, 0);
+                b.loop();
+                assertEquals("drive encoders and the hub IMU", b.loc.status());
             }
         }
     }

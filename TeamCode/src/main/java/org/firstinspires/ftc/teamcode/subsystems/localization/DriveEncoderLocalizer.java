@@ -76,6 +76,8 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private static final double TURN_CHECK_RAD = Math.PI / 2;
     private static final double TURN_CHECK_MS = 3000;
     private static final double MIN_IMU_SHARE = 0.25;
+    /** An IMU that follows the wheels for this far works. */
+    private static final double FOLLOWS_RAD = Math.toRadians(20);
 
     // A wheel rolls the way its motor pushes. Judged only while the motor gets clear power, compared with the others.
     private static final double DIRECTION_POWER = 0.15;
@@ -127,6 +129,9 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     private final double[] askedInPerS = new double[4], inPerS = new double[4], freeMs = new double[4];
 
     private double wheelTurn, imuTurn, slipTurn, turnCheckMs;
+    /** Whether the IMU followed the wheels once, and when it first did not since then. */
+    private boolean imuWorked;
+    private double unseenMs = Double.NaN;
     private String encoderProblem, imuProblem, directionProblem;
     /** An auto drives. In TeleOp, a driver may push against a wall with one spinning wheel for a long time. */
     private boolean auto;
@@ -375,11 +380,14 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         imuProblem = null; // it was the wheels that turned the wrong way
     }
 
-    /** A pose that is set again gives the encoders another chance: somebody may have repaired a cable. */
+    /** A pose that is set again gives the encoders and the IMU another chance: somebody may have repaired a cable. */
     @Override
     public void setPose(double x, double y, double headingRad) {
         directionProblem = null;
         encoderProblem = null;
+        imuProblem = null;
+        unseenMs = Double.NaN;
+        wheelTurn = imuTurn = slipTurn = 0;
         for (double[] sum : new double[][]{stuckMs, othersRolled, missing, standing, standingLong}) Arrays.fill(sum, 0);
         for (int m = 0; m < MOVES; m++) {
             for (int i = 0; i < 4; i++) {
@@ -393,6 +401,8 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     /**
      * Compares the turn the wheels made with the turn the IMU saw. A wheel that slips at a wall looks like a turn too. But
      * then the front wheels together roll farther than the back wheels, or less far, so that much of the turn is left out.
+     * When a whole side slips, or all wheels, nothing shows it. So in TeleOp, an IMU that worked before gets the blame only
+     * for a second turn, at least 3 seconds later. The error ends when the IMU follows the wheels again.
      */
     private void checkImu(double byWheels, double byImu, double nowMs) {
         wheelTurn += byWheels;
@@ -400,10 +410,19 @@ public class DriveEncoderLocalizer extends Localizers.Base {
         if (turnRadiusIn > 0) slipTurn += (corners[FL] + corners[FR] - corners[BL] - corners[BR]) / 4 / turnRadiusIn;
         double turn = Math.abs(wheelTurn) - Math.abs(slipTurn);
         boolean enough = turn >= TURN_CHECK_RAD;
-        if (enough && encoderProblem == null && directionProblem == null) {
-            imuProblem = imuTurn * Math.signum(wheelTurn) >= MIN_IMU_SHARE * turn ? null
-                    : "the wheels turn the robot but the hub IMU does not see it; check Localizer.IMU_LOGO_FACING, "
-                            + "Localizer.IMU_USB_FACING, and the drive motor directions";
+        double followed = imuTurn * Math.signum(wheelTurn);
+        if (followed >= MIN_IMU_SHARE * turn) {
+            if (Math.min(followed, Math.abs(wheelTurn)) >= FOLLOWS_RAD) {
+                imuWorked = true;
+                imuProblem = null;
+                unseenMs = Double.NaN;
+            }
+        } else if (enough && encoderProblem == null && directionProblem == null) {
+            if (auto || !imuWorked || nowMs - unseenMs >= TURN_CHECK_MS) {
+                imuProblem = "the wheels turn the robot but the hub IMU does not see it; check Localizer.IMU_LOGO_FACING, "
+                        + "Localizer.IMU_USB_FACING, and the drive motor directions";
+            }
+            if (Double.isNaN(unseenMs)) unseenMs = nowMs;
         }
         if (enough || encoderProblem != null || nowMs - turnCheckMs >= TURN_CHECK_MS) {
             wheelTurn = 0;
