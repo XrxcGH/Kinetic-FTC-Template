@@ -37,6 +37,10 @@ To rename a device, change either side: the name in the configuration, or the st
 
 A device that no enabled part uses does not have to be in the configuration. A dead-wheel encoder is read through a motor port: name the port after the encoder, or name the motor on that port.
 
+## Mecanum wheels
+
+Seen from above, the rollers of the four wheels must form an X: each wheel's rollers point to the center of the robot. With wheels in the wrong corners, the robot drives forward correctly, but it strafes the wrong way, turns, or does not strafe at all. The check on blocks does not show that, because each wheel still turns the right way.
+
 ## What happens when a name is wrong
 
 | Part | A missing or misnamed device |
@@ -131,9 +135,11 @@ What it checks while the robot runs:
 | `roll the robot to check its encoders; no count yet from ...` | Shown at INIT until each wheel has turned. Roll the robot by hand: the names go away. A name that stays has no encoder signal. |
 | `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. Or the robot pushed on something while a wheel slipped. |
 | `error: the encoder of ... counts backward` | That wheel rolled 9 in against its motor, about as fast as the motor turns. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. If all of them are right, another robot pushed this one. Then set the pose again: INIT, or the reset heading button in TeleOp. |
-| `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
+| `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. Or something held the robot while its wheels slipped in a turn: then nothing is broken. TeleOp drives robot-centric until the hub IMU follows the wheels for about 20 degrees, or until you press the reset heading button with the robot facing forward. |
 
-An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first. When the hub IMU does not turn, it turns about 90 degrees first. TeleOp keeps driving. The error stays until the pose is set again, also when a loose plug makes contact again, because the way in between is missing.
+An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first. TeleOp keeps driving. An encoder error stays until the pose is set again, also when a loose plug makes contact again, because the way in between is missing.
+
+A hub IMU that does not turn, or that turns the wrong way, is found after about 90 degrees in a quick turn in our simulation. In a wide curve, or after a wheel slipped, it took up to about 285 degrees. In a very slow turn, or in a wide curve while a wheel slips, a mecanum or an X-drive may not notice it at all, and neither does any drive when the hub is only tilted. In TeleOp, an IMU that worked before is named only in a second turn, at least 3 seconds after the first, because one turn can be a slip. So turn the robot a half turn by hand before the first auto, and compare the heading (step 4.2 of [TEST_DAY.md](TEST_DAY.md)).
 
 So **check the encoders on blocks before the first auto**: in TeleOp, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds, and read the `Localizer` line. It is step 7 of [Before anything moves](START_HERE.md#before-anything-moves) and step 3.2 of [TEST_DAY.md](TEST_DAY.md). The two moves together show every encoder that counts backward and every pair of swapped cables, except a tank's swap on one side, which does no harm there. Forward alone is not enough: two swapped cables on the same side look right until the robot strafes. The hub IMU is not checked on blocks. For that, turn the robot in TeleOp on the floor. Without this check, an auto drives this far first. These are the distances on a mecanum in our simulation, with some margin. They were not measured on a real robot:
 
@@ -158,7 +164,7 @@ When two wheels that are diagonal to each other, or three wheels, stop counting 
 
 At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 30 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall. The same can happen when a robot or a game piece holds yours in the middle of a path and one wheel slips 30 in. The pose is then about 1 ft wrong, so the stop is right, and the cable is not the cause.
 
-In TeleOp, one wheel or a diagonal pair may slip at a wall as long as it likes, and the drive stays field-centric. When other wheels slip, the line `does not count` can still show after you pushed on something. If the wheel counts again, the cable is not the cause: press the reset heading button with the robot facing forward.
+In TeleOp, one wheel or a diagonal pair may slip at a wall as long as it likes, and the drive stays field-centric. When other wheels slip, or all four because something holds the robot in a turn, the drive stays field-centric too, as long as the robot turned freely for about 20 degrees before and the push takes less than 3 seconds. After a longer push, or a second one before it turns freely again, the hub IMU error can show, and the drive is robot-centric until you turn about 20 degrees or press the reset heading button. The line `does not count` can also show after you pushed on something. If the wheel counts again, the cable is not the cause: press the reset heading button with the robot facing forward.
 
 **Swapped encoder cables.** What shows depends on the two motors:
 

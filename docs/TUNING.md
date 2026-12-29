@@ -89,7 +89,8 @@ To set its zero again in TeleOp, the turret must face forward and stand still. T
 
 - In a match, nobody may touch the robot, so the button helps only when the turret already faces forward. Outside a match, turn it by hand and let go first.
 - Nothing happens after a short press, while the turret turns, or while the encoder gives no reading.
-- A turret that is not switched off refuses more than 30 degrees from the zero that INIT gave it: the press was probably a mistake. Several small presses together cannot get past that either. In a match, steer it forward first, or leave it. When its zero is really wrong, press STOP, turn it to face forward, press INIT, and hold `OPERATOR_REHOME` for 1 second.
+- A turret that is not switched off refuses more than 30 degrees from the zero that INIT gave it, or that the first press gave it after it was switched off. Such a press was probably a mistake. Several small presses together cannot get past that either. In a match, steer it forward first, or leave it. When its zero is really wrong, also after a press at a wrong angle, press STOP, turn it to face forward, press INIT, and hold `OPERATOR_REHOME` for 1 second.
+- With a dead encoder and a goal close by, the turret stays paused and is not switched off. The `Mechanism note` line then names the same way.
 - A turret that is switched off takes any angle, also when something only blocked it and its encoder is good. The code cannot tell that from a dead encoder.
 - A new INIT alone sets the zero only when the turret is switched off. Otherwise it keeps the zero it has.
 - When the turret was switched off because its encoder did not count, repair the cable before you press. Each press starts it again, and with a dead encoder it can turn about 20 degrees farther each time.
@@ -145,7 +146,7 @@ To check it, run the **Vision check** OpMode where the camera sees two tags. Wit
 2. Press A on gamepad 1. That sets the odometry pose, which starts at 0, to the vision pose.
 3. Push the robot 2 ft by hand, with the tags still in view. The two poses should still agree.
 
-In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier. The `Vision` line then says `NO_HEADING` when the camera does not take it, and there is no pose.
+In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier. The `Vision` line then says `NO_HEADING` when the camera does not take it, and there is no pose. `OTHER_PIPELINE` means that the camera still sends pictures from another pipeline, for example after it restarted. They are not used, and the code asks about once a second for `Vision.PIPELINE`. When the line stays, that number has no pipeline on the camera: check it in the Limelight's web page.
 
 Turn on `Vision.FUSION_ENABLED` only after the camera position is right. With it off, vision never moves the localizer. The Kinetic app shows the fused pose beside the odometry pose, so you can compare them first. When the odometry pose is already right after a full practice match, leave fusion off: each camera frame brings its own error, and a good odometry pose alone is then steadier. After each good frame, fusion writes the whole fused pose to the localizer.
 

@@ -41,8 +41,9 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
   > **STOP** if it shows an error. Put every encoder cable on the same port number as its motor, press INIT, and do this step again. If all cables are right, see step 7 of [Before anything moves](START_HERE.md#before-anything-moves). Do not run an auto before it passes.
 - [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly
   You should see: the robot goes where the left stick points.
-  If not: two motors are plugged into each other's ports, see step 6 of [Before anything moves](START_HERE.md#before-anything-moves).
+  If not: press the reset heading button (Back by default) with the robot facing away from you, and try again. Then repeat step 6 of [Before anything moves](START_HERE.md#before-anything-moves), because two motors can be plugged into each other's ports. If step 6 passes, look at the wheels of a mecanum: seen from above, their rollers must form an [X](HARDWARE.md#mecanum-wheels).
 - [ ] **3.4** Turn in place both ways: the right stick turns the robot the way it is pushed
+  If not: repeat step 6 of [Before anything moves](START_HERE.md#before-anything-moves).
 - [ ] **3.5** Slow mode (right trigger by default) makes the robot slower while it is held
 - [ ] **3.6** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
 - [ ] **3.7** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
@@ -71,6 +72,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 Skip this section when `Vision.ENABLED` is false.
 
 - [ ] **6.1** Run "Vision check". The camera line reads OK, or NO_TAGS while no tag is in view: ____
+  If it stays at OTHER_PIPELINE: `Vision.PIPELINE` is not the number of a pipeline on the Limelight.
 - [ ] **6.2** Point the camera at a tag. Tags seen lists its id: ____
 - [ ] **6.3** The vision pose matches the robot's place on the field, measured with a tape: ____ in off
   Then press A on gamepad 1 and push the robot 2 ft by hand. The odometry pose and the vision pose still agree within ____ in.
