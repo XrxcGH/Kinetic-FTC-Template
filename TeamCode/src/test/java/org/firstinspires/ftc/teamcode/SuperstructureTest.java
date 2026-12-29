@@ -281,6 +281,51 @@ public class SuperstructureTest {
         }
     }
 
+    /** The same when the operator presses STOW again at that moment, or cancels SCORE with it. */
+    @Test
+    public void pressingStowKeepsHoldingWhenAReadingMissedThePiece() {
+        for (State from : new State[]{State.STOW, State.SCORE}) {
+            Superstructure s = full();
+            holdPiece(true);
+            s.stow();
+            stepUntilTheNextRead(s);
+            s.go(from);
+            holdPiece(false);
+            stepUntilTheNextRead(s);
+            assertFalse(intake.hasPiece());
+            s.stow();
+            assertSame("from " + from, Intake.Setpoint.HOLD, intake.setpoint());
+            for (int i = 0; i < 6; i++) stepUntilTheNextRead(s);
+            assertNull("the piece is really gone", intake.setpoint());
+        }
+    }
+
+    /** After EJECT there is nothing left to hold: STOW stops the rollers at once. */
+    @Test
+    public void stowStopsRollersThatPushedThePieceOut() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.eject();
+        stepUntilTheNextRead(s);
+        holdPiece(false);
+        stepUntilTheNextRead(s);
+        s.stow();
+        assertNull(intake.setpoint());
+    }
+
+    /** IDLE stops every mechanism, also with a piece at the sensor. */
+    @Test
+    public void idleDoesNotStartToHold() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.stow();
+        stepUntilTheNextRead(s);
+        s.idle();
+        for (int i = 0; i < 3; i++) stepUntilTheNextRead(s);
+        assertTrue(intake.hasPiece());
+        assertNull(intake.setpoint());
+    }
+
     /** STOW only changes rollers that hold or stand: your own run() and command() go on. */
     @Test
     public void stowDoesNotCancelTheIntakesOwnCommands() {
@@ -297,6 +342,8 @@ public class SuperstructureTest {
         holdPiece(false);
         stepUntilTheNextRead(s);
         assertTrue(out.isFinished());
+        for (int i = 0; i < 10; i++) stepUntilTheNextRead(s);
+        assertSame("OUT goes on without a piece", Intake.Setpoint.OUT, intake.setpoint());
 
         KineticCommand in = intake.command(Intake.Setpoint.IN);
         in.initialize();

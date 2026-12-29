@@ -171,6 +171,29 @@ public class IntakeControllerTest {
         assertSame(Intake.Setpoint.OUT, intake.setpoint());
     }
 
+    /** INTAKE soon after SCORE (HOLD) or EJECT (OUT): the first reading can still see the piece that is on its way out. */
+    @Test
+    public void aLeavingPieceDoesNotEndANewIntake() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        for (Intake.Setpoint before : new Intake.Setpoint[]{Intake.Setpoint.HOLD, Intake.Setpoint.OUT}) {
+            Intake intake = new Intake(io);
+            io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+            intake.run(Intake.Setpoint.IN);
+            for (int i = 0; i < 2; i++) untilTheNextRead(intake);
+            assertTrue(intake.hasPiece());
+            intake.run(before);
+            // SCORE takes a while. EJECT can be a short press
+            for (int i = 0; i < (before == Intake.Setpoint.HOLD ? 6 : 1); i++) untilTheNextRead(intake);
+
+            intake.run(Intake.Setpoint.IN);
+            step(intake);
+            assertTrue("the piece is still there", intake.hasPiece());
+            io.distanceCm = Double.NaN;
+            for (int i = 0; i < 3; i++) untilTheNextRead(intake);
+            assertSame("after " + before, Intake.Setpoint.IN, intake.setpoint());
+        }
+    }
+
     /** A button of your own that calls run(IN) in every loop: it takes a piece in, and then it only holds it. */
     @Test
     public void runningInInEveryLoopHoldsAPiece() {

@@ -39,6 +39,11 @@ import java.util.Locale;
  * and the flywheel is at speed. Change the table above in {@link #apply(State)} and the release in {@link #release()}
  * to fit your game.
  *
+ * <p><b>The lift and the arm move at the same time</b>, also when they home (at START and in {@link #rehome()}). Nothing
+ * here keeps them apart. If they can hit each other on your robot, enable only one of them until you have written your own
+ * order. Homing runs in {@code Lift.update()} and {@code Arm.update()}, so an order in {@link #apply(State)} alone does
+ * not change it.
+ *
  * <p>The Auto Builder's named commands "intake", "score", "stow", and "eject" call the same states
  * ({@link #registerNamedCommands()}). A command none of whose mechanisms is enabled does nothing and logs one plain
  * line (once per command), so an auto or a button for a mechanism the robot does not have never crashes.
@@ -233,7 +238,7 @@ public final class Superstructure {
                 if (flywheel != null) flywheel.stop();
                 if (intake != null) {
                     if (intake.hasPiece()) intake.run(Intake.Setpoint.HOLD);
-                    else intake.stop();
+                    else if (intake.setpoint() != Intake.Setpoint.HOLD || pieceIsGone()) intake.stop();
                 }
                 if (claw != null) claw.set(Claw.Setpoint.CLOSED);
                 break;
@@ -394,8 +399,7 @@ public final class Superstructure {
      * piece sensor. Call it once per loop after the mechanisms' updates (Robot does), so it sees this loop's readings.
      */
     public void update() {
-        double now = KineticCommands.nowS();
-        if (intake != null && intake.hasPiece()) pieceSeenS = now;
+        if (intake != null && intake.hasPiece()) pieceSeenS = KineticCommands.nowS();
         if (state == State.INTAKE) {
             if (heldKnown() && intake.done(Intake.Setpoint.IN)) go(State.STOW);
         } else if (state == State.SCORE) {
@@ -407,10 +411,15 @@ public final class Superstructure {
             // the sensor is read only 10 times a second, so STOW began with an old reading. Your own IN or OUT goes on
             if (intake.hasPiece()) {
                 if (intake.setpoint() == null) intake.run(Intake.Setpoint.HOLD);
-            } else if (intake.setpoint() == Intake.Setpoint.HOLD && now - pieceSeenS >= NO_PIECE_S) {
+            } else if (intake.setpoint() == Intake.Setpoint.HOLD && pieceIsGone()) {
                 intake.stop();
             }
         }
+    }
+
+    /** One reading can miss the piece, so it counts as gone only after a while without one. */
+    private boolean pieceIsGone() {
+        return KineticCommands.nowS() - pieceSeenS >= NO_PIECE_S;
     }
 
     /** Publishes the state and, when held pieces are known, the held count. Call it once per loop. */
