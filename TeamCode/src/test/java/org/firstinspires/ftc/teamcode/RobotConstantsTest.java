@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.kinetic.Kinetic;
 import com.kinetic.KineticRoles;
 import com.kinetic.KineticTunable;
 import com.kinetic.core.KineticCore;
@@ -30,7 +29,7 @@ import static org.junit.Assume.assumeTrue;
 
 /**
  * RobotConstants: every tunable is public, static, and not final; every {@code @KineticTunable} passes the Kinetic
- * library's own validation (through {@code Kinetic.tunables}, the call Robot makes at INIT); every configuration name
+ * library's own validation (what {@code Kinetic.tunables} does when Robot calls it at INIT); every configuration name
  * in Hardware is unique; and the defaults are safe (mechanisms and vision off, setpoints inside their limits).
  */
 public class RobotConstantsTest {
@@ -56,14 +55,16 @@ public class RobotConstantsTest {
     @BeforeClass
     @SuppressWarnings("unchecked")
     public static void registerWithKinetic() {
-        KineticCore.get().setLogSink(new LogSink() {
+        // a new core: the shared one keeps what an earlier test registered, with that test's values
+        KineticCore core = new KineticCore();
+        core.setLogSink(new LogSink() {
             @Override
             public void log(String level, String src, String msg) {
                 LOGS.add(level + ": " + msg);
             }
         });
-        Kinetic.tunables(RobotConstants.class);
-        for (Object g : KineticCore.get().tunables().groupsJson()) {
+        core.tunables().register(RobotConstants.class);
+        for (Object g : core.tunables().groupsJson()) {
             for (Object f : (List<Object>) ((Map<String, Object>) g).get("fields")) {
                 Map<String, Object> m = (Map<String, Object>) f;
                 REGISTERED.put((String) m.get("id"), m);
@@ -178,7 +179,7 @@ public class RobotConstantsTest {
         List<Field> fields = tunableFields();
         for (Field f : fields) {
             Map<String, Object> m = REGISTERED.get(id(f));
-            assertNotNull(id(f) + " is registered by Kinetic.tunables", m);
+            assertNotNull(id(f) + " is registered by the library", m);
             assertEquals(id(f) + " is declared (its annotation is valid)", true, m.get("declared"));
             assertFalse(id(f) + " is not read-only", m.containsKey("readOnly"));
             KineticTunable a = f.getAnnotation(KineticTunable.class);
@@ -384,6 +385,21 @@ public class RobotConstantsTest {
             assertEquals("shipped, example" + TemplateAssets.SET_NUMBER, new ArrayList<String>(), example.changed());
         } finally {
             example.restore();
+        }
+    }
+
+    /** Some tests install the example twice. The team's values must still come back, or the tests here check the example. */
+    @Test
+    public void theTeamsValuesComeBackAfterTheExampleWasInstalledTwice() {
+        double team = RobotConstants.Mechanisms.Lift.MAX_IN;
+        ExampleConstants example = new ExampleConstants();
+        try {
+            RobotConstants.Mechanisms.Lift.MAX_IN = 31;
+            example.install().install();
+            example.restore();
+            assertEquals(31, RobotConstants.Mechanisms.Lift.MAX_IN, 0);
+        } finally {
+            RobotConstants.Mechanisms.Lift.MAX_IN = team;
         }
     }
 

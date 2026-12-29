@@ -71,6 +71,8 @@ Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mech
 
 The hub forgets how high the lift is when the robot restarts. So the first time you press START, the lift and the arm move slowly down until they reach their bottom stops. That is zero. Keep hands away when you press START. TeleOp keeps the zero from the Auto, so they usually do not home twice.
 
+**The lift and the arm move at the same time**: at START, at rehome, and with every button or auto command that moves both. The example code has no order between them, and it does not know whether they can hit each other. If they can touch on your robot, enable only one of them until you have written your own order. The goals are sent in `Superstructure.apply()`. Homing runs in `Lift.update()` and `Arm.update()`, so an order in `apply()` alone does not change what happens at START and at rehome.
+
 They home again when the old zero may be wrong:
 
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.

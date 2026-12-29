@@ -23,8 +23,7 @@ public final class ExampleConstants {
 
     /** Remembers every value, then sets a mecanum robot with a Pinpoint, no camera, and no mechanism. */
     public ExampleConstants install() {
-        saved.clear();
-        save(RobotConstants.class);
+        if (saved.isEmpty()) save(RobotConstants.class); // a second install() must not save the example as the team's values
         RobotConstants.Setup.DRIVE_MOTOR = "gobilda-5203-312";
         RobotConstants.Setup.ODOMETRY_POD = "gobilda-4bar";
         RobotConstants.Drive.WHEEL_DIAMETER_IN = 4.094;
@@ -244,6 +243,7 @@ public final class ExampleConstants {
                 throw new IllegalStateException(ex);
             }
         }
+        saved.clear();
     }
 
     private void save(Class<?> c) {

@@ -54,7 +54,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 - [ ] **4.1** Push the robot forward 24 in by hand. The pose on the Driver Station reads about ____ in forward
 - [ ] **4.2** Turn the robot a quarter turn to the left by hand, in about 1 second. The heading rises by about 90 degrees (after 180 it goes on at -180). It rose by ____
-  > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With another sensor, check how it is mounted.
+  > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With three dead wheels, a heading that falls means that the cables or the names of the left and right wheels (`PAR_LEFT` and `PAR_RIGHT`) are swapped. If only the number is wrong, check `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN`. With another sensor, check how it is mounted.
 - [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
 
 ## 5. Autonomous
@@ -81,7 +81,7 @@ Skip this section when `Vision.ENABLED` is false.
 
 ## 7. Mechanism bring-up
 
-For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Start each one low and with nothing in it, keep hands out of its way and never under a raised lift or arm, and have one person ready to press STOP. Skip the sections for mechanisms the robot does not have.
+For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Start each one low and with nothing in it, keep hands out of its way and never under a raised lift or arm, and have one person ready to press STOP. When the lift and the arm are both enabled, they move at the same time, also at START: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). Skip the sections for mechanisms the robot does not have.
 
 ### 7.1 Lift
 
@@ -149,6 +149,8 @@ Point the turret forward before the first INIT after the robot starts: that angl
 - [ ] **7.6.5** The open and closed positions of **Claw** are saved in the code, and the robot runs with them
 
 ## 8. Superstructure
+
+  > **STOP** if the lift and the arm can hit each other. From here on, all mechanisms move at the same time. Write your own order first: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). One person is ready to press STOP, and hands stay away.
 
 - [ ] **8.1** With each enabled mechanism, press the operator's intake button: the mechanisms go to their intake positions
 - [ ] **8.2** Press score: the mechanisms go to their score positions, and the claw opens once they are there (without a claw: your own release in Superstructure.release() runs)
