@@ -22,6 +22,8 @@ public final class FakePinpoint extends FakeI2c {
     public int calibratingReads;
     /** After the pose is set, this many reads still give the old pose. */
     public int staleReads;
+    /** Writing the X pod offset moves the pose this far in x, as a new offset can. */
+    public float offsetMovesXMm;
     private int staleLeft;
     private final float[] old = new float[3];
     /** What the robot code sent: the pod offsets, the pod resolution, and the last encoder direction commands. */
@@ -85,6 +87,7 @@ public final class FakePinpoint extends FakeI2c {
             ticksPerMm = b.getFloat(0);
         } else if (register == 15) {
             xPodOffsetMm = b.getFloat(0);
+            xMm += offsetMovesXMm;
         } else if (register == 16) {
             yPodOffsetMm = b.getFloat(0);
         }

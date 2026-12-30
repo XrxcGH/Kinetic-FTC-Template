@@ -292,6 +292,36 @@ public class SensorLocalizerTest {
         assertEquals(1 << 4 | 1 << 3, pinpoint.directions);
         assertEquals(3 * 25.4, pinpoint.xPodOffsetMm, 1e-3);
         assertEquals(-4 * 25.4, pinpoint.yPodOffsetMm, 1e-3);
+
+        pinpoint.ticksPerMm = -1;
+        run(l, 10);
+        assertEquals("sent once, not after every good read", -1, pinpoint.ticksPerMm, 0);
+    }
+
+    @Test
+    public void oneBadReadDoesNotSendTheSettingsAgain() {
+        PinpointLocalizer l = pinpointAt(60, 12, 1.5);
+        pinpoint.ticksPerMm = -1;
+        pinpoint.unplugged = true;
+        run(l, 1);
+        pinpoint.unplugged = false;
+        run(l, 5);
+        assertPose(l, 60, 12, 1.5);
+        assertEquals("not sent again", -1, pinpoint.ticksPerMm, 0);
+    }
+
+    /** New settings can move the Pinpoint's own pose, so the pose is written back after them. */
+    @Test
+    public void lateSettingsDoNotMoveThePose() {
+        pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        pinpoint.unplugged = true;
+        PinpointLocalizer l = new PinpointLocalizer(hardware.map);
+        run(l, 10);
+        pinpoint.pose(60, 12, 1.5);
+        pinpoint.offsetMovesXMm = 25.4f;
+        pinpoint.unplugged = false;
+        run(l, 5);
+        assertPose(l, 60, 12, 1.5);
     }
 
     @Test
