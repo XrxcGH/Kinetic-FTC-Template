@@ -143,7 +143,7 @@ Every tunable value has a label, units, and a range, so the Kinetic app can chan
 |---|---|
 | FTC SDK 12.0.0 | `build.dependencies.gradle`. Gradle downloads it. |
 | AndroidX AppCompat 1.2.0 | `build.dependencies.gradle`. |
-| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. It also packs your computer's user name and computer name. See [Security](https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/SECURITY.md). |
+| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. See [Security](https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/SECURITY.md). |
 | JUnit 4.13.2 and the Kinetic test kit | Unit tests only. The test kit is `TeamCode/libs/kinetic-testkit.jar`. |
 
 Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows).
@@ -168,7 +168,7 @@ Your project is a copy, so fixes in this template do not reach it by themselves.
 1. Commit your work in Git, so you can go back.
 2. Let Kinetic update the robot library (Code & Deploy page, **Update Kinetic in this project**).
 3. Get the newest template in another folder, next to your project.
-4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. Copy `docs/`, `SECURITY.md`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
+4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. If you moved `LiftArmOrder.java` to `TeamCode/src/main`, do not copy it into the test folder again: the tests would check that copy, not your robot's code. Compare the two instead, as in step 5. Copy `docs/`, `SECURITY.md`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
 5. Compare the files that you did change, side by side, and take over the new parts by hand: `Robot.java`, `Superstructure.java`, and `subsystems/mechanisms/`. In Android Studio, select two files in the Project view and press Ctrl+D (Cmd+D on a Mac).
 6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice.
 7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`.
@@ -184,6 +184,7 @@ Where the changes of 1.1.0 are:
 | Commands with a time limit, the rehome button, and the turret zero button | `Superstructure.java`, `opmodes/TeleOpMain.java`, `util/GamepadEdges.java`, `RobotConstants.java` |
 | Drive encoders as a localizer | `subsystems/localization/`, `hardware/` |
 | INIT warnings | `hardware/`, `Robot.java`, `opmodes/` |
+| Builds no longer record your computer's user name and computer name | `TeamCode/kinetic.gradle` (step 2 copies it) |
 | Camera fixes | `subsystems/vision/`, `subsystems/localization/VisionCorrection.java`, `opmodes/` |
 
 ## Moving to next season
