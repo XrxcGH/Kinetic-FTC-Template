@@ -290,6 +290,7 @@ public class SuperstructureTest {
             s.stow();
             stepUntilTheNextRead(s);
             s.go(from);
+            for (int i = 0; i < 10; i++) stepUntilTheNextRead(s); // SCORE can take longer than STOW waits for a piece
             holdPiece(false);
             stepUntilTheNextRead(s);
             assertFalse(intake.hasPiece());

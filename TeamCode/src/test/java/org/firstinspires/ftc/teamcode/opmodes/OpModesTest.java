@@ -86,32 +86,43 @@ public class OpModesTest {
         }
     };
     private final ExampleConstants constants = new ExampleConstants();
-    private String defaultAuto;
-    private RobotConstants.Alliance fieldAlliance;
-    private boolean fieldCentric;
-    private int operatorGamepad;
 
     @Before
     public void setUp() {
         constants.install();
         KineticCommands.setClock(clock);
-        defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
-        fieldAlliance = RobotConstants.Field.ALLIANCE;
-        fieldCentric = RobotConstants.Drive.FIELD_CENTRIC;
-        operatorGamepad = RobotConstants.Controls.OPERATOR_GAMEPAD;
         Kinetic.setAlliance(null);
     }
 
     @After
     public void tearDown() {
         KineticCommands.setClock(null);
-        RobotConstants.Auto.DEFAULT_AUTO = defaultAuto;
         constants.restore();
-        RobotConstants.Field.ALLIANCE = fieldAlliance;
-        RobotConstants.Drive.FIELD_CENTRIC = fieldCentric;
-        RobotConstants.Controls.OPERATOR_GAMEPAD = operatorGamepad;
         Kinetic.setAlliance(null);
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
+    }
+
+    /** Or a wrong value of the team could pass the tests that run after this one. */
+    @Test
+    public void theTeamsValuesComeBack() {
+        tearDown(); // the team's values are back from here on
+        int gamepad = RobotConstants.Controls.OPERATOR_GAMEPAD;
+        boolean field = RobotConstants.Drive.FIELD_CENTRIC;
+        RobotConstants.Alliance alliance = RobotConstants.Field.ALLIANCE;
+        try {
+            RobotConstants.Controls.OPERATOR_GAMEPAD = 3;
+            RobotConstants.Drive.FIELD_CENTRIC = false;
+            RobotConstants.Field.ALLIANCE = RobotConstants.Alliance.BLUE;
+            setUp();
+            tearDown();
+            assertEquals(3, RobotConstants.Controls.OPERATOR_GAMEPAD);
+            assertFalse(RobotConstants.Drive.FIELD_CENTRIC);
+            assertSame(RobotConstants.Alliance.BLUE, RobotConstants.Field.ALLIANCE);
+        } finally {
+            RobotConstants.Controls.OPERATOR_GAMEPAD = gamepad;
+            RobotConstants.Drive.FIELD_CENTRIC = field;
+            RobotConstants.Field.ALLIANCE = alliance;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ names
