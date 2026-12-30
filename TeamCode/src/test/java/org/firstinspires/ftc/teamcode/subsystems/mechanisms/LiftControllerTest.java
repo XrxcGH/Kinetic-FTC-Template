@@ -108,6 +108,56 @@ public class LiftControllerTest {
         return inches * RobotConstants.Mechanisms.Lift.TICKS_PER_IN;
     }
 
+    /** A wrong direction looks like a failed homing, so the message names the constants to flip. */
+    @Test
+    public void aFailedHomingNamesTheDirectionConstants() {
+        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = true;
+        RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR = true;
+        Lift lift = new Lift(io);
+        for (int i = 0; i < 200 && lift.problem() == null; i++) step(lift);
+        assertTrue(lift.problem(), lift.problem().endsWith(
+                "If it went up, flip Mechanisms.Lift.LEFT_DIRECTION and RIGHT_DIRECTION"));
+    }
+
+    /** A motor that turns the wrong way pushes into the bottom stop at SCORE, and the encoder stands still. */
+    @Test
+    public void aLiftThatNeverLeavesItsStopIsToldToCheckTheDirection() {
+        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = true;
+        RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR = false;
+        Lift lift = homedLift(0);
+        io.limitPressed = true;
+        lift.goTo(Lift.Setpoint.SCORE);
+        String hint = "If it never left its bottom stop, check Mechanisms.Lift.LEFT_DIRECTION";
+        for (int i = 0; i < 1000 && lift.problem() == null; i++) {
+            step(lift);
+            String note = lift.notice();
+            if (note != null && note.contains("did not count")) assertTrue(note, note.endsWith(hint));
+        }
+        assertTrue(lift.problem(), lift.problem().contains("did not count"));
+        assertTrue(lift.problem(), lift.problem().endsWith(hint));
+    }
+
+    @Test
+    public void holdStillStartsAnUnfinishedHomingAgain() {
+        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = false;
+        Lift lift = new Lift(io);
+        for (int i = 0; i < 5; i++) step(lift);
+        lift.holdStill();
+        clock.advance(1); // longer than the stall time
+        lift.goTo(Lift.Setpoint.SCORE);
+        step(lift);
+        assertFalse("its height now is not zero", lift.isHomed());
+        assertTrue("it homes", io.power < 0);
+    }
+
+    @Test
+    public void homingStaysWithinMaxPower() {
+        RobotConstants.Mechanisms.Lift.MAX_POWER = 0.1;
+        RobotConstants.Mechanisms.Lift.HOME_VOLTS = 6;
+        step(new Lift(io));
+        assertEquals(-0.1, io.power, EPS);
+    }
+
     @Test
     public void homesDownToTheLimitSwitchThenZeroesThere() {
         io.positionTicks = 500;

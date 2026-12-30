@@ -175,7 +175,7 @@ public class Arm {
     private final ArmIO io;
     private final ArmInputs inputs = new ArmInputs();
     private final KineticMechanismControl control;
-    private final Homing homing = new Homing();
+    private final Homing homing = new Homing("Mechanisms.Arm.DIRECTION");
     private final BottomSwitch bottomSwitch = new BottomSwitch();
     /** False after an auto ended with an error: the arm then stays off instead of homing. */
     private boolean mayHome = true;
@@ -215,6 +215,7 @@ public class Arm {
                 .profile(RobotConstants.Mechanisms.Arm.MAX_VELOCITY, RobotConstants.Mechanisms.Arm.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.COSINE)
                 .cosineZero(RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG, 180 / Math.PI);
+        encoderWatch.direction = "Mechanisms.Arm.DIRECTION";
         applyGains();
         if (ZERO.known() && ZERO.carryOver(firstTicks(), SLACK_DEG * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG)) {
             homing.markHomed();
@@ -257,8 +258,12 @@ public class Arm {
 
     /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
     public void holdStill() {
-        if (homing.homed()) goTo(position());
-        else stop();
+        if (homing.homed()) {
+            goTo(position());
+        } else {
+            stop();
+            homing.noReading(); // the motor is off now, so the next command times a new homing from its start
+        }
         mayHome = false;
     }
 

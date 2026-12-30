@@ -278,4 +278,26 @@ public class ArmControllerTest {
         assertFalse(arm.atTarget());
         assertTrue("no target after stop", Double.isNaN(arm.goal()));
     }
+
+    /** A wrong direction looks like a failed homing, so the message names the constant to flip. */
+    @Test
+    public void aFailedHomingNamesTheDirectionConstant() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        Arm arm = new Arm(io);
+        for (int i = 0; i < 200 && arm.problem() == null; i++) step(arm);
+        assertTrue(arm.problem(), arm.problem().endsWith("If it went up, flip Mechanisms.Arm.DIRECTION"));
+    }
+
+    @Test
+    public void holdStillStartsAnUnfinishedHomingAgain() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = false;
+        Arm arm = new Arm(io);
+        for (int i = 0; i < 5; i++) step(arm);
+        arm.holdStill();
+        clock.advance(1); // longer than the stall time
+        arm.goTo(Arm.Setpoint.SCORE);
+        step(arm);
+        assertFalse("its angle now is not zero", arm.isHomed());
+        assertTrue("it homes", io.volts < 0);
+    }
 }

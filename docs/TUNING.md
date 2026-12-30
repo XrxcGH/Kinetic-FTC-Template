@@ -57,6 +57,8 @@ Before an event, write the values you keep into the code and revert the rest. Va
 
 Each example mechanism (lift, arm, flywheel, turret, intake, and claw) is off until you set its `ENABLED` constant to true. Robot builds only the enabled ones, so an unused example never needs a configured device. Names are in [HARDWARE.md](HARDWARE.md).
 
+> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** on the Mechanisms page (step 4 below): a nudge up must go up. If the lift or the arm goes up at START, press STOP and flip its direction constant.
+
 For each mechanism you use:
 
 1. Set `Mechanisms.<Name>.ENABLED` to true, and set its hardware constants (directions, limit switch, second motor). Check its device names in the configuration.
@@ -70,6 +72,8 @@ Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mech
 ### Homing: the lift and the arm move down at START
 
 The hub forgets how high the lift is when the robot restarts. So the first time you press START, the lift and the arm move slowly down until they reach their bottom stops. That is zero. Keep hands away when you press START. TeleOp keeps the zero from the Auto, so they usually do not home twice.
+
+> **STOP**: homing expects negative power to move down. With a wrong direction constant, the lift or the arm goes **up** at START, and an arm can swing over its top. Before the first **TeleOp** or **Auto** START, pass **Check** on Kinetic's Mechanisms page: a nudge up must go up. If it goes up at START, press STOP and flip `Mechanisms.Lift.LEFT_DIRECTION` (and `RIGHT_DIRECTION` with a second motor) or `Mechanisms.Arm.DIRECTION`.
 
 **The lift and the arm move at the same time**: at START, at rehome, and with every button or auto command that moves both. The example code has no order between them, and it does not know whether they can hit each other. If they can touch on your robot, enable only one of them until you have written your own order. The goals are sent in `Superstructure.apply()`. Homing runs in `Lift.update()` and `Arm.update()`, so an order in `apply()` alone does not change what happens at START and at rehome. [An example of an order](#an-order-for-the-lift-and-the-arm) is below.
 

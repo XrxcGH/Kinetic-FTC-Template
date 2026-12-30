@@ -484,7 +484,15 @@ final class EncoderWatch {
         return tries < TRIES ? "it stopped before its goal, and the encoder stands still, so the motor only holds its weight. "
                 + "Check whether something blocks it, then the encoder cable" : "it stopped before its goal. The motor tried "
                 + TRIES + " times, but the encoder did not count, so it only holds the weight, and the same button does not "
-                + "start it again. Check the encoder cable first, then " + REHOME;
+                + "start it again. Check the encoder cable first, then " + REHOME + directionHint();
+    }
+
+    /** A lift or an arm: the constant that turns its motor around; null for the turret, which has no bottom stop. */
+    String direction;
+
+    /** A motor that turns the wrong way pushes the mechanism into its bottom stop, and then nothing counts. */
+    private String directionHint() {
+        return direction == null ? "" : ". If it never left its bottom stop, check " + direction;
     }
 
     /**
@@ -499,7 +507,7 @@ final class EncoderWatch {
 
     /** Why {@link #step} switched it off, for the Driver Station; {@code homesOnStall} is a mechanism that homes without a switch. */
     String problem(String constants, boolean homesOnStall) {
-        return backward ? backwardMessage(constants) : message(constants, !homesOnStall);
+        return backward ? backwardMessage(constants) : message(constants, !homesOnStall) + directionHint();
     }
 
     static String backwardMessage(String constants) {

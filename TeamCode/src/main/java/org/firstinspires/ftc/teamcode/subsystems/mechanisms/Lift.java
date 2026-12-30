@@ -173,7 +173,7 @@ public class Lift {
 
     private final LiftIO io;
     private final KineticMechanismControl control;
-    private final Homing homing = new Homing();
+    private final Homing homing = new Homing(directionNames());
     private final BottomSwitch bottomSwitch = new BottomSwitch();
     /** False after an auto ended with an error: the lift then stays off instead of homing. */
     private boolean mayHome = true;
@@ -211,6 +211,7 @@ public class Lift {
                 .maxPower(RobotConstants.Mechanisms.Lift.MAX_POWER)
                 .profile(RobotConstants.Mechanisms.Lift.MAX_VELOCITY, RobotConstants.Mechanisms.Lift.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.STATIC);
+        encoderWatch.direction = directionNames();
         applyGains();
         if (ZERO.known() && ZERO.carryOver(io.positionTicks(), SLACK_IN * RobotConstants.Mechanisms.Lift.TICKS_PER_IN)) {
             homing.markHomed();
@@ -220,6 +221,12 @@ public class Lift {
         view = Kinetic.mechanismView(NAME, DRAW_WIDTH_IN, DRAW_BASE_IN + top + 2);
         stage = view.root("Base", DRAW_WIDTH_IN / 2, 1).ligament("Stage", DRAW_BASE_IN, 90).minLength(DRAW_BASE_IN)
                 .weight(6);
+    }
+
+    /** The constants that turn the lift's motors around, for the messages. */
+    private static String directionNames() {
+        return "Mechanisms.Lift.LEFT_DIRECTION"
+                + (RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR ? " and RIGHT_DIRECTION" : "");
     }
 
     // ------------------------------------------------------------------------------------------------ commands
@@ -250,8 +257,12 @@ public class Lift {
 
     /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
     public void holdStill() {
-        if (homing.homed()) goTo(position());
-        else stop();
+        if (homing.homed()) {
+            goTo(position());
+        } else {
+            stop();
+            homing.noReading(); // the motor is off now, so the next command times a new homing from its start
+        }
         mayHome = false;
     }
 

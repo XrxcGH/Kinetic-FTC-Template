@@ -39,6 +39,8 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 ## Operating
 
+> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** on Kinetic's Mechanisms page: a nudge up must go up. If the lift or the arm goes up at START, press STOP and flip its direction constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+
 | Button | Superstructure state | What the example mechanisms do |
 |---|---|---|
 | `OPERATOR_INTAKE` | `INTAKE` | The lift and arm go to their intake setpoints, the turret faces forward, the intake runs in, and the claw opens. It goes to `STOW` by itself once the intake's sensor sees a game piece. |
