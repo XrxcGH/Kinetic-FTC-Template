@@ -96,6 +96,30 @@ public class OpModeRunTest {
         assertEquals(Math.PI / 2, pose[2], 0.01);
     }
 
+    /** TeleOp must not take the localizer's 0, 0, 0 from INIT as the pose from an Auto that never set a start pose. */
+    @Test
+    public void anAutoThatNeverStartedHandsNoPoseToTeleOp() {
+        for (int how = 0; how < 3; how++) { // no such auto, STOP during INIT, and an INIT that could not build the robot
+            setUp();
+            RobotConstants.Auto.DEFAULT_AUTO = how == 0 ? "No such auto" : "";
+            PoseHandoff.save(60, 36, Math.PI / 2, KineticCommands.nowS()); // left from an earlier run
+            AutoMain auto = auto();
+            if (how == 2) auto.hardwareMap = new FakeHardwareMap().map; // no device at all
+            rig.init();
+            rig.initLoop(10);
+            if (how == 2) assertTrue(auto.builtRobot() == null);
+            if (how == 0) {
+                rig.start();
+                rig.loop(10);
+                assertEquals("error", KineticAuto.status());
+            }
+            rig.stop();
+            rig = null;
+            assertFalse("how " + how, PoseHandoff.take(KineticCommands.nowS(), new double[3]));
+            constants.restore();
+        }
+    }
+
     @Test
     public void aPinpointThatDropsOutStopsTheAuto() {
         for (int fault = 0; fault < 4; fault++) {

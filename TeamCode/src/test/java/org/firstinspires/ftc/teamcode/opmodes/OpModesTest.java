@@ -151,7 +151,7 @@ public class OpModesTest {
         assertEquals(null, AutoMain.defaultAutoProblem("", autos));
         assertEquals(null, AutoMain.defaultAutoProblem("Square", autos));
         String problem = AutoMain.defaultAutoProblem("Sqare", autos);
-        assertTrue(problem, problem.contains("\"Sqare\"") && problem.contains("ANOTHER AUTO"));
+        assertTrue(problem, problem.contains("\"Sqare\"") && problem.contains("START runs nothing"));
         assertNotNull(AutoMain.defaultAutoProblem("Drive", null));
     }
 

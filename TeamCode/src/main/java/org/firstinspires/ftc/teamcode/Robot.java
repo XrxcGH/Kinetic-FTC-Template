@@ -169,6 +169,8 @@ public final class Robot {
     private final double[] askedMotion = new double[3];
     private final double[] measuredMotion = new double[3];
     private double startWaitS;
+    /** True once an auto set its start pose, so the localizer's pose is one on the field. */
+    private boolean startPoseSet;
     private String loggedProblem = "";
     private boolean hubWasSilent;
 
@@ -629,6 +631,11 @@ public final class Robot {
         return hubs.length;
     }
 
+    /** True once an auto set its start pose. Without one, the pose counts from wherever the robot stood at INIT. */
+    public boolean startPoseSet() {
+        return startPoseSet;
+    }
+
     /** True between {@link #start} and {@link #stop()}. */
     public boolean started() {
         return started;
@@ -670,6 +677,7 @@ public final class Robot {
             if (starting) waitForSensor();
             Robot.this.setPose(x, y, headingRad);
             if (starting) waitForSensor();
+            startPoseSet |= starting;
         }
     }
 

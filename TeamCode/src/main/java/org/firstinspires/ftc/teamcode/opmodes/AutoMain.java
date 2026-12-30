@@ -187,14 +187,13 @@ public class AutoMain extends KineticAutoOpMode {
 
     @Override
     protected void onStop() {
-        if (robot == null) return;
-        if (started && codeProblem == null && !poseLost) {
+        if (started && robot.startPoseSet() && codeProblem == null && !poseLost) {
             RobotState s = robot.state();
             PoseHandoff.save(s.x, s.y, s.headingRad, KineticCommands.nowS());
         } else {
-            PoseHandoff.clear(); // stopped in INIT, or the pose cannot be trusted: no pose for TeleOp
+            PoseHandoff.clear(); // no auto started, or the pose cannot be trusted: no pose for TeleOp
         }
-        robot.stop();
+        if (robot != null) robot.stop();
     }
 
     /**
@@ -221,8 +220,8 @@ public class AutoMain extends KineticAutoOpMode {
     /** The warning for a default auto that is not on the robot; null when it is there, or when none is named. */
     static String defaultAutoProblem(String auto, String[] autos) {
         if (auto == null || auto.isEmpty() || contains(autos, auto)) return null;
-        return "WARNING: Auto.DEFAULT_AUTO is \"" + auto + "\", but no auto on the robot has that name, so ANOTHER AUTO "
-                + "runs. Read the Auto line, and pick the right one.";
+        return "WARNING: Auto.DEFAULT_AUTO is \"" + auto + "\", but no auto on the robot has that name. Pick an auto: "
+                + "without one, START runs nothing.";
     }
 
     private static boolean contains(String[] names, String name) {

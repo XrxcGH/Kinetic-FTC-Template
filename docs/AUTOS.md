@@ -29,7 +29,7 @@ Both start by running the `stow` command, and both run on an empty field. Positi
 
 Use `Square test` to check the localizer and the follower: the robot should finish where it started (a tank drive: near it). If it ends short or off to a side, run Drive Tuning ([TUNING.md](TUNING.md)).
 
-At START, the auto sets the localizer's pose to the auto's starting pose, so put the robot on the first path's start point with the heading the path expects. The first auto by name runs when nobody picks one, unless `RobotConstants.Auto.DEFAULT_AUTO` names another. When no auto on the robot has that name, INIT shows a warning, because the first auto by name would run instead.
+At START, the auto sets the localizer's pose to the auto's starting pose, so put the robot on the first path's start point with the heading the path expects. The first auto by name runs when nobody picks one, unless `RobotConstants.Auto.DEFAULT_AUTO` names another. When no auto on the robot has that name, INIT shows a warning, and START runs nothing until you pick an auto.
 
 ### Before you use one in a match
 

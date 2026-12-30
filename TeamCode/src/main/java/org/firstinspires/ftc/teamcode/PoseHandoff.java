@@ -69,7 +69,7 @@ public final class PoseHandoff {
         }
     }
 
-    /** Forgets the saved pose: a TeleOp that starts, or an Auto that stopped before START. */
+    /** Forgets the saved pose: a TeleOp that starts, or an Auto that never started one. */
     public static void clear() {
         synchronized (LOCK) {
             saved = false;
