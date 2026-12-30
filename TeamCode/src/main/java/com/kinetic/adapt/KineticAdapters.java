@@ -23,15 +23,17 @@ package com.kinetic.adapt;
  *   warning per adapter and class to the Kinetic log ("Kinetic.pedro: com.example.Foo has no pose() or getPose();
  *   nothing published"). A member that throws is logged once, then at most once per 10 seconds; a value that cannot be
  *   read is skipped, never guessed.</li>
- *   <li><b>No side effects.</b> Adapters only read. They never call {@code update()}, {@code follow()},
- *   {@code setPose()}, {@code start()}, {@code pipelineSwitch()}, {@code getFreshDetections()}, or the Limelight's
- *   {@code getStatus()} (an HTTP request to the camera on every call). Keep calling your own {@code update()}.</li>
+ *   <li><b>No side effects.</b> Adapters only read (except {@link #limelightHeading}, which sends). They
+ *   never call {@code update()}, {@code follow()}, {@code setPose()}, {@code start()}, {@code pipelineSwitch()},
+ *   {@code getFreshDetections()}, or the Limelight's {@code getStatus()} (an HTTP request to the camera on every
+ *   call). Keep calling your own {@code update()}.</li>
  *   <li><b>Cheap per loop.</b> Members are looked up once per class and cached; topics are cached per name; a value
  *   that did not change allocates nothing. Reflection boxes each primitive a method returns (a few small objects per
  *   call), and the vendor's own getters may allocate (for example {@code getDetections()} copies its list).</li>
  *   <li><b>Threading.</b> Any thread may call any adapter, but drive each source (one follower, one camera, one
  *   name) from one thread, normally the OpMode thread: a source's small scratch buffers are not shared.</li>
- *   <li><b>Competition mode.</b> When the core has competition mode on, every adapter returns at once.</li>
+ *   <li><b>Competition mode.</b> When the core has competition mode on, every adapter returns at once, except
+ *   {@link #limelightHeading}, which your aiming may need.</li>
  * </ul>
  *
  * <h2>Wire shape</h2>
@@ -41,7 +43,7 @@ package com.kinetic.adapt;
  * named {@code N} publishes {@code N/valid}, {@code tx}, {@code ty}, {@code ta}, {@code tags}, {@code tagCount},
  * {@code tagId}, {@code rangeIn}, {@code bearingDeg}, {@code yawDeg}, {@code latencyMs}, {@code fps}, {@code status},
  * and its robot pose as {@code Field/N} (role {@code visionPose}). Each topic carries {@code meta.role} and
- * {@code meta.group = N}, so the dashboard's widgets find them without typing names.
+ * {@code meta.group = N}, so the dashboard's cards find them without typing names.
  *
  * <h2>Field frames</h2>
  * Pedro poses and paths carry {@code meta.frame = "pedro"}; Road Runner, Limelight, and AprilTag poses carry
@@ -238,11 +240,13 @@ public final class KineticAdapters {
      *   {@code yawDeg} (the tag pose's yaw in robot space);</li>
      *   <li>{@code latencyMs} = capture + targeting latency + staleness; {@code fps} = distinct
      *   {@code getControlHubTimeStamp()} values per second (counted here);</li>
+     *   <li>{@code headingAgeMs}, once your code calls {@link #limelightHeading}: how long ago the camera last accepted a
+     *   heading (NaN while you send none). Above 500, do not trust MegaTag 2 while the robot turns;</li>
      *   <li>{@code status}: {@code OK}, {@code STALE} (no new result for 1 s), {@code NO_RESULT}, {@code DISCONNECTED}
      *   ({@code isConnected()} false), or {@code STOPPED} ({@code isRunning()} false);</li>
      *   <li>when {@code getBotposeTagCount() > 0}: the robot pose {@code getBotpose()} (or {@code getBotpose_MT2()} with
      *   {@code megaTag2}) as {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}), so the
-     *   Field widget can draw it next to odometry.</li>
+     *   Field card can draw it next to odometry.</li>
      * </ul>
      * Through {@code Kinetic.vision(name)} (see {@link com.kinetic.KineticVision}; the adapter sets that handle to
      * inches, radian pose headings, and frame {@code ftc} on every call, so leave its units alone) it also publishes:
@@ -262,10 +266,35 @@ public final class KineticAdapters {
      *
      * @param limelight3A the Limelight; null logs once and returns
      * @param name        camera name (null = "Limelight")
-     * @param megaTag2    true to publish {@code getBotpose_MT2()} (needs {@code updateRobotOrientation} each loop)
+     * @param megaTag2    true to publish {@code getBotpose_MT2()} (needs {@link #limelightHeading} each loop)
      */
     public static void limelight(Object limelight3A, String name, boolean megaTag2) {
         LimelightAdapter.publish(limelight3A, name, megaTag2);
+    }
+
+    /**
+     * Sends the robot heading to a Limelight 3A, which MegaTag 2 needs in every loop, without ever waiting for the
+     * camera. Use it instead of {@code limelight.updateRobotOrientation(yawDeg)}: that call waits for the camera's
+     * answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long.
+     *
+     * <pre>
+     *   KineticAdapters.limelightHeading(limelight, imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES));
+     * </pre>
+     *
+     * <p>A background thread, one per Limelight, makes the call with the newest heading; a heading that a newer one
+     * overtakes is not sent. It sends nothing while {@code isConnected()} is false, so call {@code limelight.start()}
+     * first, and nothing once your loop has stopped calling: the thread ends half a second after the last call
+     * (when a request still waits for a camera that hangs, as soon as that request ends). It works in competition
+     * mode, too, and allocates nothing in your loop. The other adapters only read; this one only
+     * sends the heading. When the camera accepts none for 0.5 s, the log says so once, and {@link #limelight} publishes
+     * the age as {@code <name>/headingAgeMs}. One request that hangs can hold the headings back for up to 15 seconds.
+     *
+     * @param limelight3A the Limelight; null logs once and returns
+     * @param yawDeg      the robot heading in degrees, counterclockwise, in the field frame of the Limelight's robot pose; a
+     *                    value that is not a number is ignored
+     */
+    public static void limelightHeading(Object limelight3A, double yawDeg) {
+        LimelightHeading.offer(limelight3A, yawDeg);
     }
 
     /** Publishes VisionPortal AprilTags with angles in degrees. Same as {@code aprilTags(source, name, false, null)}. */
@@ -393,7 +422,7 @@ public final class KineticAdapters {
      * as topic {@code Field/<prefix>/Overlay} ({@code Field/Dash/Overlay} without a prefix): kind {@code field}, a
      * field overlay whose {@code canvas} list holds FTC Dashboard's own operations (circle, polygon, polyline, stroke,
      * fill, stroke width, alpha, translate, rotation, scale, text, grid, and spline) with {@code meta.role}
-     * {@code fieldOverlay} and {@code meta.group} = the prefix. The Field widget draws it with FTC Dashboard's rules.
+     * {@code fieldOverlay} and {@code meta.group} = the prefix. The Field card draws it with FTC Dashboard's rules.
      * FTC Dashboard's default field (its season image and grid) is left out, because Kinetic draws its own field;
      * other images are skipped too, since they point at files FTC Dashboard hosts. The drawing is converted at most
      * every 100 ms per prefix (FTC Dashboard's own batching) and only when it is not empty, so the latest drawing

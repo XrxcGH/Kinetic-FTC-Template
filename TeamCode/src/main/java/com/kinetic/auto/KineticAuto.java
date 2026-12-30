@@ -2,6 +2,7 @@
 package com.kinetic.auto;
 
 import com.kinetic.Kinetic;
+import com.kinetic.MatchState;
 import com.kinetic.RouteTopics;
 import com.kinetic.core.AutoFiles;
 import com.kinetic.core.KineticCore;
@@ -50,8 +51,8 @@ public final class KineticAuto {
     /** Runner options; change them in KineticAutoOpMode.configure or before KineticAuto.configure. */
     public static final class Options {
         /**
-         * "red", "blue", or null = the match-wide {@link Kinetic#alliance()} when known, else the "Auto/Alliance"
-         * chooser (when the project flips), else the default alliance.
+         * "red", "blue", or null = the alliance somebody picked, else {@link #defaultAlliance}, else the match-wide
+         * {@link Kinetic#alliance()} when known, else the project's default alliance.
          */
         public String alliance = null;
         /** Resets the drivetrain pose to the auto's starting pose at start (AND the auto file's resetPose). */
@@ -65,14 +66,17 @@ public final class KineticAuto {
         /** Publishes the route plan, progress, target, pose, errors, and status topics. */
         public boolean publish = true;
         /**
-         * The auto to run when none is loaded and the chooser has no choice (competition mode, or before the app
-         * picks one); also where the chooser starts. Null, empty, or a name that is not on the robot = the first auto
-         * by name. A loaded auto ({@link KineticAuto#load}) still wins.
+         * The auto to run when none is loaded and nobody picked one on the dashboard (always in competition mode); also
+         * what the chooser shows then. A pick stays for the next runs, until the robot app restarts. Null or empty = the
+         * first auto by name. A name that is not on the robot = none: a warning says so, and START runs nothing until
+         * somebody picks an auto. A loaded auto ({@link KineticAuto#load}) still wins.
          */
         public String defaultAuto = null;
         /**
-         * "red" or "blue": the alliance when {@link KineticAuto#setAlliance}, {@link #alliance}, and the chooser give
-         * none (competition mode); also where the "Auto/Alliance" chooser starts. Null = the project's default alliance.
+         * "red" or "blue": the alliance while nobody picked one, whatever the OpMode before this one ran for; the
+         * dashboard shows it. A pick on the dashboard, {@link KineticAuto#setAlliance}, and
+         * {@link Kinetic#setAlliance} win in every OpMode until the robot app restarts; {@link #alliance} wins in this
+         * one. Null = the alliance of the last OpMode, or the project's default alliance when none ran.
          */
         public String defaultAlliance = null;
 
@@ -153,9 +157,18 @@ public final class KineticAuto {
     private static Options options = new Options();
     private static AutoFiles filesOverride;
     private static String explicitAlliance;
-    /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet in this OpMode). */
-    private static long allianceChooserSets = -1;
+    /** The warning that a pick is not used, since the auto is fixed to an alliance; null = none. */
+    private static String fixedWarning;
     private static final String[] ALLIANCE_OPTIONS = {"Red", "Blue"};
+    /**
+     * The auto a person picked last on the dashboard (null = none), the chooser it was picked on, and that chooser's
+     * dashboard set count. Kept across OpModes: a picked auto that is gone must not become another one.
+     */
+    private static String pick;
+    private static Topic pickTopic;
+    private static long pickSets;
+    /** What {@link #chooser()} last left in the chooser in this OpMode; null = not read yet. */
+    private static String shown;
 
     // files
     private static KineticProject project;
@@ -184,7 +197,8 @@ public final class KineticAuto {
     private static final LinkedHashSet<String> projectWarnings = new LinkedHashSet<String>();
     private static boolean warningsDirty = true;
     private static String status = STATUS_IDLE;
-    private static String publishedStatus = null;
+    /** {@link KineticCore#opModeInits()} when the warnings were published last: each INIT clears them on the dashboard. */
+    private static long publishedInits = -1;
     private static int step = Integer.MIN_VALUE;
     private static String currentPath = null;
     private static int publishedCommandsVersion = -1;
@@ -221,7 +235,7 @@ public final class KineticAuto {
             options = opts == null ? new Options() : opts.copy();
             if (dt == null) warn("KineticAuto.configure got no drivetrain; autos cannot drive");
             ensureProject();
-            setStatus(loaded != null && loaded.errors.isEmpty() ? STATUS_READY : STATUS_IDLE);
+            setStatus(loaded == null || !loaded.errors.isEmpty() ? STATUS_IDLE : refused(loaded) ? STATUS_ERROR : STATUS_READY);
             publishLists(true);
             publishWarnings();
         } catch (Throwable t) {
@@ -252,7 +266,9 @@ public final class KineticAuto {
             options = new Options();
             filesOverride = null;
             explicitAlliance = null;
-            allianceChooserSets = -1;
+            fixedWarning = null;
+            MatchState.fixAlliance(null);
+            shown = null;
             runAlliance = null;
             project = null;
             autoNames = null;
@@ -274,7 +290,6 @@ public final class KineticAuto {
             projectWarnings.clear();
             warningsDirty = true;
             status = STATUS_IDLE;
-            publishedStatus = null;
             step = Integer.MIN_VALUE;
             currentPath = null;
             publishedCommandsVersion = -1;
@@ -317,6 +332,25 @@ public final class KineticAuto {
         return project != null ? project : KineticProject.defaults();
     }
 
+    /**
+     * The field side (inches) of the project on the robot, for frame conversions; {@code fallback} when the robot has no
+     * kinetic.project.json. Reads the file, so call it once at INIT, not in a loop. Never throws.
+     */
+    public static double fieldSizeIn(double fallback) {
+        String text;
+        try {
+            text = readText(AutoFiles.PROJECT_FILE);
+        } catch (Throwable t) {
+            return fallback;
+        }
+        if (text == null) return fallback;
+        try {
+            return KineticProject.parse(text, new ArrayList<String>()).fieldSizeIn;
+        } catch (RuntimeException e) {
+            return KineticProject.DEFAULT_FIELD_SIZE_IN; // what the autos use for a file that cannot be read
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ files
 
     private static String readText(String rel) {
@@ -330,6 +364,11 @@ public final class KineticAuto {
         String text = readText(AutoFiles.PROJECT_FILE);
         if (text == null) {
             project = KineticProject.defaults();
+            String missing = "kinetic.project.json is not on the robot: the robot's size, drivetrain, and gains are"
+                    + " the library's defaults, not yours. Send the project from the Auto Builder";
+            projectWarnings.add(missing);
+            logOnce(missing);
+            warningsDirty = true;
             return;
         }
         try {
@@ -427,21 +466,75 @@ public final class KineticAuto {
     }
 
     /**
-     * Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. With no choice (as in
-     * competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by name.
+     * Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. When nobody picked on the
+     * dashboard (as in competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by
+     * name, and the chooser shows it. When the picked auto, the loaded auto, or options.defaultAuto is not on the robot,
+     * it returns "" instead of an auto that nobody chose.
      */
     public static synchronized String chooser() {
         try {
             String[] n = names();
             if (n.length == 0) return "";
-            String def = loaded != null && contains(n, loaded.name) ? loaded.name
-                    : contains(n, options.defaultAuto) ? options.defaultAuto : n[0];
-            String v = Kinetic.chooser(options.chooserTopic, n, def);
-            return contains(n, v) ? v : def;
+            String want = loaded != null ? loaded.name : hasDefaultAuto() ? options.defaultAuto : n[0];
+            String def = contains(n, want) ? want : "";
+            Kinetic.chooser(options.chooserTopic, n, def);
+            Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(options.chooserTopic);
+            if (t == null) return def;
+            synchronized (t) { // a pick on the dashboard waits, so it is never written over
+                return choose(t, n, def);
+            }
         } catch (Throwable t) {
             fail("chooser", t);
             return "";
         }
+    }
+
+    private static boolean hasDefaultAuto() {
+        return options.defaultAuto != null && !options.defaultAuto.trim().isEmpty();
+    }
+
+    /**
+     * The chooser's auto. It may still hold an earlier OpMode's default, so it counts only when a person picked it, or
+     * robot code wrote it in this OpMode; else {@code def}. The caller holds the topic's lock.
+     */
+    private static String choose(Topic t, String[] n, String def) {
+        String v = String.valueOf(t.value());
+        long sets = t.dashboardSetCount();
+        if (t != pickTopic) {
+            pickTopic = t;
+            pickSets = 0;
+            pick = null;
+        }
+        boolean fresh = sets != pickSets;
+        if (fresh) {
+            pickSets = sets;
+            pick = v;
+        } else if (shown != null && !shown.equals(v)) {
+            return contains(n, v) ? v : def;
+        }
+        String sel = def;
+        if (contains(n, pick)) {
+            sel = pick;
+        } else if (pick != null) {
+            // gone: only an auto loaded after this was seen is a new choice, not what init() or the default loaded
+            if ((fresh || shown == null) && !running) loaded = null;
+            sel = loaded != null && contains(n, loaded.name) ? loaded.name : "";
+        }
+        if (!sel.equals(v)) KineticCore.get().topics().setValue(t, sel, KineticCore.now());
+        shown = sel;
+        return sel;
+    }
+
+    /** Why there is no auto to start: none on the robot, or the picked or the default auto is not one of them. */
+    private static String noAutoMessage() {
+        if (names().length > 0 && pick != null && !Kinetic.isCompetitionMode() && !contains(names(), pick)) {
+            return "The picked auto “" + pick + "” is not on the robot. Pick an auto: without one, START runs nothing";
+        }
+        if (names().length == 0 || !hasDefaultAuto()) {
+            return "There are no autos on the robot; send one from the Auto Builder";
+        }
+        return "The default auto “" + options.defaultAuto + "” is not on the robot. Pick an auto: without one, START"
+                + " runs nothing";
     }
 
     private static boolean contains(String[] a, String v) {
@@ -463,47 +556,47 @@ public final class KineticAuto {
 
     /**
      * "red" or "blue": setAlliance (until the match-wide alliance changes after it), else options.alliance, else the
-     * match-wide {@link Kinetic#alliance()} (the dashboard's alliance chip, or robot code), else the "Auto/Alliance"
-     * chooser, else options.defaultAlliance, else the project's default. A pick on the "Auto/Alliance" chooser while no
-     * auto runs becomes the match-wide alliance, and the chooser shows the match-wide alliance, so the two never
-     * disagree.
+     * alliance somebody picked (the dashboard's alliance chip or "Auto/Alliance" chooser, or robot code), else
+     * options.defaultAlliance, else the match-wide {@link Kinetic#alliance()} of the last OpMode, else the project's
+     * default. While nobody picked, the OpMode's own alliance becomes the match-wide one. A pick on the chooser while no
+     * OpMode runs becomes it at once, and the chooser shows it, so the newest pick wins ({@link MatchState}).
      */
     public static synchronized String alliance() {
         try {
-            String match = Kinetic.alliance();
             if (explicitAlliance != null) {
+                String match = Kinetic.alliance();
                 if (match == null || match.equals(explicitAlliance)) return explicitAlliance;
                 explicitAlliance = null; // the match-wide alliance changed after setAlliance: the newest pick wins
             }
+            warnUnknownAlliance("alliance", options.alliance);
+            warnUnknownAlliance("defaultAlliance", options.defaultAlliance);
             String o = normAlliance(options.alliance);
-            if (o != null) return o;
-            KineticProject p = project();
-            String d = normAlliance(options.defaultAlliance);
-            String fallback = d != null ? d : p.defaultAlliance;
-            if (options.allianceChooser && !"none".equals(p.allianceFlip)) {
-                String def = allianceOption(match != null ? match : fallback);
-                String n = normAlliance(Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS, def));
-                Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(T_ALLIANCE);
-                if (t != null) {
-                    long sets = t.dashboardSetCount();
-                    boolean picked = allianceChooserSets >= 0 && sets != allianceChooserSets && !running;
-                    allianceChooserSets = sets;
-                    if (picked && n != null && !n.equals(match)) {
-                        Kinetic.setAlliance(n);
-                        match = n;
-                    }
-                    if (match != null && !match.equals(n)) {
-                        KineticCore.get().topics().setValue(t, allianceOption(match), KineticCore.now());
-                    }
-                }
-                if (match != null) return match;
-                return n != null ? n : fallback;
+            if (o != null) {
+                Kinetic.alliance(o); // TeleOp and the dashboard get it, too, unless somebody picked
+                String unused = MatchState.fixAlliance(o);
+                String w = unused == null ? null : "This auto is fixed to " + o + " (Options.alliance), so the picked"
+                        + " alliance, " + unused + ", is not used";
+                if (fixedWarning != null && !fixedWarning.equals(w) && warnings.remove(fixedWarning)) warningsDirty = true;
+                fixedWarning = w;
+                warn(w);
+                return o;
             }
-            return match != null ? match : fallback;
+            KineticProject p = project();
+            String match = Kinetic.alliance(normAlliance(options.defaultAlliance));
+            if (!options.allianceChooser || "none".equals(p.allianceFlip)) return match != null ? match : p.defaultAlliance;
+            Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS, allianceOption(match != null ? match : p.defaultAlliance));
+            match = MatchState.showOnChooser(p.defaultAlliance);
+            return match != null ? match : p.defaultAlliance;
         } catch (Throwable t) {
             fail("alliance", t);
             return "red";
         }
+    }
+
+    /** A misspelled alliance is not silently none: the auto would run for the alliance of the OpMode before it. */
+    private static void warnUnknownAlliance(String option, String value) {
+        if (value == null || value.trim().isEmpty() || normAlliance(value) != null) return;
+        warn("Options." + option + " is “" + value + "”, which is not red or blue, so it is not used: write \"red\" or \"blue\"");
     }
 
     /**
@@ -513,7 +606,10 @@ public final class KineticAuto {
     public static synchronized void setAlliance(String alliance) {
         try {
             explicitAlliance = normAlliance(alliance);
-            if (explicitAlliance != null) Kinetic.setAlliance(explicitAlliance);
+            if (explicitAlliance != null) {
+                Kinetic.setAlliance(explicitAlliance);
+                MatchState.fixAlliance(null); // it wins over Options.alliance
+            }
             if (loaded != null && !running && !alliance().equals(loaded.alliance)) rebuild();
         } catch (Throwable t) {
             fail("setAlliance", t);
@@ -597,8 +693,19 @@ public final class KineticAuto {
             l.issues.addAll(KineticCollision.check(e.getValue(), e.getKey(), p, alliance));
         }
         for (String e : l.errors) warn(e);
+        if (refused(l)) warn(refusedMessage(l));
         for (String w : l.plan.warnings()) warn(w);
         for (KineticCollision.Issue i : l.issues) warn(i.message);
+    }
+
+    /** Collision mode "refuse" keeps this auto from starting: its paths enter no-go areas. */
+    private static boolean refused(Loaded l) {
+        String mode = options.collisionMode != null ? options.collisionMode : project().collisionMode;
+        return "refuse".equals(mode) && !l.issues.isEmpty();
+    }
+
+    private static String refusedMessage(Loaded l) {
+        return "The auto “" + l.name + "” does not start: its paths enter no-go areas (collision mode refuse)";
     }
 
     /** True when an error about a path repeats one already reported for that path. */
@@ -622,7 +729,7 @@ public final class KineticAuto {
     private static void publishLoaded() {
         Loaded l = loaded;
         if (l == null) return;
-        setStatus(l.errors.isEmpty() ? STATUS_READY : STATUS_ERROR);
+        setStatus(l.errors.isEmpty() && !refused(l) ? STATUS_READY : STATUS_ERROR);
         if (options.publish) {
             Kinetic.put(T_NAME, l.name);
             if (!running) Kinetic.put(T_TIME, 0.0); // not the last run's time while the next one waits for START
@@ -651,6 +758,9 @@ public final class KineticAuto {
                 }
             } else if (loaded != null && !a.equals(loaded.alliance)) {
                 rebuild();
+            } else if (loaded == null) {
+                warn(noAutoMessage());
+                setStatus(STATUS_ERROR);
             }
             if (drivetrain != null && options.publish) {
                 double[] p = drivetrain.pose();
@@ -676,7 +786,7 @@ public final class KineticAuto {
             if (loaded == null) {
                 String sel = chooser();
                 if (sel.isEmpty()) {
-                    error("There are no autos on the robot; send one from the Auto Builder");
+                    error(noAutoMessage());
                     return;
                 }
                 load(sel);
@@ -688,10 +798,8 @@ public final class KineticAuto {
                 error("The auto “" + (l == null ? "" : l.name) + "” cannot start; see the warnings");
                 return;
             }
-            String mode = options.collisionMode != null ? options.collisionMode : project().collisionMode;
-            if ("refuse".equals(mode) && !l.issues.isEmpty()) {
-                error("The auto “" + l.name + "” was not started: its paths enter no-go areas"
-                        + " (collision mode refuse)");
+            if (refused(l)) {
+                error(refusedMessage(l));
                 return;
             }
             double[] sp = l.plan.startPose();
@@ -704,7 +812,7 @@ public final class KineticAuto {
             root = KineticCommands.safe(build(l.auto.command, new int[0], l.plan));
             startS = KineticCommands.nowS();
             runAlliance = l.alliance;
-            if (Kinetic.alliance() == null) Kinetic.setAlliance(runAlliance); // TeleOp keeps the alliance AUTO ran for
+            Kinetic.alliance(runAlliance); // TeleOp keeps the alliance AUTO ran for
             running = true;
             if (options.publish) Kinetic.put(T_TIME, 0.0);
             setStatus(STATUS_RUNNING);
@@ -737,7 +845,7 @@ public final class KineticAuto {
             root = KineticCommands.safe(command);
             startS = KineticCommands.nowS();
             runAlliance = alliance();
-            if (Kinetic.alliance() == null) Kinetic.setAlliance(runAlliance); // TeleOp keeps the alliance AUTO ran for
+            Kinetic.alliance(runAlliance); // TeleOp keeps the alliance AUTO ran for
             running = true;
             if (options.publish) Kinetic.put(T_TIME, 0.0);
             setStatus(STATUS_RUNNING);
@@ -787,6 +895,18 @@ public final class KineticAuto {
             publishWarnings();
         } catch (Throwable t) {
             fail("stop", t);
+        }
+    }
+
+    /**
+     * Stops the auto and the drivetrain because something went wrong: the status is "error", and {@code why} joins the
+     * warnings and the log.
+     */
+    public static synchronized void stopWithError(String why) {
+        try {
+            error(why);
+        } catch (Throwable t) {
+            fail("stopWithError", t);
         }
     }
 
@@ -1379,10 +1499,7 @@ public final class KineticAuto {
 
     private static void setStatus(String s) {
         status = s;
-        if (options.publish && !s.equals(publishedStatus)) {
-            Kinetic.put(T_STATUS, s);
-            publishedStatus = s;
-        }
+        if (options.publish) Kinetic.put(T_STATUS, s); // also when it is the same: an INIT may have cleared it
     }
 
     private static void setStep(int i) {
@@ -1418,8 +1535,10 @@ public final class KineticAuto {
     }
 
     private static void publishWarnings() {
-        if (!warningsDirty) return;
+        long inits = KineticCore.get().opModeInits();
+        if (!warningsDirty && inits == publishedInits) return;
         warningsDirty = false;
+        publishedInits = inits;
         if (options.publish) Kinetic.put(T_WARNINGS, warnings());
     }
 

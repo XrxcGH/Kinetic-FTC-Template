@@ -93,6 +93,14 @@ public final class GamepadFeedback {
          */
         int buttons(Object pad);
 
+        /**
+         * Seconds since the Driver Station's last heartbeat, on the robot's own clock; NaN when this platform cannot tell,
+         * and infinite while no Driver Station is connected (none yet, or the platform has given up the one it had).
+         * The Driver Station sends one about every 0.1 s. A gamepad packet is no such sign: the Driver Station may stop
+         * sending a gamepad with its sticks and triggers at rest after 1 s, even while a button is held. Never allocates.
+         */
+        double linkAgeS();
+
         /** Plays {@code cue} on {@code pad}; false when this gamepad or SDK cannot. Never throws. */
         boolean cue(Object pad, Cue cue);
     }
@@ -138,6 +146,17 @@ public final class GamepadFeedback {
             return reflectBits(pad);
         } catch (Throwable t) {
             return UNREADABLE;
+        }
+    }
+
+    /** {@link Platform#linkAgeS()} of the platform; NaN without one or when it fails. */
+    public static double linkAgeS() {
+        Platform p = platform;
+        if (p == null) return Double.NaN;
+        try {
+            return p.linkAgeS();
+        } catch (Throwable t) {
+            return Double.NaN;
         }
     }
 

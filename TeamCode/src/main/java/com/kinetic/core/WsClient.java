@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * One WebSocket client: the connection thread reads frames; a writer thread drains a bounded queue so a slow client never
@@ -21,6 +23,7 @@ public final class WsClient {
     static final int MAX_MESSAGE = 8 * 1024 * 1024;
     static final int SOFT_QUEUE_LIMIT = 2000; // above this, droppable messages (telemetry, logs) are dropped
     static final int HARD_QUEUE_LIMIT = 20000; // above this, the client is disconnected
+    static final long HARD_QUEUE_BYTES = 32L * 1024 * 1024; // the same, for a few large messages
 
     private static final Object VALUES_TOKEN = new Object();
     private static final Object CLOSE_TOKEN = new Object();
@@ -30,13 +33,25 @@ public final class WsClient {
     private final Socket socket;
     private final KineticCore core;
     private final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<Object>();
+    private final AtomicLong queuedBytes = new AtomicLong();
+    private volatile long firstSyncBytes; // what the first sync left to read: the robot's own data never disconnects a client
+    /** This client's commands that wait for a file to be written (ClientCommands). */
+    final AtomicInteger waitingCommands = new AtomicInteger();
     private final AtomicBoolean closed = new AtomicBoolean();
+    /** This client asked for the whole state again: the broadcaster sends it once per cycle, however often it asks. */
+    final AtomicBoolean syncAsked = new AtomicBoolean();
     volatile boolean synced; // set by the broadcaster once the initial state was queued
     final long connectedMs = KineticCore.monoMs();
     int connLog; // 0 = not logged yet, 1 = "Dashboard connected" logged, 2 = closed (guarded by connLogLock)
     long logFloor; // the last log line the initial sync replayed (broadcaster thread only)
     volatile long lastReceiveMs = KineticCore.monoMs();
     volatile long dropped;
+    /** The gamepad slots (bits 1 and 2) this client was refused, until it turns them off (its connection thread only). */
+    int padRefused;
+    /** Per gamepad slot, guarded by the slot: its frames timed out, and it was neither at rest nor turned off since. */
+    final boolean[] padTimedOut = new boolean[2];
+    /** Per gamepad slot, guarded by the slot: the timeout (Slot.timeouts) it last turned off after, and was told about. */
+    final int[] padOffAt = new int[2], padToldAt = new int[2];
 
     // pending (coalesced) values, guarded by pendLock
     private final Object pendLock = new Object();
@@ -59,20 +74,36 @@ public final class WsClient {
     void send(String json, boolean droppable) {
         if (closed.get()) return;
         int size = queue.size();
-        if (size > HARD_QUEUE_LIMIT) {
-            core.logInternal("warn", "Dashboard " + remote + " is not reading; disconnecting it");
-            close();
-            return;
-        }
+        if (notReading(size)) return;
         if (droppable && size > SOFT_QUEUE_LIMIT) {
             dropped++;
             return;
         }
-        queue.add(WsCodec.text(json));
+        add(WsCodec.text(json));
     }
 
     void sendFrame(byte[] frame) {
-        if (!closed.get()) queue.add(frame);
+        if (!closed.get() && !notReading(queue.size())) add(frame);
+    }
+
+    private void add(byte[] frame) {
+        queuedBytes.addAndGet(frame.length);
+        queue.add(frame);
+    }
+
+    /** The broadcaster queued the whole initial state. */
+    void firstSyncDone() {
+        if (synced) return;
+        firstSyncBytes = queuedBytes.get();
+        synced = true;
+    }
+
+    /** Disconnects a client that leaves too much unread. */
+    private boolean notReading(int size) {
+        if (size <= HARD_QUEUE_LIMIT && (!synced || queuedBytes.get() <= HARD_QUEUE_BYTES + firstSyncBytes)) return false;
+        core.logInternal("warn", "Dashboard " + remote + " is not reading; disconnecting it");
+        close();
+        return true;
     }
 
     /** Merges a batch of changed values into this client's pending values. */
@@ -157,7 +188,9 @@ public final class WsClient {
                     String json = takeValuesJson();
                     if (json != null) out.write(WsCodec.text(json));
                 } else {
-                    out.write((byte[]) o);
+                    byte[] frame = (byte[]) o;
+                    out.write(frame);
+                    queuedBytes.addAndGet(-frame.length);
                 }
                 if (queue.isEmpty()) out.flush();
             }
@@ -198,7 +231,7 @@ public final class WsClient {
                         }
                         break;
                     case WsCodec.OP_PING:
-                        queue.add(WsCodec.encode(WsCodec.OP_PONG, f.payload, true, null));
+                        sendFrame(WsCodec.encode(WsCodec.OP_PONG, f.payload, true, null));
                         break;
                     case WsCodec.OP_PONG:
                         break;

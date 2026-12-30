@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.kinetic;
 
+import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticFrames;
 
 /**
@@ -19,7 +20,7 @@ import com.kinetic.auto.KineticFrames;
  *   est.send();
  * </pre>
  *
- * <p>When the Field widget shows the fused pose tracking the robot, switch to APPLY and apply the correction with your
+ * <p>When the Field card shows the fused pose tracking the robot, switch to APPLY and apply the correction with your
  * own localizer call (Kinetic never calls a vendor localizer):
  *
  * <pre>
@@ -30,44 +31,60 @@ import com.kinetic.auto.KineticFrames;
  *
  * <p>Road Runner works the same way with {@code localizer.setPose(...)}. Apply the correction in the loop it was made.
  * In APPLY the estimator notices that the next odometry pose jumped by the correction (to the fused pose, or by this
- * loop's correction only), so it does not count the correction twice. If the robot starts or stops sharply in that same
- * loop, the jump can be missed: that one correction then counts twice until the next frames remove it.
+ * loop's correction only), so it does not count the correction twice. A jump that is lost in odometry noise or a sharp
+ * start counts as applied when your code clearly applied the corrections before it. The first two can still be missed:
+ * such a correction then counts twice until the next frames remove it.
+ *
+ * <p>Write back the whole pose as above, and only when {@link #correctedThisLoop()} is true. Do not add
+ * {@link #correctionX()} and {@link #correctionY()} to your own pose: they say how far vision moved the fused pose, not
+ * how far your pose is from it, so your pose drifts, also when you add {@link #correctionHeading()} too. Do not write
+ * back only x() and y() with your own heading either. To keep your own heading, for example from a gyro you trust,
+ * call {@code odometryStdDevs(1, 1, 0)} before the first loop and still write back the whole pose: heading() is then
+ * your own. When the odometry you give to addOdometry is never corrected, write nothing back, and use x(), y(), and
+ * heading() as the robot's pose in every loop.
  *
  * <p>Publishing ({@link #send()}): "Field/&lt;name&gt;" (role {@link KineticRoles#FUSED_POSE}, with {@code meta.frame}),
  * "&lt;name&gt;/decision" (role {@link KineticRoles#VISION_DECISION}: {@link #reasonName(int)} of the latest frame),
  * "&lt;name&gt;/correction" [dx, dy, dHeading] (the would-be correction of this loop, in both modes), and
  * "&lt;name&gt;/counts" (one count per reason, indexed by the reason constants), "&lt;name&gt;/mode" ("shadow" or
- * "apply"), and "&lt;name&gt;/stdDevs" [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision
- * std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
+ * "apply"), "&lt;name&gt;/fieldSizeIn" (the field size S that converts the poses), and "&lt;name&gt;/stdDevs"
+ * [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
  * {@link #odometryStdDevs(double, double, double)}). The default name is "Fused". The name must not equal a vision
  * instance name, or their leaves would share a prefix.
  *
  * <p>Units: inches and radians, heading counter-clockwise. Odometry poses and the output are in {@link #frame(String)};
  * vision poses are in {@link #visionFrame(String)} (default "ftc", what the Limelight and AprilTag adapters publish).
  * Each vision pose is converted to the estimator's frame before any gate runs, through {@link KineticFrames} with field
- * size S = 144 in, or 2 x halfWidthIn when {@link #fieldBounds(double, double, double)} is set.
+ * size S: {@link #fieldSizeIn(double)}, else 2 x halfWidthIn when {@link #fieldBounds(double, double, double)} is set, else
+ * the fieldSizeIn of the kinetic.project.json that is on the robot when the estimator is made, else 144 in.
  *
  * <p>The order of the math, which the app's TypeScript port follows step for step:
  * <ol>
  *   <li>addOdometry stores the pose in a ring buffer (100 Hz x {@link #bufferSeconds(double)} entries). The fused pose
- *       is that odometry pose plus an offset: x + ox, y + oy, and wrap(heading + oh).</li>
+ *       is that odometry pose turned by the heading offset oh and then moved: x cos(oh) - y sin(oh) + ox,
+ *       x sin(oh) + y cos(oh) + oy, and wrap(heading + oh). So the fused pose drives where the fused heading points, as
+ *       a localizer does after setPose(fused).</li>
  *   <li>addVision checks, in this order: DISABLED, NO_TAGS, frame conversion (a non-finite pose is OUT_OF_FIELD),
  *       STALE (age = newest odometry time minus capture), TOO_OLD_FOR_BUFFER (capture before the oldest buffered pose,
  *       or age over bufferSeconds either way, so a capture time on the wrong clock is refused), OUT_OF_ORDER (capture
  *       at or before the newest accepted capture), SPINNING and MOVING (odometry rates over 50 ms either side of the
  *       capture), LOW_AREA, TAG_NOT_ALLOWED, HIGH_STDDEV (a range that is not a number, a single tag beyond
  *       maxRangeIn, or std devs that cannot be used), OUT_OF_FIELD, RATE_LIMIT (capture minus the newest accepted
- *       capture), and last JUMP (distance from the fused pose at capture time: the interpolated odometry pose plus the
- *       offset).</li>
+ *       capture), and last JUMP (distance from the fused pose at capture time: the interpolated odometry pose with
+ *       the offset, or the heading difference from it). A JUMP frame agrees with the one before it when it is within the
+     *       same limits of that frame's pose moved on by the robot's own motion between the two captures: the fused
+     *       motion, turned by that frame's heading error (not turned when headings are not checked).</li>
  *   <li>An accepted frame gets std devs: the caller's, or visionStdDevs x (1 + d^2 / kd), times multiTagScale when
  *       tagCount is 2 or more. Per axis, r = std^2, q = odometryStd^2 x (1 + seconds since the last accepted capture),
  *       and the gain g = q / (q + sqrt(q r)) (1 when r is 0; 0 when q is 0).</li>
- *   <li>The error e = vision minus the fused pose at capture time (heading wrapped). The offset grows by g x e on each
- *       axis, which adds the correction to the current pose.</li>
+ *   <li>The error e = vision minus the fused pose at capture time (heading wrapped). The offset changes so that the
+ *       current fused pose moves by g x e on each axis.</li>
  *   <li>APPLY only, in the next addOdometry: the new pose is compared with a linear (two poses) and a quadratic (three
  *       poses) prediction. When the jump from either prediction matches the whole offset, or this loop's correction,
  *       within 20% of its size (heading counted as 10 in per radian; corrections under 0.002 in are skipped), the
- *       buffer moves by that amount and the offset shrinks by it. Replayed odometry that was never corrected gives the
+ *       buffer turns and moves by that amount and the offset shrinks by it. When neither that nor "no jump" fits within
+ *       20%, the nearer of the two counts, if clear matches lead clear misses by two or more (each counted to 3 at
+ *       most). Replayed odometry that was never corrected gives the
  *       same fused pose in SHADOW and APPLY.</li>
  * </ol>
  *
@@ -90,7 +107,10 @@ public final class KineticPoseEstimator {
     public static final int TOO_OLD_FOR_BUFFER = 3;
     /** The frame was captured at or before a frame already accepted. */
     public static final int OUT_OF_ORDER = 4;
-    /** The frame is farther than {@link #maxJumpIn(double, int)} from the fused pose. */
+    /**
+     * The frame is farther than {@link #maxJumpIn(double, int)} from the fused pose, or turned more than
+     * {@link #maxHeadingJumpDeg(double)} from it.
+     */
     public static final int JUMP = 5;
     /** The robot turned faster than {@link #maxSpinDegPerSec(double)} around the capture. */
     public static final int SPINNING = 6;
@@ -118,6 +138,7 @@ public final class KineticPoseEstimator {
             "spinning", "moving", "lowArea", "tagNotAllowed", "highStdDev", "outOfField", "rateLimit", "disabled"};
     private static final String[] MODE_NAMES = {"shadow", "apply"};
     private static final String DEFAULT_NAME = "Fused";
+    /** The field size without a project file, as in Pedro Pathing. */
     private static final double DEFAULT_S = 144;
     private static final double TWO_PI = 2 * Math.PI;
     /** Odometry rates (SPINNING, MOVING) use the poses this far either side of the capture. */
@@ -130,10 +151,15 @@ public final class KineticPoseEstimator {
     private static final double APPLIED_MIN_IN = 0.002;
     /** APPLY: how closely the odometry's jump must match the correction, as a share of the correction's size. */
     private static final double APPLIED_TOLERANCE = 0.2;
+    /** JUMP recovery on a robot that moved, away from a pose that vision had confirmed: this many times the frames. */
+    private static final int MOVING_RECOVERY = 3;
+    /** JUMP recovery: a robot that went or turned less than this during the run of frames stood still. */
+    private static final double STILL_IN = 1, STILL_RAD = Math.toRadians(3);
 
     private final String name;
     private final FieldPose pose;
-    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic;
+    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic, sizeTopic;
+    private double sentSize = Double.NaN;
 
     // configuration
     private int mode = SHADOW;
@@ -148,6 +174,7 @@ public final class KineticPoseEstimator {
     private double maxRangeIn = 120;
     private double maxAgeMs = 250;
     private double maxJumpIn = 12;
+    private double maxHeadingJumpDeg = 30;
     private int recoverFrames = 3;
     private double maxSpinDegPerSec = 180;
     private double maxSpeedInPerSec;
@@ -155,6 +182,8 @@ public final class KineticPoseEstimator {
     private int[] allowedTags;
     private boolean bounds;
     private double halfWidthIn, halfLengthIn, marginIn;
+    private final double projectSizeIn;
+    private double fieldSizeIn; // 0 = not set
     private double minIntervalMs;
     private boolean enabled = true;
 
@@ -164,14 +193,21 @@ public final class KineticPoseEstimator {
     private int head = -1, size;
 
     // state
-    private double ox, oy, oh;
+    // fused = the odometry pose turned by oh (about the origin), then moved by ox and oy
+    private double ox, oy, oh, cosOh = 1, sinOh;
     private boolean resetPending;
     private double resetX, resetY, resetH;
     private long corrBase;
     private boolean hasAccepted;
     private long lastAccepted;
     private int jumpRun;
-    private double jumpX, jumpY;
+    private double jumpX, jumpY, jumpH; // the newest JUMP frame, and the fused pose at its capture
+    private double jumpFx, jumpFy, jumpFh;
+    private double runFx, runFy, runFh; // the fused pose at the capture of the run's first JUMP frame
+    private boolean runMoved, runStray; // runStray: the run left out its one frame that did not agree
+    /** Clear matches minus clear misses of applied corrections, from -3 to 3. */
+    private int applied;
+    private int confirmed; // frames accepted since the last recovery or reset, up to recoverFrames
     private int[] tagIds;
     private int tagCount;
     private boolean tagsSet;
@@ -205,6 +241,8 @@ public final class KineticPoseEstimator {
         this.name = name == null || name.isEmpty() ? DEFAULT_NAME : name;
         pose = new FieldPose(this.name, KineticRoles.FUSED_POSE, this.name);
         allocate(capacityFor(bufferSeconds));
+        double s = KineticAuto.fieldSizeIn(DEFAULT_S);
+        projectSizeIn = s > 0 && !Double.isInfinite(s) ? s : DEFAULT_S;
     }
 
     /** The estimator's name. Example: {@code est.name()} is "Fused" for {@code new KineticPoseEstimator(null)}. */
@@ -243,16 +281,17 @@ public final class KineticPoseEstimator {
 
     /**
      * True publishes the gates and weights as tunables under "&lt;name&gt;/" (maxAgeMs, maxRangeIn, maxJumpIn,
-     * recoverFrames, maxSpinDegPerSec, maxSpeedInPerSec, minArea, minIntervalMs, multiTagScale, distanceScaleIn2), so
-     * the app can change them. Default false, so nothing changes from the app by accident. Example:
+     * recoverFrames, maxSpinDegPerSec, maxSpeedInPerSec, minArea, minIntervalMs, multiTagScale, distanceScaleIn2,
+     * maxHeadingJumpDeg), so the app can change them. Default false, so nothing changes from the app by accident. Example:
      * {@code est.tunable(true);}
      */
     public KineticPoseEstimator tunable(boolean on) {
         tunable = on;
         if (on && knobs == null) {
             String[] leaves = {"maxAgeMs", "maxRangeIn", "maxJumpIn", "recoverFrames", "maxSpinDegPerSec",
-                    "maxSpeedInPerSec", "minArea", "minIntervalMs", "multiTagScale", "distanceScaleIn2"};
-            String[] units = {"ms", "in", "in", null, "deg/s", "in/s", "%", "ms", null, "in^2"};
+                    "maxSpeedInPerSec", "minArea", "minIntervalMs", "multiTagScale", "distanceScaleIn2",
+                    "maxHeadingJumpDeg"};
+            String[] units = {"ms", "in", "in", null, "deg/s", "in/s", "%", "ms", null, "in^2", "deg"};
             Knob[] k = new Knob[leaves.length];
             for (int i = 0; i < k.length; i++) {
                 k[i] = new Knob(i, name + "/" + leaves[i]);
@@ -354,12 +393,27 @@ public final class KineticPoseEstimator {
 
     /**
      * A frame farther than {@code in} inches from the fused pose is JUMP (default 12; 0 = off). After
-     * {@code recoverFrames} JUMP frames in a row that agree with each other within {@code in}, the next agreeing frame
-     * is accepted, so a robot that was bumped recovers (default 3; 0 = never). Example: {@code est.maxJumpIn(12, 3);}
+     * {@code recoverFrames} JUMP frames in a row that agree with each other within {@code in}, apart from the robot's
+     * own motion between them, the next agreeing frame is accepted, so a robot that was bumped recovers (default 3; 0 =
+     * never). It takes three times as many when the robot moved or turned during those frames and vision had confirmed
+     * its pose ({@code recoverFrames} frames accepted since the last reset or recovery): a camera that is wrong a few
+     * frames in a row must not move the pose of a robot that drives. That longer run leaves out one frame that does not
+     * agree; a second one starts the count again. Example: {@code est.maxJumpIn(12, 3);}
      */
     public KineticPoseEstimator maxJumpIn(double in, int recoverFrames) {
         if (nonNegative(in)) maxJumpIn = in;
         if (recoverFrames >= 0) this.recoverFrames = recoverFrames;
+        return this;
+    }
+
+    /**
+     * A frame whose heading is more than this (degrees) from the fused heading is JUMP too, even when its position fits
+     * (default 30; 0 = off). It recovers like {@link #maxJumpIn(double, int)}, after as many frames in a row whose
+     * positions and headings agree. Not checked when the heading std dev in use is over half a turn, or the odometry's
+     * is 0: then the frame's heading has no say anyway. Example: {@code est.maxHeadingJumpDeg(30);}
+     */
+    public KineticPoseEstimator maxHeadingJumpDeg(double deg) {
+        if (nonNegative(deg)) maxHeadingJumpDeg = deg;
         return this;
     }
 
@@ -422,6 +476,17 @@ public final class KineticPoseEstimator {
     }
 
     /**
+     * The field size S (inches, one side) for frame conversion, when it is not the project's: poses near the walls are
+     * off by half of any difference on each axis. It turns no gate on. 0 (the default) = 2 x halfWidthIn of
+     * {@link #fieldBounds(double, double, double)}, else the project's fieldSizeIn, else 144. Example:
+     * {@code est.fieldSizeIn(141.348);}
+     */
+    public KineticPoseEstimator fieldSizeIn(double in) {
+        if (nonNegative(in) && !Double.isInfinite(in)) fieldSizeIn = in;
+        return this;
+    }
+
+    /**
      * A frame captured sooner than this (milliseconds) after the last accepted one is RATE_LIMIT (default 0 = off).
      * Example: {@code est.minIntervalMs(100);}
      */
@@ -470,9 +535,7 @@ public final class KineticPoseEstimator {
                 return;
             }
             if (resetPending) {
-                ox = resetX - xIn;
-                oy = resetY - yIn;
-                oh = wrap(resetH - h);
+                offsetTo(wrap(resetH - h), xIn, yIn, resetX, resetY);
                 resetPending = false;
                 corrBase = nanoTime;
             } else if (size == 0) {
@@ -535,12 +598,11 @@ public final class KineticPoseEstimator {
         resetPending = true;
         size = 0;
         head = -1;
-        ox = 0;
-        oy = 0;
-        oh = 0;
+        offsetTo(0, 0, 0, 0, 0);
         hasAccepted = false;
         hasStd = false;
         jumpRun = 0;
+        confirmed = 0;
         tagsSet = false;
         cx = 0;
         cy = 0;
@@ -552,13 +614,13 @@ public final class KineticPoseEstimator {
     /** The fused x now, in inches (in {@link #frame(String)}). Example: {@code double x = est.x();} */
     public double x() {
         if (resetPending || size == 0) return resetPending ? resetX : 0;
-        return rx[head] + ox;
+        return fusedX(rx[head], ry[head]);
     }
 
     /** The fused y now, in inches. Example: {@code double y = est.y();} */
     public double y() {
         if (resetPending || size == 0) return resetPending ? resetY : 0;
-        return ry[head] + oy;
+        return fusedY(rx[head], ry[head]);
     }
 
     /** The fused heading now, in radians (-pi..pi). Example: {@code double h = est.heading();} */
@@ -568,22 +630,25 @@ public final class KineticPoseEstimator {
     }
 
     /**
-     * How far vision moved x this loop, in inches; 0 in SHADOW. Example (APPLY):
-     * {@code follower.setPose(new Pose(p.getX() + est.correctionX(), p.getY() + est.correctionY(),
-     * p.getHeading() + est.correctionHeading()));}
+     * How far vision moved the fused x this loop, in inches; 0 in SHADOW. It is a number to show or log. Do not add it to
+     * your own pose, which drifts that way: write back x(), y(), and heading() together (see the class comment). Example:
+     * {@code telemetry.addData("vision moved x", est.correctionX());}
      */
     public double correctionX() {
         return mode == APPLY ? cx : 0;
     }
 
-    /** How far vision moved y this loop, in inches; 0 in SHADOW. Example: {@code double dy = est.correctionY();} */
+    /**
+     * How far vision moved the fused y this loop, in inches; 0 in SHADOW. To show or log, like {@link #correctionX()}.
+     * Example: {@code double dy = est.correctionY();}
+     */
     public double correctionY() {
         return mode == APPLY ? cy : 0;
     }
 
     /**
-     * How far vision turned the heading this loop, in radians; 0 in SHADOW. Example: {@code double dh =
-     * est.correctionHeading();}
+     * How far vision turned the fused heading this loop, in radians; 0 in SHADOW. To show or log, like
+     * {@link #correctionX()}. Example: {@code double dh = est.correctionHeading();}
      */
     public double correctionHeading() {
         return mode == APPLY ? ch : 0;
@@ -641,6 +706,7 @@ public final class KineticPoseEstimator {
                 correctionTopic = Kinetic.topic(name + "/correction").group(name).units("in, in, rad");
                 countsTopic = Kinetic.topic(name + "/counts").group(name);
                 modeTopic = Kinetic.topic(name + "/mode").group(name);
+                sizeTopic = Kinetic.topic(name + "/fieldSizeIn").group(name).units("in");
                 stdDevsTopic = Kinetic.topic(name + "/stdDevs").group(name).units("in, in, rad, in, in, rad");
             }
             if (decision >= 0) decisionTopic.put(NAMES[decision]);
@@ -650,6 +716,8 @@ public final class KineticPoseEstimator {
             correctionTopic.putDoubles(correctionOut, 3);
             for (int i = 0; i < REASONS; i++) countsOut[i] = counts[i];
             countsTopic.putDoubles(countsOut, REASONS);
+            double fieldIn = fieldSize();
+            if (fieldIn != sentSize) sizeTopic.put(sentSize = fieldIn); // each put of a number stores a sample
             modeTopic.put(MODE_NAMES[mode]); // a static string: the store sends it only when it changes
             stdDevsOut[0] = hasStd ? lastSx : visSx;
             stdDevsOut[1] = hasStd ? lastSy : visSy;
@@ -766,17 +834,45 @@ public final class KineticPoseEstimator {
 
         // 8. JUMP against the fused pose at capture time, with recovery
         interpolate(Math.min(capture, newest), a);
-        double fx = a[0] + ox, fy = a[1] + oy, fh = wrap(a[2] + oh);
-        if (maxJumpIn > 0 && Math.hypot(vx - fx, vy - fy) > maxJumpIn) {
-            boolean agrees = jumpRun > 0 && Math.hypot(vx - jumpX, vy - jumpY) <= maxJumpIn;
-            if (!(agrees && recoverFrames > 0 && jumpRun >= recoverFrames)) {
+        double fx = fusedX(a[0], a[1]), fy = fusedY(a[0], a[1]), fh = wrap(a[2] + oh);
+        double maxTurn = stdH <= Math.PI && odoSh > 0 ? Math.toRadians(maxHeadingJumpDeg) : 0;
+        boolean recovered = false;
+        if (jumps(vx - fx, vy - fy, vh - fh, maxTurn)) {
+            boolean agrees = false;
+            if (jumpRun > 0) { // the robot moved between the two captures: move the older frame's pose along with it
+                double mx = fx - jumpFx, my = fy - jumpFy, turn = maxTurn > 0 ? jumpH - jumpFh : 0;
+                double c = Math.cos(turn), sn = Math.sin(turn);
+                agrees = !jumps(vx - (jumpX + mx * c - my * sn), vy - (jumpY + mx * sn + my * c),
+                        vh - (jumpH + fh - jumpFh), maxTurn);
+            }
+            // one wrong frame does not end the long run of a moving robot; a second one does, also right after it
+            if (!agrees && jumpRun > 1 && !runStray && confirmed >= recoverFrames && (runMoved || moved(fx, fy, fh))) {
+                runStray = true;
+                return JUMP;
+            }
+            if (!agrees) {
+                runStray = false;
+                runFx = fx;
+                runFy = fy;
+                runFh = fh;
+                runMoved = false;
+            }
+            runMoved |= moved(fx, fy, fh);
+            int need = runMoved && confirmed >= recoverFrames ? MOVING_RECOVERY * recoverFrames : recoverFrames;
+            if (!(agrees && recoverFrames > 0 && jumpRun >= need)) {
                 jumpRun = agrees ? jumpRun + 1 : 1;
                 jumpX = vx;
                 jumpY = vy;
+                jumpH = vh;
+                jumpFx = fx;
+                jumpFy = fy;
+                jumpFh = fh;
                 return JUMP;
             }
+            recovered = true;
         }
         jumpRun = 0;
+        confirmed = recovered ? 0 : Math.min(confirmed + 1, recoverFrames);
 
         // 9. ACCEPTED: per-axis gain, then the correction at capture time added to the current pose
         double grow = 1 + Math.max(0, capture - corrBase) / 1e9;
@@ -784,9 +880,7 @@ public final class KineticPoseEstimator {
         double gy = gain(odoSy * odoSy * grow, stdY * stdY);
         double gh = gain(odoSh * odoSh * grow, stdH * stdH);
         double dx = gx * (vx - fx), dy = gy * (vy - fy), dh = gh * wrap(vh - fh);
-        ox += dx;
-        oy += dy;
-        oh = wrap(oh + dh);
+        offsetTo(wrap(oh + dh), rx[head], ry[head], fusedX(rx[head], ry[head]) + dx, fusedY(rx[head], ry[head]) + dy);
         cx += dx;
         cy += dy;
         ch += dh;
@@ -799,6 +893,33 @@ public final class KineticPoseEstimator {
         lastAccepted = capture;
         corrBase = capture;
         return ACCEPTED;
+    }
+
+    private double fusedX(double x, double y) {
+        return x * cosOh - y * sinOh + ox;
+    }
+
+    private double fusedY(double x, double y) {
+        return x * sinOh + y * cosOh + oy;
+    }
+
+    /** Sets the offset: headings turn by turn, and the odometry position (x, y) becomes the fused (toX, toY). */
+    private void offsetTo(double turn, double x, double y, double toX, double toY) {
+        oh = turn;
+        cosOh = Math.cos(turn);
+        sinOh = Math.sin(turn);
+        ox = toX - (x * cosOh - y * sinOh);
+        oy = toY - (x * sinOh + y * cosOh);
+    }
+
+    /** True when the fused pose left the place where the JUMP run started. */
+    private boolean moved(double fx, double fy, double fh) {
+        return Math.hypot(fx - runFx, fy - runFy) > STILL_IN || Math.abs(wrap(fh - runFh)) > STILL_RAD;
+    }
+
+    /** True when a difference is over maxJumpIn or maxTurn (radians); a limit of 0 is off. */
+    private boolean jumps(double dx, double dy, double dh, double maxTurn) {
+        return (maxJumpIn > 0 && Math.hypot(dx, dy) > maxJumpIn) || (maxTurn > 0 && Math.abs(wrap(dh)) > maxTurn);
     }
 
     /** The vision std dev factor for an average tag range: 1 + d^2 / kd. */
@@ -816,7 +937,8 @@ public final class KineticPoseEstimator {
     /**
      * APPLY: if the new odometry pose sits where the localizer would be after the team applied the last correction
      * (the whole offset, or only this loop's correction), the buffer moves by that amount and the offset shrinks by it,
-     * so the correction is not counted twice.
+     * so the correction is not counted twice. A jump that cannot be told from odometry noise counts as applied when the
+     * team clearly applied the corrections before it.
      */
     private void absorbApplied(double x, double y, double h, long t) {
         // two predictions of the pose now, times relative to the newest pose: linear from the last two poses (a), and
@@ -845,35 +967,50 @@ public final class KineticPoseEstimator {
             b[1] = l0 * ry[i0] + l1 * ry[i1] + l2 * ry[i2];
             b[2] = wrap(rh[i2] + l0 * wrap(rh[i0] - rh[i2]) + l1 * wrap(rh[i1] - rh[i2]));
         }
+        // the localizer after setPose drives where its new heading points: this loop's correction turns by ch about the
+        // newest pose (px, py), then moves by (cx, cy)
+        double px = rx[i2], py = ry[i2], fx = fusedX(px, py), fy = fusedY(px, py);
+        double c = Math.cos(ch), sn = Math.sin(ch);
+        double lx = px + cx - (px * c - py * sn), ly = py + cy - (px * sn + py * c);
         // the jump (new pose minus a prediction) must match the correction within APPLIED_TOLERANCE of its size
-        double full = poseDistance(ox, oy, oh), loop = poseDistance(cx, cy, ch);
-        double eFull = Math.min(poseDistance(x - a[0] - ox, y - a[1] - oy, h - a[2] - oh),
-                poseDistance(x - b[0] - ox, y - b[1] - oy, h - b[2] - oh));
-        double eLoop = Math.min(poseDistance(x - a[0] - cx, y - a[1] - cy, h - a[2] - ch),
-                poseDistance(x - b[0] - cx, y - b[1] - cy, h - b[2] - ch));
+        double full = poseDistance(fx - px, fy - py, oh), loop = poseDistance(cx, cy, ch);
+        double eFull = Math.min(poseDistance(x - fusedX(a[0], a[1]), y - fusedY(a[0], a[1]), h - a[2] - oh),
+                poseDistance(x - fusedX(b[0], b[1]), y - fusedY(b[0], b[1]), h - b[2] - oh));
+        double eLoop = Math.min(poseDistance(x - (a[0] * c - a[1] * sn + lx), y - (a[0] * sn + a[1] * c + ly),
+                h - a[2] - ch), poseDistance(x - (b[0] * c - b[1] * sn + lx), y - (b[0] * sn + b[1] * c + ly),
+                h - b[2] - ch));
         boolean fullFits = full >= APPLIED_MIN_IN && eFull <= APPLIED_TOLERANCE * full;
         boolean loopFits = loop >= APPLIED_MIN_IN && eLoop <= APPLIED_TOLERANCE * loop;
-        double sx, sy, sh;
+        double none = Math.min(poseDistance(x - a[0], y - a[1], h - a[2]), poseDistance(x - b[0], y - b[1], h - b[2]));
+        if (fullFits || loopFits) {
+            if (applied < 3) applied++;
+        } else if (loop >= APPLIED_MIN_IN && none <= APPLIED_TOLERANCE * loop) {
+            if (applied > -3) applied--; // no jump: the team did not apply this correction
+            return;
+        } else if (applied >= 2) { // lost in noise or a sharp start: a team that applies its corrections did so again
+            fullFits = eFull <= eLoop;
+            loopFits = !fullFits;
+        }
+        double sh;
         if (fullFits && (!loopFits || eFull <= eLoop)) {
-            sx = ox;
-            sy = oy;
+            c = cosOh;
+            sn = sinOh;
+            lx = ox;
+            ly = oy;
             sh = oh;
         } else if (loopFits) {
-            sx = cx;
-            sy = cy;
             sh = ch;
         } else {
             return;
         }
         for (int k = 0; k < size; k++) {
             int i = ((head - k) % rt.length + rt.length) % rt.length;
-            rx[i] += sx;
-            ry[i] += sy;
+            double x0 = rx[i], y0 = ry[i];
+            rx[i] = x0 * c - y0 * sn + lx;
+            ry[i] = x0 * sn + y0 * c + ly;
             rh[i] = wrap(rh[i] + sh);
         }
-        ox -= sx;
-        oy -= sy;
-        oh = wrap(oh - sh);
+        offsetTo(wrap(oh - sh), rx[head], ry[head], fx, fy); // the fused pose stays where it was
     }
 
     private static double poseDistance(double dx, double dy, double dh) {
@@ -928,7 +1065,7 @@ public final class KineticPoseEstimator {
     }
 
     private double fieldSize() {
-        return bounds ? 2 * halfWidthIn : DEFAULT_S;
+        return fieldSizeIn > 0 ? fieldSizeIn : bounds ? 2 * halfWidthIn : projectSizeIn;
     }
 
     private int oldest() {
@@ -1001,6 +1138,7 @@ public final class KineticPoseEstimator {
                 case 6: return minArea;
                 case 7: return minIntervalMs;
                 case 8: return multiTagScale;
+                case 10: return maxHeadingJumpDeg;
                 default: return kd;
             }
         }
@@ -1017,6 +1155,7 @@ public final class KineticPoseEstimator {
                 case 6: minArea(v); break;
                 case 7: minIntervalMs(v); break;
                 case 8: multiTagScale(v); break;
+                case 10: maxHeadingJumpDeg(v); break;
                 default: distanceScaleIn2(v); break;
             }
         }
