@@ -42,7 +42,7 @@ import java.util.Locale;
  * <p><b>The lift and the arm move at the same time</b>, also when they home (at START and in {@link #rehome()}). Nothing
  * here keeps them apart. If they can hit each other on your robot, enable only one of them until you have written your own
  * order. Homing runs in {@code Lift.update()} and {@code Arm.update()}, so an order in {@link #apply(State)} alone does
- * not change it.
+ * not change it. docs/TUNING.md has an example of an order.
  *
  * <p>The Auto Builder's named commands "intake", "score", "stow", and "eject" call the same states
  * ({@link #registerNamedCommands()}). A command none of whose mechanisms is enabled does nothing and logs one plain

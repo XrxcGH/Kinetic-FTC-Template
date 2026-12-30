@@ -71,7 +71,7 @@ Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mech
 
 The hub forgets how high the lift is when the robot restarts. So the first time you press START, the lift and the arm move slowly down until they reach their bottom stops. That is zero. Keep hands away when you press START. TeleOp keeps the zero from the Auto, so they usually do not home twice.
 
-**The lift and the arm move at the same time**: at START, at rehome, and with every button or auto command that moves both. The example code has no order between them, and it does not know whether they can hit each other. If they can touch on your robot, enable only one of them until you have written your own order. The goals are sent in `Superstructure.apply()`. Homing runs in `Lift.update()` and `Arm.update()`, so an order in `apply()` alone does not change what happens at START and at rehome.
+**The lift and the arm move at the same time**: at START, at rehome, and with every button or auto command that moves both. The example code has no order between them, and it does not know whether they can hit each other. If they can touch on your robot, enable only one of them until you have written your own order. The goals are sent in `Superstructure.apply()`. Homing runs in `Lift.update()` and `Arm.update()`, so an order in `apply()` alone does not change what happens at START and at rehome. [An example of an order](#an-order-for-the-lift-and-the-arm) is below.
 
 They home again when the old zero may be wrong:
 
@@ -98,6 +98,74 @@ To set its zero again in TeleOp, the turret must face forward and stand still. T
 - When the turret was switched off because its encoder did not count, repair the cable before you press. Each press starts it again, and with a dead encoder it can turn about 20 degrees farther each time.
 
 With `HAS_LIMIT_SWITCH`, the switch ends the homing. Without it, homing ends when the mechanism stands still. Homing fails after `HOME_TIMEOUT_S`, or after 1 second when neither the encoder nor the switch answers. The motor then stays off, and the Driver Station shows `Mechanism problem` with the reason.
+
+### An order for the lift and the arm
+
+This example is for a robot whose arm may swing out only while the lift is up. The arm homes first, then the lift. For SCORE, the lift goes up, and then the arm swings out. For STOW and INTAKE, the arm comes in, and then the lift goes down. If your robot needs another order, change the example, and test it again.
+
+1. Move `LiftArmOrder.java` from the test folder (`TeamCode/src/test/java/`, in the package of `Robot.java`) to the same package in `TeamCode/src/main/java/`. Its test, `LiftArmOrderTest.java`, stays where it is.
+2. In `Robot.java`, in the class `HardwareParts`, add this field:
+
+   ```java
+   private final LiftArmOrder order = new LiftArmOrder(20, 20);
+   ```
+
+3. In the same class, replace `return new Lift(hardwareMap);` and `return new Arm(hardwareMap);` with these two lines:
+
+   ```java
+   return order.lift(new Lift.LiftIOHardware(hardwareMap));
+   return order.arm(new Arm.ArmIOHardware(hardwareMap));
+   ```
+
+4. Measure the two numbers on your robot. With the arm below the first one (degrees), the lift must move freely. It must be a few degrees more than `Arm.STOW_DEG` and `Arm.INTAKE_DEG`. With the lift above the second one (inches), the arm must swing freely. It must be less than `Lift.SCORE_IN`.
+5. Enable both (with only one enabled, nothing waits), and test START, SCORE, STOW, and rehome with the lift low, hands away, and one person ready to press STOP.
+
+The lift then runs this instead of its own `update()`:
+
+```java
+public void update() {
+    liftUp = false; // also when the lift's code fails below
+    if (armIn && homeLater) {
+        homeLater = false;
+        super.stop(); // forgets the height it held
+        super.rehome();
+    }
+    if (armIn && wanted != null && setpoint() != wanted) super.goTo(wanted);
+    boolean homed = isHomed();
+    if (homed) homing = false;
+    else if (armIn) homing = true;
+    if (homed || homing) super.update();
+    else super.stop(); // it waits for the arm. Never just skip update(): the motor would keep its last power
+    liftUp = homed && isHomed() && setpoint() == Setpoint.SCORE && position() > liftUpIn;
+}
+```
+
+And the arm runs this. `allowed()` is the goal that was asked for, but it is STOW instead of SCORE while the lift is not up:
+
+```java
+public void update() {
+    armIn = false; // also when the arm's code fails below
+    if (wanted != null && setpoint() != allowed()) super.goTo(allowed());
+    super.update();
+    boolean known = isHomed() && !Double.isNaN(inputs().positionTicks);
+    armIn = known && position() < armInDeg && control().velocity() < 10; // not on its way out
+}
+```
+
+Keep these rules when you write your own:
+
+- **Never just skip `update()`. Call `stop()` instead.** A motor keeps the last power it got, and the encoder watch runs in `update()`. In our simulation, an arm whose `update()` was skipped after a lift fault pushed on its top stop until IDLE.
+- **A mechanism that still waits is not at its target.** Otherwise SCORE sees the arm at its old goal and lets go of the piece while the arm is still down. That is why the example has its own `atTarget()`.
+- **Ask whether the arm is below a safe angle, not whether it is at its target.** Friction can hold the arm just outside its tolerance. The lift would then never come down.
+
+When something fails:
+
+- When the lift loses its zero or is switched off, the arm comes in. A lift that can home again then does so, and both go on to their goals.
+- When the arm is switched off, nobody knows where it is. The lift then holds its height, also after STOW. A lift that has not homed yet gets no power. Repair the arm, then rehome.
+- The order trusts the encoders. While the lift's hub does not answer (`Hub problem`), a raised lift can sink with the arm out. An encoder that counts wrong can show a wrong angle or height.
+- At START nobody knows how high the lift is. When the arm is out and the lift is down, the arm still swings in. So start with both down.
+
+This was tested in a simulation with friction, not on a real robot.
 
 ### When a mechanism switches itself off
 
