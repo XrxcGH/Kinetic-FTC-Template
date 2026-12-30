@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.auto.KineticCommand;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -51,26 +52,36 @@ public class TurretControllerTest {
 
     private TestClock clock;
     private FakeTurretIO io;
-    private double forwardDeg;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
         Turret.forgetZero();
-        forwardDeg = RobotConstants.Mechanisms.Turret.FORWARD_DEG;
+        constants.install();
         io = new FakeTurretIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Turret.FORWARD_DEG = forwardDeg;
         Turret.forgetZero();
         TestClock.uninstall();
+        constants.restore();
     }
 
     private void step(Turret turret) {
         clock.advance(DT);
         turret.update();
+    }
+
+    /** Moves the turret there in steps it can really make, one loop each. */
+    private void moveTo(Turret turret, double deg) {
+        double end = ticks(deg);
+        double step = ticks(8);
+        while (io.positionTicks != end) {
+            io.positionTicks += Math.max(-step, Math.min(step, end - io.positionTicks));
+            step(turret);
+        }
     }
 
     private double ticks(double deg) {
@@ -84,6 +95,10 @@ public class TurretControllerTest {
         step(first);
         assertEquals(0, first.position(), EPS);
 
+        for (double deg = 5; deg <= 30; deg += 5) {
+            io.positionTicks = 900 + ticks(deg);
+            step(first);
+        }
         FakeTurretIO teleOp = new FakeTurretIO();
         teleOp.positionTicks = 900 + ticks(30);
         Turret second = new Turret(teleOp);
@@ -119,15 +134,13 @@ public class TurretControllerTest {
         step(turret);
         assertEquals("capped at MAX_POWER", RobotConstants.Mechanisms.Turret.MAX_POWER, io.power, EPS);
 
-        io.positionTicks = ticks(RobotConstants.Mechanisms.Turret.MAX_DEG + 1);
-        step(turret);
+        moveTo(turret, RobotConstants.Mechanisms.Turret.MAX_DEG + 1);
         assertEquals("no further counterclockwise past MAX_DEG", 0, io.power, EPS);
         turret.manual(-0.3);
         step(turret);
         assertEquals("back toward the middle is allowed", -0.3, io.power, EPS);
 
-        io.positionTicks = ticks(RobotConstants.Mechanisms.Turret.MIN_DEG - 1);
-        step(turret);
+        moveTo(turret, RobotConstants.Mechanisms.Turret.MIN_DEG - 1);
         assertEquals("no further clockwise past MIN_DEG", 0, io.power, EPS);
         assertFalse("manual power holds no angle", turret.atTarget());
     }
@@ -152,7 +165,7 @@ public class TurretControllerTest {
         step(turret);
         assertFalse(turret.atTarget());
         assertTrue("turning counterclockwise", io.power > 0);
-        io.positionTicks = ticks(60);
+        moveTo(turret, 60);
         for (int i = 0; i < 100; i++) step(turret);
         assertTrue(turret.atTarget());
         io.positionTicks = ticks(60 + 3 * RobotConstants.Mechanisms.Turret.TOLERANCE_DEG);
@@ -164,7 +177,7 @@ public class TurretControllerTest {
     public void aNewAimIsNotAtTargetOnTheLastTurn() {
         Turret turret = new Turret(io);
         turret.aim(60);
-        io.positionTicks = ticks(60);
+        moveTo(turret, 60);
         for (int i = 0; i < 100; i++) step(turret);
         assertTrue(turret.atTarget());
         // the auto runner calls initialize() and isFinished() in the same loop, before the turret's update()

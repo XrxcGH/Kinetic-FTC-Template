@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.util;
 
 import com.kinetic.auto.KineticClock;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
@@ -30,12 +31,6 @@ public final class GamepadEdges {
         boolean isDown(Button button);
     }
 
-    private static final KineticClock SYSTEM_CLOCK = new KineticClock() {
-        @Override
-        public double nowS() {
-            return System.nanoTime() * 1e-9;
-        }
-    };
     /** Button.values() allocates a new array on every call, so it is read once. */
     private static final Button[] BUTTONS = Button.values();
 
@@ -44,12 +39,15 @@ public final class GamepadEdges {
     private final boolean[] down = new boolean[BUTTONS.length];
     private final boolean[] wasDown = new boolean[BUTTONS.length];
     private final double[] downSinceS = new double[BUTTONS.length];
+    /** Whether the button went down while this class watched (not while the OpMode started). */
+    private final boolean[] pressSeen = new boolean[BUTTONS.length];
     private double updatedAtS;
+    private double updateBeforeS;
     private boolean primed;
 
-    /** Edges of an SDK gamepad ({@code gamepad1} or {@code gamepad2}), on the system clock. */
+    /** Edges of an SDK gamepad ({@code gamepad1} or {@code gamepad2}), on Kinetic's clock, like the mechanisms. */
     public GamepadEdges(final Gamepad gamepad) {
-        this(gamepadSource(gamepad), SYSTEM_CLOCK);
+        this(gamepadSource(gamepad), KineticCommands::nowS);
     }
 
     /** Edges of any source, with a clock in seconds for {@link #heldSeconds(Button)} (tests pass fakes). */
@@ -125,7 +123,9 @@ public final class GamepadEdges {
             if (d && (!primed || !down[i])) downSinceS[i] = now;
             wasDown[i] = primed ? down[i] : d;
             down[i] = d;
+            pressSeen[i] = d && (pressSeen[i] || !wasDown[i]);
         }
+        updateBeforeS = updatedAtS;
         updatedAtS = now;
         primed = true;
     }
@@ -137,6 +137,7 @@ public final class GamepadEdges {
             down[i] = false;
             wasDown[i] = false;
             downSinceS[i] = 0;
+            pressSeen[i] = false;
         }
         updatedAtS = 0;
     }
@@ -170,6 +171,16 @@ public final class GamepadEdges {
     /** True while {@code button} has been down for at least {@code seconds} (a long press). */
     public boolean heldFor(Button button, double seconds) {
         return held(button) && heldSeconds(button) >= seconds;
+    }
+
+    /**
+     * True on the one update where {@code button} has been down for {@code seconds}: for an action that a short, accidental
+     * press must not start. A button that was already down when the OpMode started does not count.
+     */
+    public boolean longPressed(Button button, double seconds) {
+        int i = index(button);
+        return i >= 0 && pressSeen[i] && updatedAtS - downSinceS[i] >= seconds
+                && updateBeforeS - downSinceS[i] < seconds;
     }
 
     private static int index(Button button) {

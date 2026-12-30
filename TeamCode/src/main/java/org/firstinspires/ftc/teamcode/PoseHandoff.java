@@ -3,8 +3,8 @@ package org.firstinspires.ftc.teamcode;
 /**
  * Carries the robot's pose from the end of the Auto to the start of TeleOp, so field-centric "forward" and the pose
  * are right from TeleOp's first loop. The Auto saves the localizer's pose when it stops ({@code AutoMain.onStop()});
- * TeleOp takes it during INIT and, when it is fresh, sets it at START ({@code TeleOpMain}). Without a fresh pose
- * (TeleOp alone, or a long wait after the Auto), TeleOp makes the robot's heading at START "forward" instead, as the
+ * TeleOp reads it at INIT and, when it is fresh, sets it as soon as the sensor is ready ({@code TeleOpMain}). Without a
+ * fresh pose (TeleOp alone, or a long wait after the Auto), TeleOp makes the robot's heading at START "forward" instead, as the
  * driver's reset heading button does.
  *
  * <p>A static field, not a file: it lasts as long as the Robot Controller app, which runs both OpModes of a match, and
@@ -40,9 +40,20 @@ public final class PoseHandoff {
     }
 
     /**
-     * Takes the saved pose once: writes {x, y, headingRad} into {@code out[0..2]} and returns true when one was saved
-     * at most {@link #MAX_AGE_S} seconds before {@code nowS}; else returns false and leaves {@code out} alone. Either
-     * way the saved pose is forgotten, so a later TeleOp never reuses it.
+     * The robot was moved during an INIT that ended without START: keeps its pose now for the next INIT, as old as before.
+     * Does nothing when no pose is saved.
+     */
+    public static void moved(double x, double y, double headingRad) {
+        synchronized (LOCK) {
+            if (saved) save(x, y, headingRad, savedAtS);
+        }
+    }
+
+    /**
+     * Writes the saved pose {x, y, headingRad} into {@code out[0..2]} and returns true when one was saved at most
+     * {@link #MAX_AGE_S} seconds before {@code nowS}; else forgets it, returns false, and leaves {@code out} alone. A
+     * fresh pose stays saved until {@link #clear()}, so a driver can press INIT twice. TeleOp clears it at START, so a
+     * later TeleOp never reuses it.
      */
     public static boolean take(double nowS, double[] out) {
         synchronized (LOCK) {
@@ -53,12 +64,12 @@ public final class PoseHandoff {
                 out[1] = savedY;
                 out[2] = savedHeadingRad;
             }
-            saved = false;
+            saved &= fresh;
             return fresh;
         }
     }
 
-    /** Forgets the saved pose (an Auto that stopped before START). */
+    /** Forgets the saved pose: a TeleOp that starts, or an Auto that never started one. */
     public static void clear() {
         synchronized (LOCK) {
             saved = false;

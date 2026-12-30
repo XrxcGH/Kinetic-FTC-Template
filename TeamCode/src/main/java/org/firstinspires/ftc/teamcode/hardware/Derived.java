@@ -28,7 +28,7 @@ public final class Derived {
     private static final double DEG_PER_TURN = 360;
     /**
      * cos 45 deg, the X layout's wheel angle: each wheel sits on the diagonal of a square, so it moves cos 45 deg of
-     * the chassis motion along either axis (design 2.4, KR 5). Written as 1 / |(1, 1)| so no new literal enters.
+     * the chassis motion along either axis. Written as 1 / |(1, 1)| so no new literal enters.
      */
     private static final double X_WHEEL_COS = 1 / Math.hypot(1, 1);
 

@@ -11,6 +11,7 @@ import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.RobotState;
+import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 import org.firstinspires.ftc.teamcode.Superstructure;
 
 import java.util.Locale;
@@ -31,6 +32,11 @@ import java.util.Locale;
  *       mechanism moves before START), and the INIT report (the Setup section and each device's status), or the list of
  *       hardware problems that stopped INIT.</li>
  *   <li>{@link #onUpdate()}: {@link Robot#update()} every loop after START.</li>
+ *   <li>A sensor that drops out: the localizer's pose becomes "not a number", on which the library stops the drive and
+ *       ends the auto with an error. The Driver Station says why. It does not start driving again by itself. The flywheel
+ *       and the intake stop, and a raised lift holds its height ({@link Superstructure#holdStill()}).</li>
+ *   <li>An exception in the robot's code: the drive and the mechanisms stop and stay off, and the Driver Station shows
+ *       the exception. (An exception in one mechanism's code switches only that mechanism off.)</li>
  *   <li>{@link #onStop()}: saves the pose for TeleOp ({@link PoseHandoff}), then {@link Robot#stop()} after the auto
  *       stops (mechanisms, camera, and light).</li>
  * </ul>
@@ -46,10 +52,13 @@ import java.util.Locale;
  * ({@link RobotState#alliance} reads it). Without a pick, the auto is {@code DEFAULT_AUTO} (empty: the first auto by
  * name).
  *
+ * <p>When the Auto ends, the Driver Station selects "TeleOp" by itself ({@code preselectTeleOp}, which must be the name in
+ * TeleOpMain's annotation). The drivers still press INIT and START.
+ *
  * <p>Your own INIT or stop work goes in {@link #onInitLoop()} or {@link #onStop()}, the two protected hooks
  * {@link KineticAutoOpMode} calls; keep the calls already there.
  */
-@Autonomous(name = "Auto")
+@Autonomous(name = "Auto", preselectTeleOp = "TeleOp")
 public class AutoMain extends KineticAutoOpMode {
     /** The library's alliance chooser topic (KineticAuto publishes "Auto/Alliance" with these options). */
     static final String ALLIANCE_CHOOSER = "Auto/Alliance";
@@ -57,9 +66,18 @@ public class AutoMain extends KineticAutoOpMode {
     static final String[] ALLIANCES = {"Red", "Blue"};
 
     private Robot robot;
+    private GamepadEdges operator;
     private boolean started;
     /** Why the robot could not be built (the hardware problems that stop INIT), shown every INIT loop; else null. */
     private String initProblem;
+    /** Why the auto to run without a pick is not the one the team named; else null. */
+    private String defaultAutoProblem;
+    /** True once the mechanisms were told to hold still because the auto ended with an error. */
+    private boolean holding;
+    /** True once the pose was lost after START. A sensor that answers again does not know how the robot moved meanwhile. */
+    private boolean poseLost;
+    /** The exception that stopped the robot after START, shown every loop; else null. */
+    private String codeProblem;
 
     /**
      * The robot, built the first time the library asks for a part (in init()). When that build failed, later calls
@@ -75,6 +93,11 @@ public class AutoMain extends KineticAutoOpMode {
                 throw e;
             }
         }
+        return robot;
+    }
+
+    /** The robot as built, or null; for the unit tests. */
+    Robot builtRobot() {
         return robot;
     }
 
@@ -94,14 +117,24 @@ public class AutoMain extends KineticAutoOpMode {
         options.allianceChooser = true;
         options.defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
         options.defaultAlliance = RobotConstants.Field.ALLIANCE == RobotConstants.Alliance.BLUE ? "blue" : "red";
-        seedChoosers(options.chooserTopic, ALLIANCE_CHOOSER, KineticAuto.autos(), KineticAuto.project().allianceFlip);
+        String[] autos = KineticAuto.autos();
+        defaultAutoProblem = defaultAutoProblem(RobotConstants.Auto.DEFAULT_AUTO, autos);
+        seedChoosers(options.chooserTopic, ALLIANCE_CHOOSER, autos, KineticAuto.project().allianceFlip);
     }
 
     @Override
     protected void onInitLoop() {
         if (robot != null) {
+            // gamepad 1 picks the auto, so the turret's button is on gamepad 2 here, also when one person operates
+            if (operator == null) operator = new GamepadEdges(gamepad2);
             robot.update();
-            TeleOpMain.addInitReport(telemetry, robot);
+            operator.update();
+            TeleOpMain.zeroTurret(operator, robot);
+            if (robot.localizer().poseLost()) {
+                telemetry.addLine("WAIT with START: the position sensor is not ready yet. Keep the robot still.");
+            }
+            if (defaultAutoProblem != null) telemetry.addLine(defaultAutoProblem);
+            TeleOpMain.addInitReport(telemetry, robot, 2);
         } else if (initProblem != null) {
             telemetry.addLine(initProblem);
         }
@@ -110,28 +143,57 @@ public class AutoMain extends KineticAutoOpMode {
     @Override
     protected void onUpdate() {
         Robot r = robot();
+        if (codeProblem != null) {
+            telemetry.addLine(codeProblem);
+            return;
+        }
+        try {
+            updateRobot(r);
+        } catch (RuntimeException e) {
+            // the library would only report it and drive on, with every motor at its last power
+            codeProblem = "The robot's code failed, so the auto stopped the robot: " + e;
+            KineticAuto.stop();
+            r.stop();
+            throw e; // the library shows it and writes it to the log
+        }
+    }
+
+    private void updateRobot(Robot r) {
         if (!started) {
             started = true;
             r.start(RobotState.Mode.AUTO);
         }
         r.update();
+        poseLost |= r.localizer().poseLost();
+        if (!holding && (poseLost || KineticAuto.STATUS_ERROR.equals(KineticAuto.status()))) {
+            holding = true;
+            r.superstructure().holdStill();
+        }
+        if (r.startWaitS() > 0.05) {
+            telemetry.addLine(String.format(Locale.US, "The auto started %.1f s late: it waited for the position sensor.",
+                    r.startWaitS()));
+        }
         RobotState s = r.state();
         telemetry.addData("Pose", String.format(Locale.US, "x %.1f in, y %.1f in, heading %.1f deg", s.x, s.y,
                 Math.toDegrees(s.headingRad)));
         telemetry.addData("Superstructure", s.superstructure);
+        TeleOpMain.addProblem(telemetry, r);
+        if (poseLost) {
+            telemetry.addLine("The robot does not know where it is, so the auto stopped the drive. "
+                    + "The mechanisms hold still.");
+        }
         telemetry.addData("Localizer", r.localizer().status());
     }
 
     @Override
     protected void onStop() {
-        if (robot == null) return;
-        if (started) {
+        if (started && robot.startPoseSet() && codeProblem == null && !poseLost) {
             RobotState s = robot.state();
             PoseHandoff.save(s.x, s.y, s.headingRad, KineticCommands.nowS());
         } else {
-            PoseHandoff.clear(); // stopped in INIT: no pose for TeleOp
+            PoseHandoff.clear(); // no auto started, or the pose cannot be trusted: no pose for TeleOp
         }
-        robot.stop();
+        if (robot != null) robot.stop();
     }
 
     /**
@@ -153,6 +215,13 @@ public class AutoMain extends KineticAutoOpMode {
                     : RobotConstants.Field.ALLIANCE == RobotConstants.Alliance.BLUE;
             Kinetic.chooser(allianceChooser, ALLIANCES, blue ? ALLIANCES[1] : ALLIANCES[0]);
         }
+    }
+
+    /** The warning for a default auto that is not on the robot; null when it is there, or when none is named. */
+    static String defaultAutoProblem(String auto, String[] autos) {
+        if (auto == null || auto.isEmpty() || contains(autos, auto)) return null;
+        return "WARNING: Auto.DEFAULT_AUTO is \"" + auto + "\", but no auto on the robot has that name. Pick an auto: "
+                + "without one, START runs nothing.";
     }
 
     private static boolean contains(String[] names, String name) {

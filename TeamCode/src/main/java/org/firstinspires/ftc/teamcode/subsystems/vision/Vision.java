@@ -3,7 +3,9 @@ package org.firstinspires.ftc.teamcode.subsystems.vision;
 import com.kinetic.Kinetic;
 import com.kinetic.KineticPoseEstimator;
 import com.kinetic.KineticVision;
+import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticFrames;
+import com.kinetic.auto.KineticProject;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
@@ -17,7 +19,7 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
  *
  * <pre>
  *   Localizer localizer = Localizers.create(hardwareMap);
- *   Vision vision = Vision.create(hardwareMap, localizer);  // once, at INIT
+ *   Vision vision = Vision.create(hardwareMap, RobotConstants.Vision.BACKEND, localizer);  // once, at INIT
  *   // every loop, in this order:
  *   localizer.update();   // applies a correction vision handed over last loop (pose fusion on)
  *   vision.update();      // reads the camera, feeds the estimator, hands over a correction
@@ -37,12 +39,13 @@ import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
  * pose goes in with {@code addVision}, which accepts it or names the reason it was refused (stale, a jump, too far,
  * and so on). The estimator runs in SHADOW by default: the fused pose is published as "Field/Fused" for the app to
  * compare with odometry, and the localizer is never moved. With {@code RobotConstants.Vision.FUSION_ENABLED} true it
- * runs in APPLY, and each accepted correction is handed to the localizer's {@link VisionCorrection}
- * ({@link VisionCorrection#addCorrection}), which applies it at the localizer's next update: one correction path. The
+ * runs in APPLY, and after each accepted camera pose the whole fused pose is handed to the localizer's
+ * {@link VisionCorrection} ({@link VisionCorrection#writeBack}), which applies it at the localizer's next update: one
+ * correction path. The
  * trust settings are read every loop, so they can be tuned while running: odometry trust from
  * {@code FUSION_ODOMETRY_XY_STD_DEV_IN} and {@code FUSION_ODOMETRY_HEADING_STD_DEV_DEG}, vision trust from
- * {@code FUSION_XY_STD_DEV_IN} and {@code FUSION_HEADING_STD_DEV_DEG}, and the frame age limit from
- * {@code MAX_FRAME_AGE_MS}.
+ * {@code FUSION_XY_STD_DEV_IN} and {@code FUSION_HEADING_STD_DEV_DEG} (only for a heading that the camera measured), and
+ * the frame age limit from {@code MAX_FRAME_AGE_MS}.
  *
  * <p>Publishes through {@code Kinetic.vision("Vision")}: valid, tx, ty, ta, tags, tagCount, the robot pose
  * ("Field/Vision", FTC frame), stdDevs, captureAgeMs, latencyMs, pipeline, and status; and through the estimator
@@ -58,6 +61,20 @@ public final class Vision {
     public static final String LIMELIGHT = "limelight";
     /** The USB webcam backend id. */
     public static final String WEBCAM = "webcam";
+    /** The camera counts as failed after this long without an answer (nanoseconds). */
+    private static final long FAILED_AFTER_NANOS = 1000000000L;
+    /** A camera pose this far outside the field (inches) is wrong. Near a wall, a good one can be a few inches outside. */
+    private static final double FIELD_MARGIN_IN = 6;
+    /**
+     * For a heading that the camera did not measure: so little trust that it changes nothing. It is the robot's own
+     * heading, a little late, and would turn the pose in each turn of the robot.
+     */
+    private static final double NO_TRUST_DEG = 1e9;
+    /**
+     * A Limelight works out the position from the heading it was given. While the robot turns, that heading is late, and the
+     * position is wrong too: so its poses are not used in a faster turn than this (degrees per second).
+     */
+    private static final double LIMELIGHT_SPIN_DEG_PER_S = 30;
     /** Every backend id {@code RobotConstants.Vision.BACKEND} accepts. */
     public static final String[] BACKENDS = {LIMELIGHT, WEBCAM};
 
@@ -82,14 +99,21 @@ public final class Vision {
     private boolean fed;
     private boolean handedOver;
     private boolean errorLogged;
+    private boolean measuresHeading;
+    private final double fieldSizeIn = projectFieldSizeIn();
+    /** True while the camera does not answer, and since when. */
+    private boolean silent;
+    private long silentSinceNanos;
+    private boolean failed;
 
     // ------------------------------------------------------------------------------------------------ building
 
     /**
-     * The camera {@code RobotConstants.Vision.BACKEND} names, found in {@code hardwareMap}, fusing with
-     * {@code localizer} (null: the camera is only shown in the app). Call it once, at INIT.
+     * The camera {@code backend} names, found in {@code hardwareMap}, fusing with {@code localizer} (null: the camera is
+     * only shown in the app). Call it once, at INIT. Robot passes the backend its setup picked, so
+     * {@code RobotConstants.Vision.BACKEND} can be "auto" too.
      */
-    public static Vision create(final HardwareMap hardwareMap, Localizer localizer) {
+    public static Vision create(final HardwareMap hardwareMap, String backend, Localizer localizer) {
         return create(new Backends() {
             @Override
             public VisionIO limelight() {
@@ -100,7 +124,7 @@ public final class Vision {
             public VisionIO webcam() {
                 return new WebcamAprilTagVisionIO(hardwareMap);
             }
-        }, localizer);
+        }, backend, localizer);
     }
 
     /**
@@ -109,24 +133,31 @@ public final class Vision {
      * building the camera throws (a device missing from the active configuration); the last two log one line.
      */
     public static Vision create(Backends backends, Localizer localizer) {
+        return create(backends, RobotConstants.Vision.BACKEND, localizer);
+    }
+
+    private static Vision create(Backends backends, String b, Localizer localizer) {
         if (!RobotConstants.Vision.ENABLED) return new Vision("OFF");
-        String b = RobotConstants.Vision.BACKEND;
         boolean limelight = LIMELIGHT.equals(b);
         if (!limelight && !WEBCAM.equals(b)) {
             return off("Vision is off: RobotConstants.Vision.BACKEND is \"" + b + "\"; use limelight or webcam.");
         }
         VisionIO io;
+        String why = "";
         try {
             io = limelight ? backends.limelight() : backends.webcam();
         } catch (RuntimeException e) {
             io = null;
+            why = " (" + (e.getMessage() != null ? e.getMessage() : e.toString()) + ")";
         }
         if (io == null) {
             return off(limelight
-                    ? "Vision is off: no Limelight named \"" + RobotConstants.Hardware.LIMELIGHT
-                            + "\" in the active configuration (RobotConstants.Hardware.LIMELIGHT)."
-                    : "Vision is off: no webcam named \"" + RobotConstants.Hardware.WEBCAM
-                            + "\" in the active configuration (RobotConstants.Hardware.WEBCAM).");
+                    ? "Vision is off: the Limelight \"" + RobotConstants.Hardware.LIMELIGHT + "\" did not start" + why
+                            + ". Check its cable, and its name in the active configuration "
+                            + "(RobotConstants.Hardware.LIMELIGHT)."
+                    : "Vision is off: the webcam \"" + RobotConstants.Hardware.WEBCAM + "\" did not start" + why
+                            + ". Check its cable, and its name in the active configuration "
+                            + "(RobotConstants.Hardware.WEBCAM).");
         }
         return new Vision(io, b, localizer);
     }
@@ -147,6 +178,9 @@ public final class Vision {
         this.offStatus = null;
         // camera poses arrive in the frame VisionIO.Inputs.frame names (the FTC frame for both cameras)
         estimator = new KineticPoseEstimator(FUSED_NAME).visionFrame(inputs.frame);
+        // the same field size as the autos: with another one, a perfect camera pose would move the robot
+        estimator.fieldBounds(fieldSizeIn / 2, fieldSizeIn / 2, FIELD_MARGIN_IN);
+        if (LIMELIGHT.equals(backend)) estimator.maxSpinDegPerSec(LIMELIGHT_SPIN_DEG_PER_S);
         out = Kinetic.vision(NAME).inInches().poseDegrees(false).frame(inputs.frame);
     }
 
@@ -169,6 +203,15 @@ public final class Vision {
         return new Vision(line);
     }
 
+    /** The field size of the Auto Builder project, which the autos' poses use. */
+    private static double projectFieldSizeIn() {
+        try {
+            return KineticAuto.project().fieldSizeIn;
+        } catch (RuntimeException e) {
+            return KineticProject.DEFAULT_FIELD_SIZE_IN;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ setup
 
     /**
@@ -181,6 +224,14 @@ public final class Vision {
                 : KineticFrames.PEDRO);
         if (estimator != null) estimator.frame(frame);
         return this;
+    }
+
+    /**
+     * Makes the camera measure the robot's heading too, instead of taking it from the localizer (Vision check does this: its
+     * odometry starts at 0 wherever the robot faces). Only a Limelight makes a difference: a webcam always measures it.
+     */
+    public void measureHeading() {
+        measuresHeading = true;
     }
 
     /**
@@ -204,7 +255,7 @@ public final class Vision {
         handedOver = false;
         double[] pose = localizer == null ? null : localizer.pose();
         try {
-            if (pose != null) io.setRobotHeading(ftcHeadingDeg(pose[2]));
+            if (pose != null) io.setRobotHeading(measuresHeading ? Double.NaN : ftcHeadingDeg(pose[2]));
             io.updateInputs(inputs);
         } catch (RuntimeException e) {
             inputs.clearTarget();
@@ -216,6 +267,10 @@ public final class Vision {
                 Kinetic.log("warn", NAME, "Vision: the camera stopped answering (" + e + ").");
             }
         }
+        boolean answers = answers();
+        if (!answers && !silent) silentSinceNanos = nowNanos;
+        silent = !answers;
+        failed = silent && ("ERROR".equals(inputs.status) || nowNanos - silentSinceNanos >= FAILED_AFTER_NANOS);
         if (pose == null) return;
 
         // trust and mode, read every loop so they can be tuned while running
@@ -225,7 +280,7 @@ public final class Vision {
                 RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN,
                 Math.toRadians(RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG));
         estimator.visionStdDevs(RobotConstants.Vision.FUSION_XY_STD_DEV_IN, RobotConstants.Vision.FUSION_XY_STD_DEV_IN,
-                Math.toRadians(RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG));
+                Math.toRadians(inputs.headingMeasured ? RobotConstants.Vision.FUSION_HEADING_STD_DEV_DEG : NO_TRUST_DEG));
         estimator.maxAgeMs(RobotConstants.Vision.MAX_FRAME_AGE_MS);
 
         estimator.addOdometry(pose[0], pose[1], pose[2], nowNanos);
@@ -240,8 +295,8 @@ public final class Vision {
         if (RobotConstants.Vision.FUSION_ENABLED && estimator.correctedThisLoop()) {
             VisionCorrection correction = localizer.visionCorrection();
             if (correction != null) {
-                correction.addCorrection(estimator.correctionX(), estimator.correctionY(),
-                        estimator.correctionHeading());
+                // the whole fused pose, not the estimator's corrections: a pose that they are added to drifts
+                correction.writeBack(pose, estimator.x(), estimator.y(), estimator.heading());
                 handedOver = true;
             }
         }
@@ -250,7 +305,7 @@ public final class Vision {
     /** Sends this loop's readings and the fused pose to the Kinetic app. Call it once per loop, after update. */
     public void publish() {
         if (io == null) return;
-        if (inputs.valid) {
+        if (hasTarget()) {
             out.valid(true).tags(inputs.tagIds, inputs.tagIdCount).tagCount(inputs.tagCount);
             if (finite(inputs.txDeg) && finite(inputs.tyDeg)) out.target(inputs.txDeg, inputs.tyDeg, inputs.taPct);
             if (inputs.hasPose) {
@@ -305,14 +360,40 @@ public final class Vision {
         return inputs;
     }
 
-    /** True when the camera sees a tag this loop. */
+    /** False while the camera is unplugged, stopped, on another pipeline, or has sent no new frame for a second. */
+    private boolean answers() {
+        String s = inputs.status;
+        return !("STALE".equals(s) || "DISCONNECTED".equals(s) || "STOPPED".equals(s) || "ERROR".equals(s)
+                || "OTHER_PIPELINE".equals(s));
+    }
+
+    /** True when the camera reported an error, or did not answer for a second. */
+    public boolean failed() {
+        return failed;
+    }
+
+    /** True when the camera answers and sees a tag. */
     public boolean hasTarget() {
-        return io != null && inputs.valid;
+        return io != null && inputs.valid && answers();
     }
 
     /** True when this loop's camera result has a robot pose. */
     public boolean hasPose() {
-        return io != null && inputs.valid && inputs.hasPose;
+        return hasTarget() && inputs.hasPose;
+    }
+
+    /**
+     * The robot pose the camera measured, in the localizer's frame, so it can be compared with the odometry pose: writes
+     * {x, y, heading} (inches, radians) into {@code out}. False, with no change, when there is none.
+     */
+    public boolean poseLikeOdometry(double[] out) {
+        if (!hasPose()) return false;
+        double[] p = KineticFrames.convertPoint(inputs.frame, odometryFrame(), fieldSizeIn, inputs.x, inputs.y);
+        out[0] = p[0];
+        out[1] = p[1];
+        double deg = KineticFrames.convertRotation(inputs.frame, odometryFrame(), Math.toDegrees(inputs.headingRad));
+        out[2] = Math.toRadians(((deg + 180) % 360 + 360) % 360 - 180);
+        return true;
     }
 
     /**

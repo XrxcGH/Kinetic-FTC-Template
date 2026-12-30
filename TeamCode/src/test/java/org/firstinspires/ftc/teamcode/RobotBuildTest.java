@@ -8,8 +8,10 @@ import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.Topic;
 import com.qualcomm.hardware.motors.GoBILDA5202Series;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
 import org.firstinspires.ftc.teamcode.subsystems.drive.DriveIO;
@@ -41,22 +43,14 @@ import static org.junit.Assert.fail;
  * stays off, and the robot still runs; plus RobotState and the lights it drives.
  */
 public class RobotBuildTest {
-    private final boolean[] saved = new boolean[8];
+    private final ExampleConstants constants = new ExampleConstants();
     private final List<String> lines = new ArrayList<String>();
     private FakeRobotParts parts;
     private double now = 100;
 
     @Before
     public void setUp() {
-        saved[0] = RobotConstants.Mechanisms.Lift.ENABLED;
-        saved[1] = RobotConstants.Mechanisms.Arm.ENABLED;
-        saved[2] = RobotConstants.Mechanisms.Flywheel.ENABLED;
-        saved[3] = RobotConstants.Mechanisms.Turret.ENABLED;
-        saved[4] = RobotConstants.Mechanisms.Intake.ENABLED;
-        saved[5] = RobotConstants.Mechanisms.Claw.ENABLED;
-        saved[6] = RobotConstants.Vision.ENABLED;
-        saved[7] = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
-        enableAll(false);
+        constants.install();
         KineticCommands.setClock(new KineticClock() {
             @Override
             public double nowS() {
@@ -79,14 +73,7 @@ public class RobotBuildTest {
         Kinetic.setAlliance(null);
         KineticCore.get().setLogSink(null);
         KineticCommands.setClock(null);
-        RobotConstants.Mechanisms.Lift.ENABLED = saved[0];
-        RobotConstants.Mechanisms.Arm.ENABLED = saved[1];
-        RobotConstants.Mechanisms.Flywheel.ENABLED = saved[2];
-        RobotConstants.Mechanisms.Turret.ENABLED = saved[3];
-        RobotConstants.Mechanisms.Intake.ENABLED = saved[4];
-        RobotConstants.Mechanisms.Claw.ENABLED = saved[5];
-        RobotConstants.Vision.ENABLED = saved[6];
-        RobotConstants.Mechanisms.Intake.HAS_SENSOR = saved[7];
+        constants.restore();
         Lift.forgetZero();
         Arm.forgetZero();
         Turret.forgetZero();
@@ -107,9 +94,7 @@ public class RobotBuildTest {
     }
 
     @Test
-    public void theDefaultsBuildNoMechanism() {
-        assertFalse("the template ships with every mechanism off", saved[0] || saved[1] || saved[2] || saved[3]
-                || saved[4] || saved[5]);
+    public void withEveryMechanismOffNoneIsBuilt() {
         Robot r = new Robot(parts);
         assertTrue("a disabled mechanism is never built", parts.built.isEmpty());
         assertNull(r.lift());
@@ -157,7 +142,7 @@ public class RobotBuildTest {
         assertTrue(r.drive() instanceof MecanumDrive);
     }
 
-    /** A tank robot (design 8.3): the one project setting picks TankDrive, with or without the back pair. */
+    /** A tank robot: the one project setting picks TankDrive, with or without the back pair. */
     @Test
     public void aTankProjectBuildsTheTankDrive() {
         parts.project = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"tank\"}}");
@@ -185,7 +170,7 @@ public class RobotBuildTest {
         assertFalse("two motors: no back pair", ((TankDrive) r2.drive()).hasBackPair());
     }
 
-    /** An X-drive robot (design 8.3) builds MecanumDrive, with the TeleOp-only warning. */
+    /** An X-drive robot builds MecanumDrive, with the TeleOp-only warning. */
     @Test
     public void anXDriveProjectBuildsTheMecanumDrive() {
         parts.project = KineticProject.parse("{\"version\":1,\"robot\":{\"drivetrain\":\"xdrive\"}}");
@@ -214,7 +199,8 @@ public class RobotBuildTest {
         } catch (IllegalStateException e) {
             String m = e.getMessage();
             assertTrue(m, m.matches("(?s)\\d+ hardware problems stop INIT:\n.*"));
-            for (String name : new String[]{"frontLeft", "frontRight", "backLeft", "backRight"}) {
+            for (String name : new String[]{RobotConstants.Hardware.FRONT_LEFT, RobotConstants.Hardware.FRONT_RIGHT,
+                    RobotConstants.Hardware.BACK_LEFT, RobotConstants.Hardware.BACK_RIGHT}) {
                 assertTrue(m, m.contains("no motor named \"" + name + "\""));
             }
             assertEquals("the same list is logged", Arrays.asList("error: " + m), setupLog);
@@ -223,7 +209,7 @@ public class RobotBuildTest {
         assertTrue("no part was built", parts.built.isEmpty());
         assertTrue("no hub or sensor was touched", parts.events.isEmpty());
 
-        // the resolution is published before INIT stops, so the app still learns it (TEMPLATE-SPEC FB-L6)
+        // the resolution is published before INIT stops, so the app still learns it
         Topic type = KineticCore.get().topics().get("Setup/Localizer.TYPE");
         assertNotNull("Setup/Localizer.TYPE is published", type);
         assertEquals(RobotConstants.Localizer.TYPE, type.value());
@@ -275,6 +261,28 @@ public class RobotBuildTest {
         assertEquals("still one line", 1, lines.size());
     }
 
+    /** With ticks of 0 or less, a mechanism would push away from its goal. */
+    @Test
+    public void aMechanismWithImpossibleTicksStaysOffAndSaysWhy() {
+        for (double ticks : new double[]{0, -114.4, Double.NaN}) {
+            lines.clear();
+            enableAll(true);
+            RobotConstants.Mechanisms.Lift.TICKS_PER_IN = ticks;
+            RobotConstants.Mechanisms.Arm.TICKS_PER_DEG = ticks;
+            RobotConstants.Mechanisms.Flywheel.TICKS_PER_REV = ticks;
+            RobotConstants.Mechanisms.Turret.TICKS_PER_DEG = ticks;
+            Robot r = new Robot(parts);
+            assertEquals("Lift, Arm, Flywheel, Turret", r.offMechanisms());
+            assertNull(r.lift());
+            assertNotNull("the others work", r.intake());
+            assertEquals(4, r.offReasons().size());
+            String why = r.offReasons().get(0);
+            assertTrue(why, why.startsWith("Lift is off: Mechanisms.Lift.TICKS_PER_IN is " + ticks));
+            assertTrue(why, why.contains("Correct it in RobotConstants"));
+            assertTrue(r.fault());
+        }
+    }
+
     @Test
     public void twoMissingDevicesLogTwoLines() {
         enableAll(true);
@@ -302,6 +310,81 @@ public class RobotBuildTest {
         RobotConstants.Vision.ENABLED = false;
         Robot off = new Robot(parts);
         assertFalse("vision turned off on purpose is no fault", off.fault());
+    }
+
+    @Test
+    public void aLostPoseIsAFaultAndIsLoggedOnceAfterStart() {
+        Robot r = new Robot(parts);
+        update(r);
+        assertFalse(r.fault());
+        parts.localizer.lost = true;
+        update(r);
+        assertTrue(r.fault());
+        assertTrue("INIT shows it already", lines.isEmpty());
+        r.start(RobotState.Mode.TELEOP);
+        for (int i = 0; i < 5; i++) update(r);
+        assertEquals(lines.toString(), 1, lines.size());
+        assertTrue(lines.get(0), lines.get(0).startsWith("error: The robot does not know where it is. POSE LOST: "));
+        assertSame(LedSignals.Signal.FAULT, r.leds().shown());
+        parts.localizer.lost = false;
+        update(r);
+        assertFalse(r.fault());
+    }
+
+    @Test
+    public void aSilentHubIsLoggedOnce() {
+        Robot r = new Robot(parts);
+        r.start(RobotState.Mode.TELEOP);
+        update(r);
+        assertTrue(lines.toString(), lines.isEmpty());
+        parts.hubs[0].answers = false;
+        for (int i = 0; i < 5; i++) update(r);
+        assertEquals(lines.toString(), 1, lines.size());
+        assertTrue(lines.get(0), lines.get(0).startsWith("error: a fake hub does not answer"));
+    }
+
+    /** What a hub said in the last OpMode says nothing about the devices of the next one. */
+    @Test
+    public void theHubsAreForgottenWhenTheOpModeEnds() {
+        Robot r = new Robot(parts);
+        FakeHardwareMap hardware = new FakeHardwareMap();
+        hardware.motor("m");
+        HubReads.open(new HubReads("a silent hub", FakeHardwareMap.HUB, new HubReads.Source() {
+            @Override
+            public boolean read() {
+                return false;
+            }
+        }));
+        DcMotorEx motor = hardware.map.get(DcMotorEx.class, "m");
+        assertFalse(HubReads.of(motor).answers());
+        r.stop();
+        assertTrue(HubReads.of(motor).answers());
+    }
+
+    @Test
+    public void aCameraThatStopsAnsweringIsAFault() {
+        RobotConstants.Vision.ENABLED = true;
+        Robot r = new Robot(parts);
+        for (int i = 0; i < 100; i++) update(r);
+        assertFalse(r.fault());
+        parts.camera.status = "ERROR";
+        update(r);
+        assertTrue(r.vision().failed());
+        assertTrue(r.fault());
+    }
+
+    /** A pod that did not count in a short, slow move is not enough to stop an auto, but the log says it. */
+    @Test
+    public void theEndOfAnAutoWarnsAboutAPodThatDidNotCount() {
+        for (RobotState.Mode mode : new RobotState.Mode[]{RobotState.Mode.AUTO, RobotState.Mode.TELEOP}) {
+            lines.clear();
+            Robot r = new Robot(parts);
+            r.start(mode);
+            update(r);
+            parts.localizer.podWarning = "the left pod did not count";
+            r.stop();
+            assertEquals(lines.toString(), mode == RobotState.Mode.AUTO ? 1 : 0, lines.size());
+        }
     }
 
     @Test
@@ -353,7 +436,7 @@ public class RobotBuildTest {
         assertSame(Superstructure.State.INTAKE, s.superstructure);
         assertSame(LedSignals.Signal.INTAKING, r.leds().shown());
         parts.intakeIO.distanceCm = 0;
-        update(r);
+        for (int i = 0; i < 6; i++) update(r); // the intake reads its sensor only every 0.1 seconds
         assertEquals(1, s.heldCount);
         assertTrue(s.holdsPiece());
         assertSame("a held piece stows", Superstructure.State.STOW, s.superstructure);

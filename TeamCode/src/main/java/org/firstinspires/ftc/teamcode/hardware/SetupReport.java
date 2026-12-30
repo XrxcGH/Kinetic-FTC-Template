@@ -23,8 +23,8 @@ import java.util.List;
  *     info: Drive kV is 0 in kinetic.project.json; ...
  * </pre>
  * The problem lines are the drive's, the odometry's, vision's, and the gamepad bindings'. The mechanisms' rows (ticks,
- * kV seeds, and speeds) name each mechanism's motor selector, which has no constant yet, so they are left out until it
- * does. A device's status (for example the Pinpoint's) is not here: the device must be built first, so the OpModes add
+ * kV seeds, and speeds) are left out: RobotConstants has no motor choice for a mechanism, only its measured
+ * numbers. A device's status (for example the Pinpoint's) is not here: the device must be built first, so the OpModes add
  * a "Device status" section after the build.
  */
 public final class SetupReport {
@@ -33,6 +33,8 @@ public final class SetupReport {
     /** The first line. */
     public static final String HEADER = "Setup:";
     private static final String INDENT = "  ";
+    /** Where the project's values come from when kinetic.project.json is not on the robot. */
+    private static final String DEFAULT = "default";
 
     private final HardwareSelection selection;
     private final Inventory inventory;
@@ -131,7 +133,7 @@ public final class SetupReport {
 
     // ------------------------------------------------------------------------------------------------ lines
 
-    /** The parts whose problems the report shows (the mechanisms' wait for their motor selectors). */
+    /** The parts whose problems the report shows (a mechanism's reason shows on the Mechanisms off line). */
     private static boolean shown(HardwareValidation.Part part) {
         return part == HardwareValidation.Part.DRIVE || part == HardwareValidation.Part.ODOMETRY
                 || part == HardwareValidation.Part.VISION || part == HardwareValidation.Part.CONTROLS;
@@ -139,7 +141,7 @@ public final class SetupReport {
 
     private void addDrive(Derived d, HardwareSelection.Inputs in, List<String> out) {
         HardwareSelection.Choice<HardwareSelection.Drivetrain> dt = selection.drivetrain();
-        out.add(INDENT + "drivetrain: " + dt.raw + " (" + dt.source.label + ")");
+        out.add(INDENT + "drivetrain: " + dt.raw + " (" + (in.projectMissing ? DEFAULT : dt.source.label) + ")");
 
         HardwareSelection.Choice<HardwareSelection.MotorChoice> motor = selection.driveMotor();
         Derived.MotorFacts facts = d.driveMotor();
@@ -169,7 +171,7 @@ public final class SetupReport {
             }
         }
         if (usable(in.projectMaxWheelSpeedIn)) {
-            w.append(" (project: ").append(HardwareValidation.num(in.projectMaxWheelSpeedIn)).append(" in/s");
+            w.append(" (").append(in.projectMissing ? DEFAULT : "project").append(": ").append(HardwareValidation.num(in.projectMaxWheelSpeedIn)).append(" in/s");
             if (in.projectMaxWheelSpeedProvenance != null) w.append(", ").append(in.projectMaxWheelSpeedProvenance);
             w.append(')');
         }

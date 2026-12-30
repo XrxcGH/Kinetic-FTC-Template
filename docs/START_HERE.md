@@ -16,7 +16,7 @@ A first-time path from nothing to a robot that drives and runs an autonomous. Th
 | 10 | Run an auto | 15 min |
 | 11 | Drive in TeleOp | 10 min |
 
-About three hours in total, with a robot that has its drivetrain wired and a Control Hub that is configured.
+Three to four hours in total, with a robot that has its drivetrain wired and a Control Hub that is configured.
 
 ## 1. Install Android Studio and Kinetic
 
@@ -26,9 +26,11 @@ Install Kinetic from its [latest release](https://github.com/XrxcGH/Kinetic-Dash
 
 ## 2. Make your project
 
-In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name, your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
+In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name (use plain letters, digits, `-`, and `_`), your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
 
-To do it by hand instead, download or clone this repository, then edit three lines in `RobotConstants.Team`:
+On Windows, the whole path of the project folder must have only plain English letters: a folder like `Équipe` or a Windows user name with an accent makes the build stop with "Your project path contains non-ASCII characters". Use a short folder such as `C:\FTC` then.
+
+To do it by hand instead, press **Use this template** on GitHub or clone this repository, then edit three lines in `RobotConstants.Team`:
 
 | Constant | Placeholder | Put in |
 |---|---|---|
@@ -36,13 +38,13 @@ To do it by hand instead, download or clone this repository, then edit three lin
 | `NAME` | `"XXXX"` | Your team name. |
 | `ROBOT_NAME` | `"Robot"` | Your robot's name. |
 
-You also have to copy the Kinetic robot library into `TeamCode/src/main/java/com/kinetic`. Kinetic's Code & Deploy page does it with **Install Kinetic into this project**. Never edit the files in that folder: Kinetic replaces them when the library updates.
+The Kinetic robot library is already included, in `TeamCode/src/main/java/com/kinetic`. When your Kinetic app is newer, its Code & Deploy page offers **Update Kinetic in this project**. Never edit the files in that folder: Kinetic replaces them when the library updates.
 
 ## 3. Open it in Android Studio
 
 Open the project folder (the one that holds `gradlew` and `TeamCode`). Android Studio syncs Gradle, which downloads the FTC SDK the first time. When it finishes, build once with **Build > Make Project**.
 
-To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass before you change anything.
+To check the project on a laptop, with no robot, run the unit tests: `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows). They should all pass, now and after you changed the constants. Set `Team.NUMBER` first: while it is `00000`, the tests also check that the template is as it was shipped.
 
 ## 4. Name the hardware in the Driver Station configuration
 
@@ -52,21 +54,20 @@ If you would rather keep your own names, change the strings in `RobotConstants.H
 
 ## 5. Tell the code what your robot has
 
-Open `RobotConstants.java`. Each line below is one choice, and everything that follows from it is worked out for you.
+Open `RobotConstants.java`. Each line below is one choice, and the numbers that follow from it are worked out for you, except one: the top wheel speed the autos use is in `kinetic.project.json`. When you change the motor, the gear ratio, or the wheel here, change them in the Auto Builder too (Project settings, then the Robot tab). INIT warns when the two do not agree.
 
 | Constant | Set it to | Shipped value |
 |---|---|---|
 | `Setup.DRIVE_MOTOR` | The id of your drive gearmotor, from [Drive motor ids](HARDWARE.md#drive-motor-ids), or `sdk`, or `custom` | `gobilda-5203-312` |
 | `Setup.ODOMETRY_POD` | `gobilda-4bar` or `gobilda-swingarm`, or `custom` | `gobilda-4bar` |
-| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, `deadWheels2`, or, for a robot with no odometry sensor, [`driveEncoders`](HARDWARE.md#drive-encoders) | `pinpoint` |
+| `Localizer.TYPE` | `pinpoint`, `otos`, `deadWheels3`, `deadWheels2`, or, for a robot with no odometry sensor, [`driveEncoders`](HARDWARE.md#drive-encoders). `auto` takes [what is configured](HARDWARE.md#auto) | `pinpoint` |
 | `Drive.WHEEL_DIAMETER_IN` | Your drive wheel's diameter, measured | `4.094` |
 | `Drive.GEAR_RATIO` | Motor turns per wheel turn, for gearing outside the motor | `1.0` |
 
 Two choices are not in `RobotConstants`:
 
 - **The drivetrain.** The shipped drivetrain is mecanum. For a tank drive or an X-drive, open the Auto Builder, then Project settings, then the Robot tab, and change the drivetrain **Type**. That one setting writes `robot.drivetrain` and `holonomic` together in `kinetic.project.json`, which both the robot and the app read. By hand, set `robot.drivetrain` to `tank` in that file, and if it has a top-level `holonomic` line, set it to `false`. A tank drive needs only `frontLeft` and `frontRight` (and `backLeft` and `backRight` together, if it has four motors). An X-drive drives in TeleOp only: its autos plan as a mecanum drive.
-- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam` or `limelight`.
-
+- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam`, `limelight`, or [`auto`](HARDWARE.md#auto).
 
 Motor and encoder directions are checked later, by the Drive Tuning directions test in step 9.
 
@@ -86,11 +87,13 @@ The mechanisms' ticks fields (`Mechanisms.Lift.TICKS_PER_IN` and the others) are
 
 ## 6. Deploy
 
+> This template was tested with unit tests, simulated parts, and builds on a laptop, but not yet on a real Control Hub. For the first run, put the robot on blocks so its wheels are off the ground, keep hands away from everything that moves, and know where STOP is.
+
 Connect the Control Hub (a USB cable, or its Wi-Fi), then press Run in Android Studio, or use Kinetic's Code & Deploy page. The first deploy takes a few minutes.
 
 ## 7. Read the INIT report
 
-On the Driver Station, choose **TeleOp** or **Auto** and press INIT. The screen shows a Setup section: what the code decided from your choices. A real report looks like this:
+On the Driver Station, choose **TeleOp** or **Auto** and press INIT. The screen shows a Setup section: what the code decided from your choices. Here is an example report:
 
 ```
 Setup:
@@ -107,7 +110,7 @@ Device status:
 
 | Line | What it says |
 |---|---|
-| `drivetrain` | The drivetrain, and where it came from: `project` means `robot.drivetrain` in `kinetic.project.json`. |
+| `drivetrain` | The drivetrain, and where it came from: `project` means `robot.drivetrain` in `kinetic.project.json`, and `default` means that this file is not on the robot. |
 | `drive motor` | The `Setup.DRIVE_MOTOR` value, where it came from (`typed`), the source of its numbers (`datasheet` for a catalog id, `sdk` for the configured motor type), and the ticks per turn and free speed it gives. With `custom`, it shows the `Drive.TICKS_PER_REV` you typed. |
 | `wheel` | The wheel diameter you typed, the ticks per inch of wheel travel it gives with the gear ratio, and the top wheel speed. The part in parentheses is what `kinetic.project.json` holds for the top speed and how it got there (`estimated`, `datasheet`, `typed`, or `measured`). |
 | `odometry` | The localizer, and for a Pinpoint or dead wheels the pod resolution in use. `(SDK pod, field is 0)` means the number was derived. `(Localizer.PINPOINT_POD_TICKS_PER_MM, typed)` means your typed number is in use. |
@@ -124,7 +127,7 @@ Drive (mecanum): no motor named "backLeft". Configured motors: frontLeft, frontR
 Odometry (pinpoint): no goBILDA Pinpoint named "pinpoint". Configured odometry devices: none. Configure it, or set Localizer.TYPE to the odometry the robot has ("driveEncoders" when it has no odometry sensor).
 ```
 
-An error on the camera, the light, or a mechanism turns only that part off. TeleOp shows a `Mechanisms off` line that names what is off, and the Kinetic log has the reason.
+An error on the camera, the light, or a mechanism turns only that part off. The Driver Station shows a `Mechanisms off` line that names what is off, and at INIT the reason too.
 
 The report also goes to Kinetic. Each choice and each derived number is sent as a topic under `Setup/`, named for the constant it comes from:
 
@@ -140,19 +143,35 @@ The Tunables page shows what a `0` works out to, Drive Tuning checks its measure
 
 Join the robot's Wi-Fi network on the laptop, or plug in a USB cable, then open Kinetic. It connects by itself. If it does not, see [Troubleshooting](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/troubleshooting.md#kinetic-does-not-connect). Open the Dashboard page: Kinetic offers this project's dashboard layout (Setup, Autonomous, TeleOp, and Testing tabs). Use it, or keep your own.
 
+## Before anything moves
+
+From here on the robot moves by itself. Nobody has checked yet which way its motors turn, so expect it to go the wrong way.
+
+1. **Put the robot on blocks**, so that every drive wheel turns freely and touches nothing.
+2. **Clear the area.** Hands, hair, sleeves, and cables stay away from the wheels and from every mechanism. Everybody knows that the robot is about to move.
+3. **Leave the mechanisms off** (`ENABLED = false`) until the drive works. The lift and the arm move down by themselves at the first START.
+4. **One person holds the Driver Hub**, with a finger ready on the STOP button, and does nothing else. If anything looks wrong, that person presses STOP first and asks later.
+5. **Practice STOP once.** On blocks, INIT and START **TeleOp**, push the left stick a little, and press STOP while the wheels turn. They must stop at once.
+6. **Check the wheel directions on blocks**: the left stick forward turns every wheel forward. If one turns backward, flip its `Drive.*_DIRECTION` constant and deploy again. Flip only one constant at a time. If another wheel changes, or a wheel still turns backward after its flip, two motors are plugged into each other's ports. On a mecanum or an X-drive, then hold the left stick to the left: front left and back right must turn backward, and the other two forward. Then, on every drive, push the right stick to the left: the left wheels must turn backward, and the right wheels forward. If one of the two looks wrong, two motors are in each other's ports as well. In all these cases, put every motor on the port with its name, set all direction constants back, and start this step again.
+7. **With `driveEncoders`, check the encoder cables on blocks**, after step 6 and again whenever a drive cable was unplugged. INIT and START **TeleOp**, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The `Localizer` line on the Driver Station must show no error. If it says that an encoder `counts backward` or `does not count`, put every encoder cable on the same port number as its motor, and do this step again. If all cables are in the right ports: for `does not count`, try another encoder cable, then another motor, because the cable or the encoder is broken. For `counts backward`, that motor's two power wires are swapped: swap them back, and set its `Drive.*_DIRECTION` constant back too. Do not run an auto before this step passes: with two cables swapped, an auto on a diagonal path can drive up to 10 ft before it stops (an X-drive 17 ft).
+
+Only then put the robot on the floor, with clear floor on every side. The person at STOP stays there for steps 9 to 11.
+
 ## 9. Run Drive Tuning
 
 On Drive Tuning, pick **Kinetic starter template** as the drive library. It is offered when the project folder holds `kinetic.template.json`. Work through the tests in the order the page gives. Each result lands in `RobotConstants.java` or `kinetic.project.json` when you apply it, so the next deploy keeps it. [TUNING.md](TUNING.md) has the details for this template.
 
-Do this before the first auto. Until Drive Tuning has run, the project's drive kV is 0 and the follower falls back to speed divided by the top wheel speed. That drives, but it is only approximate.
+Do this before the first auto. Until Drive Tuning has run, the project's drive kV is 0 (a tank drive never uses it) and the follower falls back to speed divided by the top wheel speed. That drives, but it is only approximate.
 
 ## 10. Run an auto
 
-The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start, then press START. See [AUTOS.md](AUTOS.md).
+With `driveEncoders`, step 7 of [Before anything moves](#before-anything-moves) must have passed first.
+
+The template ships two autos in `TeamCode/src/main/assets/kinetic/autos`. On the Driver Station choose **Auto** and press INIT, then pick **Drive forward and park** in Kinetic's auto chooser (or leave it, since it comes first by name). Set the robot at the path's start. This auto drives 24 in, so keep people and things out of that way and well past its end. One person is ready to press STOP. Then press START. See [AUTOS.md](AUTOS.md). The two examples are tests, not match autos: see [Before you use one in a match](AUTOS.md#before-you-use-one-in-a-match).
 
 ## 11. Drive in TeleOp
 
-Choose **TeleOp**, INIT, then START. The driver's controls are in [CONTROLS.md](CONTROLS.md). Point the robot away from the drivers before START, or press the reset heading button, so field-centric forward is right.
+Choose **TeleOp**, INIT, then START, with clear floor and one person ready to press STOP. The driver's controls are in [CONTROLS.md](CONTROLS.md). Point the robot away from the drivers before START, or press the reset heading button, so field-centric forward is right.
 
 ## When something is wrong
 
@@ -162,5 +181,23 @@ Choose **TeleOp**, INIT, then START. The driver's controls are in [CONTROLS.md](
 | A wheel spins backward | The Drive Tuning directions test, or flip the matching `Drive.*_DIRECTION` constant. |
 | The robot drives crooked in an auto | Run Drive Tuning, or check `Localizer.PINPOINT_X_DIRECTION` and `PINPOINT_Y_DIRECTION`. |
 | An auto stops early, or `Localizer` shows an error | With `driveEncoders`, see [Drive encoders](HARDWARE.md#drive-encoders): an encoder cable, or the hub facings. |
+| The build stops with `could not open '...jvm.cfg'` or an error about `JAVA_HOME` | `JAVA_HOME` points to a Java that is gone. In a terminal, set it to Android Studio's own Java (its `jbr` folder) or to a JDK 17, then open a new terminal. |
+| A hub lost power, or the Driver Station shows `Hub problem` | Press STOP, and check the hub's power cable and data cable. After a loss of power, its encoders count from 0 again: lower the mechanisms, point the turret forward, and turn the whole robot off and on. **Restart Robot** is not enough. The code homes the lift and the arm again when it notices, but it can miss a restart close to zero: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). |
 | A device is not found | [HARDWARE.md](HARDWARE.md) and the Hardware page's Name check. |
 | Match day | [COMPETITION.md](COMPETITION.md). |
+
+### What the code cannot notice
+
+These numbers come from our simulation, not from a real robot. Watch for these cases yourself:
+
+| What can happen | What to do |
+|---|---|
+| A hub starts again between STOP and INIT, or between INIT and START. The code usually notices. In 1 or 2 of 100 cases (8 of 100 when a lift rests near its bottom), the lift or the arm keeps a wrong zero, up to 3.5 in or 37 degrees off. It then stops at the wrong height or angle. | Press STOP and put the mechanism in its start position. INIT and START TeleOp, and hold `OPERATOR_REHOME` for 1 second. INIT alone can keep the wrong zero. |
+| With `driveEncoders`, several encoder cables come loose at once. When three are loose, or two at opposite corners, about one auto in three does not stop (an X-drive with two loose: about half). With all four loose, none stops. The robot then drives on at up to full speed, 14 ft or more, and an X-drive 25 ft or more. | Press STOP when the robot leaves its path. Then check the encoder cables. |
+| With `driveEncoders`, one cable comes loose on a diagonal path. The auto can end in the wrong place without an error. | Check the cables on blocks, as in step 7 of [Before anything moves](#before-anything-moves), before the first auto and whenever a cable was unplugged. |
+| The encoder of an arm fails. In some cases the arm falls over its highest point before the code switches it off. | Keep people away from the arm. Press STOP when it moves past its goal, and check its encoder cable. |
+| An encoder count drifts or jumps, because its cable is damaged. The lift can push on its stop the whole time, and the arm can fall over. | Press STOP when a mechanism moves past its goal, and replace the cable. |
+| The turret's zero is set while it does not face forward. The turret then turns to wrong angles, and it can hit its end stop. | Point it forward before the first INIT, and check the `Turret` line. |
+| The intake jams. Its motor is not watched. | Press eject or STOP. |
+| The intake's distance sensor stops answering. `Held` stays 0 with a piece in the intake, INTAKE does not end by itself, and in STOW the rollers stop holding the piece after about 0.5 seconds. | Check the sensor's cable. Then turn the robot off and on, because the sensor may stay silent until then. |
+| The encoder of a turret fails while a driver turns it. It can reach its end stop and push there for up to 0.4 seconds. | Let go of the stick, and check its encoder cable. |

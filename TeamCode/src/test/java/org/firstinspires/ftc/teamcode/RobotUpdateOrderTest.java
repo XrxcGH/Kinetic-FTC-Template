@@ -19,17 +19,19 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Robot.update() on fakes: one clearBulkCache per hub before the first read, the localizer before vision before the
+ * Robot.update() on fakes: one read per hub before the first read, the localizer before vision before the
  * publishes, the mechanisms only after START, one Kinetic.loop() per update and last, setPose resetting vision with the
  * localizer (directly and through the drive the autos use), stop, and no allocation per loop.
  */
 public class RobotUpdateOrderTest {
     private static final String LOOP = "kinetic.loop";
 
+    private final ExampleConstants constants = new ExampleConstants();
     private boolean flywheelEnabled;
     private boolean intakeEnabled;
     private boolean visionEnabled;
@@ -39,6 +41,7 @@ public class RobotUpdateOrderTest {
 
     @Before
     public void setUp() {
+        constants.install();
         flywheelEnabled = RobotConstants.Mechanisms.Flywheel.ENABLED;
         intakeEnabled = RobotConstants.Mechanisms.Intake.ENABLED;
         visionEnabled = RobotConstants.Vision.ENABLED;
@@ -66,6 +69,7 @@ public class RobotUpdateOrderTest {
         Lift.forgetZero();
         Arm.forgetZero();
         Turret.forgetZero();
+        constants.restore();
     }
 
     private Robot robot() {
@@ -105,21 +109,21 @@ public class RobotUpdateOrderTest {
     // ------------------------------------------------------------------------------------------------ order
 
     @Test
-    public void eachHubIsClearedOnceBeforeTheFirstRead() {
+    public void eachHubIsReadOnceBeforeTheFirstSensor() {
         Robot r = started();
         assertEquals(2, r.hubCount());
         for (int loop = 0; loop < 3; loop++) {
             parts.events.clear();
             update(r);
             List<String> e = parts.events;
-            assertEquals("hub 0, once per loop", 1, parts.count("hub0.clearBulkCache"));
-            assertEquals("hub 1, once per loop", 1, parts.count("hub1.clearBulkCache"));
-            int clears = Math.max(e.indexOf("hub0.clearBulkCache"), e.indexOf("hub1.clearBulkCache"));
-            assertEquals("the clears come first", 1, clears);
+            assertEquals("hub 0, once per loop", 1, parts.count("hub0.readAll"));
+            assertEquals("hub 1, once per loop", 1, parts.count("hub1.readAll"));
+            int hubsRead = Math.max(e.indexOf("hub0.readAll"), e.indexOf("hub1.readAll"));
+            assertEquals("the hubs are read first", 1, hubsRead);
             for (int i = 0; i < e.size(); i++) {
                 String event = e.get(i);
                 if (event.endsWith(".read") || event.equals("localizer.update")) {
-                    assertTrue(event + " after the clears", i > clears);
+                    assertTrue(event + " after the hubs", i > hubsRead);
                 }
             }
         }
@@ -273,6 +277,36 @@ public class RobotUpdateOrderTest {
         assertEquals("the light goes off", 0, parts.light.position, 1e-9);
     }
 
+    @Test
+    public void aFailureInOnePartDoesNotKeepTheOthersRunning() {
+        Robot r = started();
+        r.superstructure().intake();
+        update(r);
+        parts.driveIO.failing = true;
+        parts.camera.failing = true;
+        try {
+            r.stop();
+        } catch (IllegalStateException expected) {
+            // the Driver Station shows it
+        }
+        assertEquals(0, parts.intakeIO.power, 1e-9);
+        assertTrue(parts.camera.stopped);
+        assertEquals("the light goes off", 0, parts.light.position, 1e-9);
+    }
+
+    @Test
+    public void onlyAnAutoWatchesThePodsWhileItDrives() {
+        Robot r = started();
+        r.drive().drive(1, 0, 0, false);
+        update(r);
+        assertNull("a driver may push a wall", parts.localizer.askedMotion);
+        r.start(RobotState.Mode.AUTO);
+        r.drive().drive(1, 0, 0, false);
+        update(r);
+        assertTrue(parts.localizer.askedMotion[0] > 20);
+        assertNull("no drive encoder counts", parts.localizer.measuredMotion);
+    }
+
     // ------------------------------------------------------------------------------------------------ allocation
 
     /**
@@ -292,6 +326,22 @@ public class RobotUpdateOrderTest {
         } catch (Exception e) {
             return -1;
         }
+    }
+
+    @Test
+    public void aSilentHubIsNamedAndLightsTheFaultLight() {
+        Robot r = started();
+        update(r);
+        assertEquals("", r.hubProblem());
+        assertFalse(r.fault());
+        parts.hubs[1].answers = false;
+        update(r);
+        assertTrue(r.hubProblem(), r.hubProblem().startsWith("a fake hub does not answer"));
+        assertTrue(r.fault());
+        parts.hubs[1].answers = true;
+        update(r);
+        assertEquals("", r.hubProblem());
+        assertFalse(r.fault());
     }
 
     /**

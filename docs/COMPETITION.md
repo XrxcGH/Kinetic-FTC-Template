@@ -27,7 +27,7 @@ TeleOp and Auto need nothing from Kinetic to run. The INIT report is Driver Stat
 
 1. Write the values you keep into the code. On the Tunables page, filter by **Saved on robot**, press **Write to code** for the ones you want, and **Revert** the rest. A value saved on the robot still applies in competition mode, so a forgotten one would surprise you. See [TUNING.md](TUNING.md#live-tuning).
 2. Save your autos to the project and deploy ([AUTOS.md](AUTOS.md#files)), so the code in Git is what runs.
-3. Run the pre-match self-check on the Test Day page ([TEST_DAY.md](TEST_DAY.md)), and fix anything it finds.
+3. Run the pre-match self-check, and fix anything it finds. It is a checklist of its own, not a part of [TEST_DAY.md](TEST_DAY.md): Kinetic's Test Day page makes it for you.
 4. Turn on competition mode on the robot and on every laptop the team brings.
 
 ### Turn it on
@@ -42,9 +42,10 @@ Before you leave the pit, INIT **Kinetic Competition Mode** again and check that
 
 ## At the field
 
+- After you turn the robot on, and before the first INIT, lower the lift and the arm, and point the turret forward: the first INIT makes that angle 0 degrees. During INIT, check the `Turret` line. A turret that starts at another angle turns to wrong angles for the whole match.
 - Pick the auto and alliance with gamepad 1 during INIT: D-pad down and up step through the autos, X picks blue, and B picks red. See [Picking an auto at the Driver Station](AUTOS.md#picking-an-auto-at-the-driver-station).
 - Read the `Auto` and `Alliance` lines on the Driver Station before the match starts.
-- Press INIT for **TeleOp** within the transition period after the Auto ends. The Auto's final pose carries over to TeleOp ([From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)).
+- When the Auto ends, the Driver Station selects **TeleOp** by itself. Check that it did, then press INIT within the transition period after the Auto ends. The Auto's final pose carries over to TeleOp ([From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)).
 - Keep the laptop off the robot's Wi-Fi network and unplugged from it during matches. Use the Driver Station for everything.
 
 ## After the event

@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.auto.KineticCommand;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -60,28 +61,21 @@ public class LiftControllerTest {
 
     private TestClock clock;
     private FakeLiftIO io;
-    private boolean hasLimit;
-    private double scoreIn;
-    private double maxIn;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
         Lift.forgetZero();
-        hasLimit = RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH;
-        scoreIn = RobotConstants.Mechanisms.Lift.SCORE_IN;
-        maxIn = RobotConstants.Mechanisms.Lift.MAX_IN;
-        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = true;
+        constants.install();
         io = new FakeLiftIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = hasLimit;
-        RobotConstants.Mechanisms.Lift.SCORE_IN = scoreIn;
-        RobotConstants.Mechanisms.Lift.MAX_IN = maxIn;
         Lift.forgetZero();
         TestClock.uninstall();
+        constants.restore();
     }
 
     private void step(Lift lift) {
@@ -98,6 +92,16 @@ public class LiftControllerTest {
         assertTrue(lift.isHomed());
         io.limitPressed = false;
         return lift;
+    }
+
+    /** Moves the lift there in steps it can really make, one loop each. */
+    private void moveTo(Lift lift, double inches) {
+        double end = ticks(inches);
+        double step = ticks(2);
+        while (io.positionTicks != end) {
+            io.positionTicks += Math.max(-step, Math.min(step, end - io.positionTicks));
+            step(lift);
+        }
     }
 
     private double ticks(double inches) {
@@ -121,9 +125,9 @@ public class LiftControllerTest {
         assertEquals("the motors stop at the switch", 0, io.power, EPS);
 
         io.limitPressed = false;
-        io.positionTicks = 120 + ticks(3);
+        io.positionTicks = 120 + ticks(1.5);
         step(lift);
-        assertEquals("zero is where the switch was pressed", 3, lift.position(), 1e-6);
+        assertEquals("zero is where the switch was pressed", 1.5, lift.position(), 1e-6);
     }
 
     @Test
@@ -176,7 +180,10 @@ public class LiftControllerTest {
     @Test
     public void zeroCarriesOverToTheNextLift() {
         Lift first = homedLift(250);
-        assertTrue(first.isHomed());
+        for (double in = 1; in <= 5; in++) {
+            io.positionTicks = 250 + ticks(in);
+            step(first);
+        }
         FakeLiftIO teleOp = new FakeLiftIO();
         teleOp.positionTicks = 250 + ticks(5);
         Lift second = new Lift(teleOp);
@@ -218,7 +225,7 @@ public class LiftControllerTest {
     @Test
     public void thePressedSwitchBlocksDownwardPower() {
         Lift lift = homedLift(0);
-        io.positionTicks = ticks(10);
+        moveTo(lift, 10);
         lift.goTo(0);
         for (int i = 0; i < 10; i++) step(lift);
         assertTrue("driving down toward 0", io.power < 0);
@@ -227,6 +234,7 @@ public class LiftControllerTest {
         assertEquals("never down while the switch is pressed", 0, io.power, EPS);
         lift.goTo(Lift.Setpoint.SCORE); // the profile first slows its downward move, then heads up
         for (int i = 0; i < 40; i++) {
+            if (io.power > 0) io.positionTicks += ticks(0.035); // the lift follows; standing still would switch it off
             step(lift);
             assertTrue("never down while the switch is pressed", io.power >= 0);
         }
@@ -251,7 +259,7 @@ public class LiftControllerTest {
         step(lift);
         assertFalse("the move has just started", lift.atTarget());
         assertFalse(lift.command(Lift.Setpoint.SCORE).isFinished());
-        io.positionTicks = ticks(RobotConstants.Mechanisms.Lift.SCORE_IN); // the lift gets there early
+        moveTo(lift, RobotConstants.Mechanisms.Lift.SCORE_IN); // the lift gets there early
         step(lift);
         assertFalse("at the goal, but the profile has not finished", lift.atTarget());
         for (int i = 0; i < 150; i++) step(lift);
@@ -267,7 +275,7 @@ public class LiftControllerTest {
     public void aNewCommandIsNotFinishedOnTheLastMovesAtTarget() {
         Lift lift = homedLift(0);
         lift.goTo(Lift.Setpoint.SCORE);
-        io.positionTicks = ticks(RobotConstants.Mechanisms.Lift.SCORE_IN);
+        moveTo(lift, RobotConstants.Mechanisms.Lift.SCORE_IN);
         for (int i = 0; i < 150; i++) step(lift);
         assertTrue(lift.atTarget());
         // the auto runner calls initialize() and isFinished() in the same loop, before the lift's update()

@@ -2,9 +2,13 @@
 
 A starter robot project for FIRST Tech Challenge, written in Java for Android Studio. It drives a mecanum, X-drive, or tank robot in TeleOp, runs autonomous routines you draw in the [Kinetic](https://github.com/XrxcGH/Kinetic-Dashboard) Auto Builder, and has example mechanisms you switch on one at a time. It builds and passes its unit tests out of the box, with placeholders for your team.
 
+> **What was tested:** unit tests, simulated sensors and mechanisms, and builds, all on a laptop. The template has not been tried on a real Control Hub or a real robot yet. Do every first run with the wheels off the ground and a hand on STOP.
+
 Everything you change is in one file, `RobotConstants.java`. One state machine, `Superstructure`, runs every mechanism, so drivers and autos ask for a job ("intake", "score") and do not move each mechanism themselves.
 
-**New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes about three hours from nothing to a robot that drives and runs an auto.
+**New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes three to four hours from nothing to a robot that drives and runs an auto.
+
+**Which copy to use:** Kinetic's **New project…** gives you the copy that fits your Kinetic app. By hand, press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
 
 ## Contents
 
@@ -17,6 +21,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 - [Adding or removing a mechanism](#adding-or-removing-a-mechanism)
 - [Dependencies](#dependencies)
 - [First-setup checklist](#first-setup-checklist)
+- [Updating your copy](#updating-your-copy)
 - [Moving to next season](#moving-to-next-season)
 - [Credits](#credits)
 
@@ -44,6 +49,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 | [docs/HARDWARE.md](docs/HARDWARE.md) | Naming devices in the Driver Station configuration. |
 | [docs/CONTROLS.md](docs/CONTROLS.md) | The gamepad buttons, and one gamepad for both jobs. |
 | [docs/TUNING.md](docs/TUNING.md) | Measuring the drivetrain and tuning the mechanisms. |
+| [docs/LIMITS.md](docs/LIMITS.md) | What the encoder and homing checks cannot see, in numbers. |
 | [docs/AUTOS.md](docs/AUTOS.md) | Autos, named commands, the alliance, and the Driver Station picker. |
 | [docs/TEST_DAY.md](docs/TEST_DAY.md) | A practice-session checklist the Kinetic Test Day page reads. |
 | [docs/COMPETITION.md](docs/COMPETITION.md) | Rules R704 and R904, and competition mode. |
@@ -78,6 +84,8 @@ TeamCode/libs/            the Kinetic test kit, used by the tests
 docs/                     the guides listed above
 ```
 
+In a project with its own Java package, the first folder has your package's name instead of `org/firstinspires/ftc/teamcode`.
+
 Kinetic copies its robot library into `com/kinetic` and replaces it when the library updates, so keep your own code outside that folder.
 
 ## The single constants file
@@ -93,9 +101,9 @@ Kinetic copies its robot library into `com/kinetic` and replaces it when the lib
 | `Localizer` | Which localizer, and its offsets, scalars, and directions. |
 | `Mechanisms` | One section for each example mechanism, each with an `ENABLED` switch. |
 | `Vision` | The camera, its position on the robot, and pose correction. |
-| `Field` | The field preset and the default alliance. |
+| `Field` | The default alliance. |
 | `Controls` | Deadbands and the buttons. |
-| `Auto` | The auto to run when nobody picks one. |
+| `Auto` | The auto to run when nobody picks one, and how long an auto waits for a command. |
 
 The follower's gains, the path limits, the robot's size, and the track width are not here. They are in `kinetic.project.json`, where the Auto Builder and Drive Tuning already read and write them.
 
@@ -112,6 +120,7 @@ Keep to the file's rules so Kinetic can write values back: one field per line, a
 | Distances are off | `Drive.WHEEL_DIAMETER_IN` and `Drive.GEAR_RATIO`, then Drive Tuning. |
 | The pose drifts or turns the wrong way | The pod offsets and directions in `Localizer`, then Drive Tuning. |
 | The robot drives crooked in an auto | Drive Tuning. The project's drive kV is `0` until you run it. |
+| INIT warns that autos would drive too fast or too slowly | The motor speed, gear ratio, and wheel diameter in the Auto Builder's Project settings, Robot tab. |
 | A mechanism moves the wrong way | Its direction constant under `Mechanisms.<Name>`. |
 | A button collides with another | The `Controls` constants. The INIT report warns when one gamepad has two actions on one button. |
 | Field-centric forward is wrong | Point the robot away from the drivers before START, or press the reset heading button. |
@@ -134,7 +143,7 @@ Every tunable value has a label, units, and a range, so the Kinetic app can chan
 |---|---|
 | FTC SDK 12.0.0 | `build.dependencies.gradle`. Gradle downloads it. |
 | AndroidX AppCompat 1.2.0 | `build.dependencies.gradle`. |
-| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. |
+| Kinetic robot library | `TeamCode/src/main/java/com/kinetic`, copied in by the Kinetic app. `TeamCode/kinetic.gradle` packs your code and its Git commit into the robot app so Kinetic can show what is running. See [Security](https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/SECURITY.md). |
 | JUnit 4.13.2 and the Kinetic test kit | Unit tests only. The test kit is `TeamCode/libs/kinetic-testkit.jar`. |
 
 Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Windows).
@@ -149,14 +158,41 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 - [ ] `Drive.WHEEL_DIAMETER_IN` is measured.
 - [ ] INIT shows a Setup report with no errors.
 - [ ] Drive Tuning has run, and its results are written to the code.
-- [ ] `Field.PRESET` and `Field.ALLIANCE` are right for your field.
+- [ ] The field in the Auto Builder's Project settings (`fieldPreset` in `kinetic.project.json`) and `Field.ALLIANCE` are right.
 - [ ] The unit tests pass.
+
+## Updating your copy
+
+Your project is a copy, so fixes in this template do not reach it by themselves. [The changelog](docs/changelog.md) says what changed. The fixes use each other, so take them all at once:
+
+1. Commit your work in Git, so you can go back.
+2. Let Kinetic update the robot library (Code & Deploy page, **Update Kinetic in this project**).
+3. Get the newest template in another folder, next to your project.
+4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. If you moved `LiftArmOrder.java` to `TeamCode/src/main`, do not copy it into the test folder again: the tests would check that copy, not your robot's code. Compare the two instead, as in step 5. Copy `docs/`, `SECURITY.md`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
+5. Compare the files that you did change, side by side, and take over the new parts by hand: `Robot.java`, `Superstructure.java`, and `subsystems/mechanisms/`. In Android Studio, select two files in the Project view and press Ctrl+D (Cmd+D on a Mac).
+6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice.
+7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`.
+8. With your own Java package, change `org.firstinspires.ftc.teamcode` to it in every file you copied, and `org/firstinspires/ftc/teamcode` in `kinetic.template.json`.
+9. Run the unit tests, deploy, and start again with the robot on blocks: [Before anything moves](docs/START_HERE.md#before-anything-moves).
+
+Where the changes of 1.1.0 are:
+
+| Change | Files |
+|---|---|
+| The auto stops without a position sensor | `subsystems/localization/`, `subsystems/drive/`, `Robot.java`, `opmodes/` |
+| Mechanisms with a dead or backward encoder, a wrong zero, or a failed homing | `subsystems/mechanisms/`, `Superstructure.java`, `Robot.java` |
+| Commands with a time limit, the rehome button, and the turret zero button | `Superstructure.java`, `opmodes/TeleOpMain.java`, `util/GamepadEdges.java`, `RobotConstants.java` |
+| Drive encoders as a localizer | `subsystems/localization/`, `hardware/` |
+| INIT warnings | `hardware/`, `Robot.java`, `opmodes/` |
+| Builds no longer record your computer's user name and computer name | `TeamCode/kinetic.gradle` (step 2 copies it) |
+| Camera fixes | `subsystems/vision/`, `subsystems/localization/VisionCorrection.java`, `opmodes/` |
+| Test counts in the build log | `TeamCode/build.gradle` |
 
 ## Moving to next season
 
 1. Update the FTC SDK. Take the new FtcRobotController and the version numbers in `build.dependencies.gradle` from FIRST's release, and keep your `TeamCode` folder. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
 2. Update the Kinetic app, and let it update the robot library in `com/kinetic`.
-3. Set `Field.PRESET` to the new season's preset id, and redraw your autos in the Auto Builder.
+3. In the Auto Builder's Project settings, pick the new season's field (`fieldPreset` in `kinetic.project.json`), and redraw your autos.
 4. Rewrite the `Superstructure` states, the mechanism setpoints, and the named commands for the new game.
 5. Run Drive Tuning again only if the drivetrain changed. Run the Mechanisms page again for any mechanism that changed.
 

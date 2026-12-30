@@ -1,10 +1,13 @@
 package org.firstinspires.ftc.teamcode.subsystems.vision;
 
 import com.kinetic.KineticPoseEstimator;
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticFrames;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.LogSink;
 import com.kinetic.core.Topic;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.subsystems.localization.VisionCorrection;
@@ -14,6 +17,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -57,6 +61,11 @@ public class VisionTest {
         }
 
         @Override
+        protected void startAgain() {
+            // this fake never stops
+        }
+
+        @Override
         protected String deviceStatus() {
             return "READY";
         }
@@ -67,22 +76,14 @@ public class VisionTest {
         }
     }
 
-    private boolean enabled, fusion;
-    private String backend;
-    private double maxAge, forward, right, yaw;
+    private final ExampleConstants constants = new ExampleConstants();
     private FakeVisionIO camera;
     private FakeLocalizer localizer;
     private Vision vision;
 
     @Before
     public void setUp() {
-        enabled = RobotConstants.Vision.ENABLED;
-        fusion = RobotConstants.Vision.FUSION_ENABLED;
-        backend = RobotConstants.Vision.BACKEND;
-        maxAge = RobotConstants.Vision.MAX_FRAME_AGE_MS;
-        forward = RobotConstants.Vision.CAMERA_FORWARD_IN;
-        right = RobotConstants.Vision.CAMERA_RIGHT_IN;
-        yaw = RobotConstants.Vision.CAMERA_YAW_DEG;
+        constants.install();
         camera = new FakeVisionIO();
         localizer = new FakeLocalizer();
         vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
@@ -90,13 +91,7 @@ public class VisionTest {
 
     @After
     public void tearDown() {
-        RobotConstants.Vision.ENABLED = enabled;
-        RobotConstants.Vision.FUSION_ENABLED = fusion;
-        RobotConstants.Vision.BACKEND = backend;
-        RobotConstants.Vision.MAX_FRAME_AGE_MS = maxAge;
-        RobotConstants.Vision.CAMERA_FORWARD_IN = forward;
-        RobotConstants.Vision.CAMERA_RIGHT_IN = right;
-        RobotConstants.Vision.CAMERA_YAW_DEG = yaw;
+        constants.restore();
     }
 
     /** One robot loop at {@code ms}: localizer, vision, then publishing. */
@@ -134,6 +129,68 @@ public class VisionTest {
         assertEquals(0.0, localizer.pose()[0], 0);
         assertEquals(0.0, vision.estimator().x(), EPS);
         assertEquals("read once per loop", 12, camera.reads);
+    }
+
+    /** Turns the pose a robot has in the project's frame into what a perfect camera reports, and back. */
+    @Test
+    public void aPerfectCameraPoseMovesNothing() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        vision = new Vision(camera, Vision.WEBCAM, localizer).frame("pedro");
+        localizer.setPose(60, 12, Math.PI / 2);
+        vision.resetPose(60, 12, Math.PI / 2);
+        odometryOnly(0, 100);
+        double[] ftc = KineticFrames.convertPoint("pedro", "ftc", KineticAuto.project().fieldSizeIn, 60, 12);
+        double heading = Math.toRadians(KineticFrames.convertRotation("pedro", "ftc", 90));
+        for (int i = 0; i < 20; i++) {
+            long ms = 110 + 20 * i;
+            camera.see(ftc[0], ftc[1], heading, (ms - 10) * MS, 40, 3, 4);
+            loop(ms);
+            assertEquals(KineticPoseEstimator.ACCEPTED, vision.lastDecision());
+        }
+        assertEquals(60, localizer.pose()[0], 0.01);
+        assertEquals(12, localizer.pose()[1], 0.01);
+        double[] seen = new double[3];
+        assertTrue(vision.poseLikeOdometry(seen));
+        assertEquals(60, seen[0], EPS);
+        assertEquals(12, seen[1], EPS);
+        assertEquals(Math.PI / 2, seen[2], EPS);
+    }
+
+    @Test
+    public void aPoseOutsideTheFieldIsRefused() {
+        double half = KineticAuto.project().fieldSizeIn / 2;
+        localizer.setPose(half, 0, 0);
+        vision.resetPose(half, 0, 0);
+        odometryOnly(0, 100);
+        camera.see(half + 3, 0, 0, 100 * MS, 40, 3, 4);
+        loop(110);
+        assertEquals("near the wall", KineticPoseEstimator.ACCEPTED, vision.lastDecision());
+        camera.see(half + 9, 0, 0, 120 * MS, 40, 3, 4);
+        loop(130);
+        assertEquals(KineticPoseEstimator.OUT_OF_FIELD, vision.lastDecision());
+    }
+
+    @Test
+    public void aSilentCameraFailsAfterASecondAndSeesNothing() {
+        for (String status : new String[]{"STALE", "DISCONNECTED", "STOPPED", "OTHER_PIPELINE"}) {
+            camera = new FakeVisionIO();
+            vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
+            odometryOnly(0, 100);
+            camera.see(10, 10, 0, 100 * MS, 40, 3);
+            loop(110);
+            assertTrue(vision.hasTarget() && vision.hasPose());
+            camera.status = status;
+            loop(120);
+            assertFalse(status, vision.hasTarget() || vision.hasPose());
+            assertFalse("a short gap is no fault", vision.failed());
+            loop(1100);
+            assertFalse(vision.failed());
+            loop(1130);
+            assertTrue(status, vision.failed());
+            camera.status = "OK";
+            loop(1140);
+            assertFalse(vision.failed());
+        }
     }
 
     @Test
@@ -316,8 +373,10 @@ public class VisionTest {
         try {
             v = Vision.create(built, localizer);
             assertFalse(v.enabled());
-            assertEquals("Vision is off: no webcam named \"" + RobotConstants.Hardware.WEBCAM
-                    + "\" in the active configuration (RobotConstants.Hardware.WEBCAM).", v.status());
+            assertTrue(v.status(), v.status().startsWith("Vision is off: the webcam \"" + RobotConstants.Hardware.WEBCAM
+                    + "\" did not start (Unable to find a hardware device"));
+            assertTrue(v.status(), v.status().endsWith("). Check its cable, and its name in the active configuration "
+                    + "(RobotConstants.Hardware.WEBCAM)."));
             assertEquals("one plain line", 1, lines.size());
             assertEquals("warn: " + v.status(), lines.get(0));
             RobotConstants.Vision.BACKEND = Vision.LIMELIGHT;
@@ -397,16 +456,126 @@ public class VisionTest {
         // the estimator saw the localizer jump by its own correction, so it does not count it twice
         assertEquals(localizer.pose()[0], vision.estimator().x(), 1e-6);
 
-        // more frames keep pulling the localizer toward the camera, never past it
+        // more frames keep pulling the localizer toward the camera, and stop there
         for (long t = 130; t <= 600; t += 10) {
             camera.see(4, 0, 0, (t - 20) * MS, 30, 12);
             loop(t);
         }
         loop(610);
         double x = localizer.pose()[0];
-        assertTrue("the localizer moved most of the way: " + x, x > 3 && x <= 4 + 1e-6);
         // the estimator skips corrections under 0.002 in when it looks for them, so a few thousandths can stay
+        assertTrue("the localizer moved most of the way: " + x, x > 3 && x <= 4.01);
         assertEquals(localizer.pose()[0], vision.estimator().x(), 0.01);
+    }
+
+    /**
+     * A Limelight gives the robot's own heading back, one to five loops late. It works out the position from that, with a tag
+     * 70 inches away, so the position is wrong too while the robot turns. The robot drives 72 inches and turns 180 degrees on
+     * the way, and then it stands for a second. The camera corrects the position, and it must not turn or shift the pose.
+     */
+    @Test
+    public void aLateHeadingThatTheCameraWasGivenDoesNotTurnThePose() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        camera.headingMeasured = false;
+        for (int late = 1; late <= 5; late++) {
+            localizer = new FakeLocalizer();
+            vision = new Vision(camera, Vision.LIMELIGHT, localizer).frame("ftc");
+            double[] given = new double[171];
+            double heading = Math.PI / 2;
+            localizer.setPose(0, -39, heading); // 3 inches wrong
+            vision.resetPose(0, -39, heading);
+            for (int i = 0; i <= 170; i++) {
+                // the turn starts and stops smoothly, with 140 degrees per second in the middle
+                double turn = i <= 100 ? -Math.PI * Math.PI / 200 * Math.sin(Math.PI * i / 100) : 0;
+                heading += turn;
+                localizer.device[1] += i > 0 && i <= 120 ? 0.6 : 0;
+                localizer.device[2] += turn;
+                given[i] = localizer.device[2];
+                double old = given[Math.max(0, i - late)];
+                camera.see(70 * Math.sin(old - given[i]), -36 + 0.6 * Math.min(i, 120), old, i * 20 * MS, 40, 3, 4);
+                loop(i * 20);
+                // 30 degrees per second for one loop are 0.7 inches at 70 inches, and more while the turn slows down
+                assertEquals(late + " loops late", 0, localizer.device[0], late);
+            }
+            loop(171 * 20);
+            assertEquals(late + " loops late", Math.toDegrees(heading), Math.toDegrees(localizer.device[2]), 0.01);
+            assertEquals(late + " loops late", 36, localizer.device[1], 0.5);
+        }
+    }
+
+    /** A webcam measures the heading from the tags, so its poses count in a turn of 60 degrees per second too. */
+    @Test
+    public void aWebcamPoseCountsInATurn() {
+        for (long ms = 0; ms <= 200; ms += 10) {
+            localizer.device[2] = Math.toRadians(0.06 * ms);
+            if (ms == 150) camera.see(1, 0, Math.toRadians(0.06 * 100), 100 * MS, 40, 3);
+            loop(ms);
+        }
+        assertEquals(KineticPoseEstimator.ACCEPTED, vision.lastDecision());
+    }
+
+    /** Two camera poses before the localizer's next update: the second one replaces the first. */
+    @Test
+    public void twoCameraPosesInOneLoopDoNotAddUp() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        odometryOnly(0, 100);
+        for (long t = 110; t <= 120; t += 10) {
+            camera.see(4, 0, 0, (t - 20) * MS, 30, 12);
+            vision.update(t * MS);
+        }
+        double fused = vision.estimator().x();
+        localizer.update(130);
+        assertEquals(fused, localizer.pose()[0], EPS);
+    }
+
+    /** Average distance (in) from the true place on a 40 in/s drive back and forth with odometry noise, 25 frames a second. */
+    private double averageError(int seed) {
+        localizer = new FakeLocalizer();
+        vision = new Vision(camera, Vision.WEBCAM, localizer).frame("ftc");
+        Random noise = new Random(seed);
+        double x = -40, sum = 0;
+        localizer.setPose(x, 0, 0);
+        vision.resetPose(x, 0, 0);
+        for (int i = 1; i <= 1500; i++) {
+            double step = i % 100 < 90 ? (i / 100 % 2 == 0 ? 0.8 : -0.8) : 0; // sharp starts and stops
+            x += step;
+            localizer.device[0] += step + 0.02 * noise.nextGaussian();
+            localizer.device[1] += 0.02 * noise.nextGaussian();
+            if (i % 2 == 0) {
+                camera.see(x + 0.7 * noise.nextGaussian(), 0.7 * noise.nextGaussian(), 0.026 * noise.nextGaussian(),
+                        i * 20 * MS, 40, 3, 4);
+            }
+            loop(i * 20);
+            sum += Math.hypot(localizer.pose()[0] - x, localizer.pose()[1]);
+        }
+        return sum / 1500;
+    }
+
+    @Test
+    public void theCorrectedPoseDoesNotDriftWithOdometryNoise() {
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        double sum = 0;
+        for (int seed = 1; seed <= 10; seed++) sum += averageError(seed) / 10;
+        assertTrue("average error " + sum, sum < 0.8);
+    }
+
+    @Test
+    public void turningFusionOnWritesTheWholeFusedPoseBack() {
+        RobotConstants.Vision.FUSION_ENABLED = false;
+        odometryOnly(0, 100);
+        for (long t = 110; t <= 600; t += 10) {
+            camera.see(4, 0, 0, (t - 20) * MS, 30, 12);
+            loop(t);
+        }
+        assertEquals(0.0, localizer.pose()[0], 0);
+        RobotConstants.Vision.FUSION_ENABLED = true;
+        camera.see(4, 0, 0, 600 * MS, 30, 12);
+        loop(610);
+        double fused = vision.estimator().x();
+        assertTrue("the fused pose is at the camera's: " + fused, fused > 3);
+        loop(620);
+        assertEquals("with one correction", fused, localizer.pose()[0], EPS);
+        assertEquals(fused, vision.estimator().x(), 1e-6);
     }
 
     @Test

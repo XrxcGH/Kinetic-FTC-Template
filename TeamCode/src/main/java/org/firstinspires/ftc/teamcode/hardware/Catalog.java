@@ -27,11 +27,10 @@ import java.util.Map;
  * Data only: the gearmotors a selector can name, the goBILDA odometry pods, and how far each FTC SDK motor type can be
  * trusted for ticks and free speed. A team never edits this class.
  *
- * <p>The motor rows are a copy of Kinetic's FTC motor catalog ({@code app/shared/motorCatalog.json}, owned by
- * Kinetic's Mechanism Tools spec, D15; every row is a vendor datasheet value with its source URL there). The copy is
- * checked against the catalog that Kinetic's test kit bundles ({@code com/kinetic/testkit/motorCatalog.json} in
- * {@code TeamCode/libs/kinetic-testkit.jar}) by {@code CatalogAgreementTest}, so there is no unchecked third copy. It
- * is replaced by the library's generated catalog class when that ships.
+ * <p>The motor rows are a copy of Kinetic's FTC motor catalog ({@code app/shared/motorCatalog.json}; every
+ * row is a vendor datasheet value with its source URL there). The copy is checked against the catalog that Kinetic's
+ * test kit bundles ({@code com/kinetic/testkit/motorCatalog.json} in
+ * {@code TeamCode/libs/kinetic-testkit.jar}) by {@code CatalogAgreementTest}, so there is no unchecked third copy.
  */
 public final class Catalog {
     /** The motor id that reads ticks and free speed from the configured motor's SDK type. */
@@ -181,7 +180,7 @@ public final class Catalog {
         UNSPECIFIED,
         /**
          * goBILDA 5201 series: the SDK links a series page, and nothing in it says the line had one ratio. Refused
-         * until that is confirmed (design 11.1, S1).
+         * until that is confirmed.
          */
         UNSETTLED,
         /** A type this template does not know (a team's own {@code @MotorType}, or a newer SDK's): refused. */
@@ -191,7 +190,7 @@ public final class Catalog {
     private static final Map<String, SdkTrust> TRUST = new HashMap<String, SdkTrust>();
 
     static {
-        // The SDK types with one gearbox each (FTC SDK 12.0.0, com/qualcomm/hardware/motors, design 1.6).
+        // The SDK types with one gearbox each (FTC SDK 12.0.0, com/qualcomm/hardware/motors).
         Class<?>[] exact = {RevRobotics20HdHexMotor.class, RevRobotics40HdHexMotor.class,
                 RevRoboticsCoreHexMotor.class, NeveRest20Gearmotor.class, NeveRest40Gearmotor.class,
                 NeveRest60Gearmotor.class, NeveRest3_7GearmotorV1.class, StudicaMaverickMotor.class, TetrixMotor.class,

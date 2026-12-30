@@ -39,6 +39,7 @@ import com.qualcomm.robotcore.hardware.LED;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
@@ -55,6 +56,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * FTC implementation of the Kinetic platform hooks, bound to one event loop's OpModeManagerImpl. Also the OpMode
@@ -224,9 +226,68 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         manager.initOpMode(name);
     }
 
+    /**
+     * The SDK's START has no name: it starts the OpMode of an INIT that is queued or under way, also one from the Driver
+     * Station that no listener has heard of yet.
+     */
     @Override
-    public void start() {
+    public String start(String name) {
+        String next = nextOrActive();
+        if (!name.equals(next)) return next;
         manager.startActiveOpMode();
+        next = nextOrActive();
+        if (name.equals(next)) return null;
+        dropQueuedStart(); // an INIT from the Driver Station came between the check and START
+        return next;
+    }
+
+    private static Object sdkField(Object o, Class<?> c, String field) throws Exception {
+        Field f = c.getDeclaredField(field);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    private Object queued() throws Exception {
+        return ((AtomicReference<?>) sdkField(manager, OpModeManagerImpl.class, "nextOpModeState")).get();
+    }
+
+    /** Reads the fields of SDK 12.0.0; null when this SDK has others. */
+    @Override
+    public String nextOpMode() {
+        try {
+            Object queued = queued();
+            Object meta = queued == null ? null : sdkField(queued, queued.getClass(), "queuedOpModeMetadata");
+            if (meta == null && Boolean.TRUE.equals(sdkField(manager, OpModeManagerImpl.class, "opModeSwapNeeded"))) {
+                meta = sdkField(manager, OpModeManagerImpl.class, "queuedOpModeMetadata");
+            }
+            return meta != null ? ((OpModeMeta) meta).name : activeOrStop();
+        } catch (Throwable t) {
+            core.logInternal("warn", "With this FTC SDK, START cannot see an INIT that is still under way: " + t);
+            return null;
+        }
+    }
+
+    private String nextOrActive() {
+        String next = nextOpMode();
+        return next == null ? activeOrStop() : next;
+    }
+
+    private String activeOrStop() {
+        String active = manager.getActiveOpModeName();
+        return active == null ? OpModeManagerImpl.DEFAULT_OP_MODE_NAME : active;
+    }
+
+    /** Takes only START out of the queue: a STOP or an INIT that came meanwhile stays. */
+    private void dropQueuedStart() {
+        try {
+            Object queued = queued();
+            if (queued == null) return;
+            Field f = queued.getClass().getDeclaredField("callToStartNeeded");
+            f.setAccessible(true);
+            f.set(queued, Boolean.FALSE);
+        } catch (Throwable t) {
+            core.logInternal("warn", "START could not be taken back: " + t);
+        }
     }
 
     @Override
@@ -719,6 +780,35 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         long t1 = injected1, t2 = injected2;
         if (t1 != 0 && now - t1 < INJECTED_RECENT_NANOS && g == pad(1)) return true;
         return t2 != 0 && now - t2 < INJECTED_RECENT_NANOS && g == pad(2);
+    }
+
+    /** The SDK's own timer since the last heartbeat (EventLoopManager.lastHeartbeatReceived); looked up once. */
+    private Field linkEvents, linkTimer;
+    private volatile boolean linkFailed;
+
+    /** When the link is lost, the SDK itself ends the OpMode only 2 s after the last packet (SDK 12.0.0). */
+    @Override
+    public double linkAgeS() {
+        if (linkFailed) return Double.NaN;
+        try {
+            if (linkTimer == null) {
+                Field e = OpModeManagerImpl.class.getDeclaredField("eventLoopManager");
+                Field t = e.getType().getDeclaredField("lastHeartbeatReceived");
+                e.setAccessible(true);
+                t.setAccessible(true);
+                linkEvents = e;
+                linkTimer = t;
+            }
+            Object events = linkEvents.get(manager);
+            Object timer = events == null ? null : linkTimer.get(events);
+            if (timer == null) return Double.NaN;
+            ElapsedTime t = (ElapsedTime) timer;
+            return t.startTime() == 0 ? Double.POSITIVE_INFINITY : t.seconds(); // 0 is the SDK's own "no heartbeat"
+        } catch (Throwable t) {
+            linkFailed = true;
+            core.logInternal("warn", "With this FTC SDK a test guard cannot see that the Driver Station link was lost: " + t);
+            return Double.NaN;
+        }
     }
 
     /**

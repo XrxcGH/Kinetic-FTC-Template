@@ -6,6 +6,7 @@ import com.kinetic.auto.KineticProject;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.junit.After;
@@ -19,7 +20,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * TankDrive on a fake DriveIO (design 8.3): arcade mixing with MecanumDrive's deadband, speed caps, slow mode, and
+ * TankDrive on a fake DriveIO: arcade mixing with MecanumDrive's deadband, speed caps, slow mode, and
  * desaturation; the strafe input and field-centric are ignored; the two-motor and four-motor pairs get the same powers
  * per side; autos go through Kinetic's tank adapter; and the Drive/ topics are published.
  */
@@ -28,12 +29,7 @@ public class TankDriveTest {
     private static final String TANK_PROJECT = "{\"version\":1,\"robot\":{\"drivetrain\":\"tank\",\"trackWidthIn\":15,"
             + "\"maxWheelSpeedIn\":60}}";
 
-    private double driveSpeed;
-    private double turnSpeed;
-    private double slowScale;
-    private double deadband;
-    private double gearRatio;
-
+    private final ExampleConstants constants = new ExampleConstants();
     private FakeDriveIO io;
     private FakePose pose;
     private TankDrive drive;
@@ -59,11 +55,7 @@ public class TankDriveTest {
 
     @Before
     public void setUp() {
-        driveSpeed = RobotConstants.Drive.TELEOP_DRIVE_SPEED;
-        turnSpeed = RobotConstants.Drive.TELEOP_TURN_SPEED;
-        slowScale = RobotConstants.Drive.SLOW_MODE_SCALE;
-        deadband = RobotConstants.Controls.STICK_DEADBAND;
-        gearRatio = RobotConstants.Drive.GEAR_RATIO;
+        constants.install();
         RobotConstants.Drive.TELEOP_DRIVE_SPEED = 1.0;
         RobotConstants.Drive.TELEOP_TURN_SPEED = 1.0;
         RobotConstants.Drive.SLOW_MODE_SCALE = 0.4;
@@ -75,11 +67,7 @@ public class TankDriveTest {
 
     @After
     public void tearDown() {
-        RobotConstants.Drive.TELEOP_DRIVE_SPEED = driveSpeed;
-        RobotConstants.Drive.TELEOP_TURN_SPEED = turnSpeed;
-        RobotConstants.Drive.SLOW_MODE_SCALE = slowScale;
-        RobotConstants.Controls.STICK_DEADBAND = deadband;
-        RobotConstants.Drive.GEAR_RATIO = gearRatio;
+        constants.restore();
     }
 
     private static KineticProject project() {

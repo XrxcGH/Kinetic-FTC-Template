@@ -4,6 +4,7 @@ import com.kinetic.auto.KineticCommand;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -53,30 +54,36 @@ public class ArmControllerTest {
 
     private TestClock clock;
     private FakeArmIO io;
-    private boolean hasLimit;
-    private double scoreDeg;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
         Arm.forgetZero();
-        hasLimit = RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH;
-        scoreDeg = RobotConstants.Mechanisms.Arm.SCORE_DEG;
-        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = false;
+        constants.install();
         io = new FakeArmIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = hasLimit;
-        RobotConstants.Mechanisms.Arm.SCORE_DEG = scoreDeg;
         Arm.forgetZero();
         TestClock.uninstall();
+        constants.restore();
     }
 
     private void step(Arm arm) {
         clock.advance(DT);
         arm.update();
+    }
+
+    /** Moves the arm there in steps it can really make, one loop each. */
+    private void moveTo(Arm arm, double deg) {
+        double end = ticks(deg);
+        double step = ticks(8);
+        while (io.positionTicks != end) {
+            io.positionTicks += Math.max(-step, Math.min(step, end - io.positionTicks));
+            step(arm);
+        }
     }
 
     private double ticks(double deg) {
@@ -90,6 +97,32 @@ public class ArmControllerTest {
         for (int i = 0; i < 40 && !arm.isHomed(); i++) step(arm);
         assertTrue(arm.isHomed());
         return arm;
+    }
+
+    @Test
+    public void thePressedSwitchZeroesTheArmAndBlocksDownwardPower() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        io.positionTicks = 120;
+        io.velocityTicks = -200; // still moving, so only the switch can end the homing
+        io.limitPressed = true;
+        Arm arm = new Arm(io);
+        step(arm);
+        assertTrue("homed by the switch", arm.isHomed());
+        io.velocityTicks = 0;
+        io.positionTicks += ticks(8); // the encoder says 8 deg up, but the arm rests on the switch
+        arm.goTo(0);
+        double lowest = 0;
+        for (int i = 0; i < 4; i++) {
+            step(arm);
+            lowest = Math.min(lowest, io.volts);
+        }
+        assertEquals("never down while the switch is pressed", 0, lowest, 0);
+        io.limitPressed = false;
+        for (int i = 0; i < 10; i++) {
+            step(arm);
+            lowest = Math.min(lowest, io.volts);
+        }
+        assertTrue("down again once the arm left the switch", lowest < 0);
     }
 
     @Test
@@ -124,9 +157,9 @@ public class ArmControllerTest {
         for (int i = 0; i < 30 && !arm.isHomed(); i++) step(arm);
         assertTrue(arm.isHomed());
         assertEquals(0, io.volts, EPS);
-        io.positionTicks = 300 + ticks(20);
+        io.positionTicks = 300 + ticks(8);
         step(arm);
-        assertEquals(20, arm.position(), 1e-6);
+        assertEquals(8, arm.position(), 1e-6);
     }
 
     @Test
@@ -154,7 +187,11 @@ public class ArmControllerTest {
 
     @Test
     public void zeroCarriesOverToTheNextArm() {
-        homedArm(80);
+        Arm first = homedArm(80);
+        for (double deg = 5; deg <= 45; deg += 5) {
+            io.positionTicks = 80 + ticks(deg);
+            step(first);
+        }
         FakeArmIO teleOp = new FakeArmIO();
         teleOp.positionTicks = 80 + ticks(45);
         Arm second = new Arm(teleOp);
@@ -189,14 +226,14 @@ public class ArmControllerTest {
     public void holdingLevelTakesKgAndHoldingUprightTakesNone() {
         Arm arm = homedArm(0);
         double level = RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG;
-        io.positionTicks = ticks(level);
+        moveTo(arm, level);
         arm.goTo(level);
         for (int i = 0; i < 5; i++) step(arm);
         assertEquals("cosine gravity: all of kG with the arm level", RobotConstants.Mechanisms.Arm.KG, io.volts, 1e-6);
 
         double upright = level + 90;
-        io.positionTicks = ticks(upright);
         arm.stop();
+        moveTo(arm, upright);
         arm.goTo(upright);
         for (int i = 0; i < 5; i++) step(arm);
         assertEquals("none of kG with the arm upright", 0, io.volts, 1e-6);
@@ -216,7 +253,7 @@ public class ArmControllerTest {
     public void aNewCommandIsNotFinishedOnTheLastMovesAtTarget() {
         Arm arm = homedArm(0);
         arm.goTo(Arm.Setpoint.SCORE);
-        io.positionTicks = ticks(RobotConstants.Mechanisms.Arm.SCORE_DEG);
+        moveTo(arm, RobotConstants.Mechanisms.Arm.SCORE_DEG);
         for (int i = 0; i < 200; i++) step(arm);
         assertTrue(arm.atTarget());
         // the auto runner calls initialize() and isFinished() in the same loop, before the arm's update()
@@ -232,7 +269,7 @@ public class ArmControllerTest {
         arm.goTo(Arm.Setpoint.SCORE);
         step(arm);
         assertFalse(arm.atTarget());
-        io.positionTicks = ticks(RobotConstants.Mechanisms.Arm.SCORE_DEG);
+        moveTo(arm, RobotConstants.Mechanisms.Arm.SCORE_DEG);
         for (int i = 0; i < 200; i++) step(arm);
         assertTrue(arm.atTarget());
         assertTrue(arm.command(Arm.Setpoint.SCORE).isFinished());

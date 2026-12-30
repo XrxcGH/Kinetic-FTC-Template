@@ -12,6 +12,8 @@ import com.kinetic.auto.KineticClock;
  *
  * <p>Call {@link #calculate(double)} once per loop. {@link #reset(double)} jumps straight to a value (for example when
  * an OpMode starts or a mechanism is homed). One instance per value; not thread safe. No allocation per call.
+ *
+ * <p>The template itself does not use it. It is here for your own code.
  */
 public final class SlewRateLimiter {
     private static final KineticClock SYSTEM_CLOCK = new KineticClock() {

@@ -15,11 +15,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Only {@link Resolved} reads a derivable ticks field (design 2.6 rule 3): outside comments and strings, no robot code
+ * Only {@link Resolved} reads a derivable ticks field: outside comments and strings, no robot code
  * outside the {@code hardware} package names {@code Drive.TICKS_PER_REV}, {@code Localizer.PINPOINT_POD_TICKS_PER_MM},
  * or {@code Localizer.DEAD_WHEEL_TICKS_PER_IN}, because a reader that skipped {@code Resolved} would take a 0 ("derive")
  * as a real value. {@code RobotConstants} declares them, so it is skipped. The four mechanism ticks fields join this
- * list when lane fb-mech ships them as 0.
+ * list if they ever ship as 0.
  */
 public class ResolvedReaderScanTest {
     private static final String ROOT = "TeamCode/src/main/java/"

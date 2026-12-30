@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.util;
 import com.kinetic.auto.KineticClock;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
 import org.junit.Test;
 
@@ -78,6 +79,36 @@ public class GamepadEdgesTest {
         pad.set(Button.X, false);
         e.update();
         assertTrue(e.released(Button.X));
+    }
+
+    @Test
+    public void aLongPressCountsOnceAndNotWhenHeldAtTheStart() {
+        FakePad pad = new FakePad();
+        FakeClock clock = new FakeClock();
+        GamepadEdges e = new GamepadEdges(pad, clock);
+        int count = 0;
+        pad.set(Button.A, true); // down since before the OpMode started
+        for (int i = 0; i < 100; i++) {
+            clock.t += 0.02;
+            e.update();
+            if (e.longPressed(Button.A, 1)) count++;
+        }
+        assertEquals(0, count);
+        pad.set(Button.A, false);
+        e.update();
+        pad.set(Button.A, true);
+        for (int i = 0; i < 45; i++) {
+            clock.t += 0.02;
+            e.update();
+            assertFalse(e.longPressed(Button.A, 1));
+        }
+        for (int i = 0; i < 100; i++) {
+            clock.t += 0.02;
+            e.update();
+            if (e.longPressed(Button.A, 1)) count++;
+        }
+        assertEquals(1, count);
+        assertFalse(e.longPressed(Button.NONE, 0));
     }
 
     @Test
@@ -171,10 +202,15 @@ public class GamepadEdgesTest {
 
         FakeClock clock = new FakeClock();
         GamepadEdges e = new GamepadEdges(GamepadEdges.gamepadSource(g), clock);
-        e.update();
-        g.b = true;
-        g.right_trigger = 0.9f;
-        e.update();
+        ExampleConstants constants = new ExampleConstants().install();
+        try {
+            e.update();
+            g.b = true;
+            g.right_trigger = 0.9f;
+            e.update();
+        } finally {
+            constants.restore();
+        }
         assertTrue(e.pressed(Button.B));
         assertTrue("past RobotConstants.Controls.TRIGGER_THRESHOLD", e.pressed(Button.RIGHT_TRIGGER));
     }

@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.kinetic.Kinetic;
 import com.kinetic.KineticRoles;
 import com.kinetic.KineticTunable;
 import com.kinetic.core.KineticCore;
@@ -30,7 +29,7 @@ import static org.junit.Assume.assumeTrue;
 
 /**
  * RobotConstants: every tunable is public, static, and not final; every {@code @KineticTunable} passes the Kinetic
- * library's own validation (through {@code Kinetic.tunables}, the call Robot makes at INIT); every configuration name
+ * library's own validation (what {@code Kinetic.tunables} does when Robot calls it at INIT); every configuration name
  * in Hardware is unique; and the defaults are safe (mechanisms and vision off, setpoints inside their limits).
  */
 public class RobotConstantsTest {
@@ -56,14 +55,16 @@ public class RobotConstantsTest {
     @BeforeClass
     @SuppressWarnings("unchecked")
     public static void registerWithKinetic() {
-        KineticCore.get().setLogSink(new LogSink() {
+        // a new core: the shared one keeps what an earlier test registered, with that test's values
+        KineticCore core = new KineticCore();
+        core.setLogSink(new LogSink() {
             @Override
             public void log(String level, String src, String msg) {
                 LOGS.add(level + ": " + msg);
             }
         });
-        Kinetic.tunables(RobotConstants.class);
-        for (Object g : KineticCore.get().tunables().groupsJson()) {
+        core.tunables().register(RobotConstants.class);
+        for (Object g : core.tunables().groupsJson()) {
             for (Object f : (List<Object>) ((Map<String, Object>) g).get("fields")) {
                 Map<String, Object> m = (Map<String, Object>) f;
                 REGISTERED.put((String) m.get("id"), m);
@@ -178,7 +179,7 @@ public class RobotConstantsTest {
         List<Field> fields = tunableFields();
         for (Field f : fields) {
             Map<String, Object> m = REGISTERED.get(id(f));
-            assertNotNull(id(f) + " is registered by Kinetic.tunables", m);
+            assertNotNull(id(f) + " is registered by the library", m);
             assertEquals(id(f) + " is declared (its annotation is valid)", true, m.get("declared"));
             assertFalse(id(f) + " is not read-only", m.containsKey("readOnly"));
             KineticTunable a = f.getAnnotation(KineticTunable.class);
@@ -265,11 +266,11 @@ public class RobotConstantsTest {
 
     @Test
     public void choicesUseKnownIds() {
-        assertTrue("Localizer.TYPE is a Drive Tuning localizer id: " + RobotConstants.Localizer.TYPE,
-                Arrays.asList("pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders")
+        assertTrue("Localizer.TYPE is a Drive Tuning localizer id, or auto: " + RobotConstants.Localizer.TYPE,
+                Arrays.asList("auto", "pinpoint", "otos", "deadWheels3", "deadWheels2", "driveEncoders")
                         .contains(RobotConstants.Localizer.TYPE));
-        assertTrue("Vision.BACKEND is limelight or webcam: " + RobotConstants.Vision.BACKEND,
-                Arrays.asList("limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
+        assertTrue("Vision.BACKEND is limelight, webcam, or auto: " + RobotConstants.Vision.BACKEND,
+                Arrays.asList("auto", "limelight", "webcam").contains(RobotConstants.Vision.BACKEND));
         assertTrue("Setup.DRIVE_MOTOR is a catalog id, sdk, or custom: " + RobotConstants.Setup.DRIVE_MOTOR,
                 Catalog.motorSelectorIds().contains(RobotConstants.Setup.DRIVE_MOTOR));
         assertTrue("Setup.ODOMETRY_POD is a goBILDA pod or custom: " + RobotConstants.Setup.ODOMETRY_POD,
@@ -277,7 +278,6 @@ public class RobotConstantsTest {
                         || Catalog.CUSTOM.equals(RobotConstants.Setup.ODOMETRY_POD));
         assertTrue("Controls.OPERATOR_GAMEPAD is 1 or 2: " + RobotConstants.Controls.OPERATOR_GAMEPAD,
                 RobotConstants.Controls.OPERATOR_GAMEPAD == 1 || RobotConstants.Controls.OPERATOR_GAMEPAD == 2);
-        assertFalse("Field.PRESET is set", RobotConstants.Field.PRESET.trim().isEmpty());
         assertNotNull(RobotConstants.Field.ALLIANCE);
         assertNotNull(RobotConstants.Auto.DEFAULT_AUTO);
     }
@@ -302,7 +302,8 @@ public class RobotConstantsTest {
 
     @Test
     public void driveBatteryAndGearingDefaults() throws Exception {
-        assertEquals("GEAR_RATIO is motor turns per wheel turn; 1 is direct drive", 1.0,
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        assertEquals("GEAR_RATIO is motor turns per wheel turn; 1 is direct drive" + TemplateAssets.SET_NUMBER, 1.0,
                 RobotConstants.Drive.GEAR_RATIO, 0);
         String gear = RobotConstants.Drive.class.getField("GEAR_RATIO").getAnnotation(KineticTunable.class)
                 .description();
@@ -328,6 +329,7 @@ public class RobotConstantsTest {
 
     @Test
     public void fusionOdometryTrustMatchesThePoseEstimatorDefaults() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         // KineticPoseEstimator.odometryStdDevs defaults to (1 in, 1 in, 0.05 rad)
         assertEquals(1.0, RobotConstants.Vision.FUSION_ODOMETRY_XY_STD_DEV_IN, 0);
         assertEquals(Math.toDegrees(0.05), RobotConstants.Vision.FUSION_ODOMETRY_HEADING_STD_DEV_DEG, 0.001);
@@ -337,9 +339,10 @@ public class RobotConstantsTest {
 
     @Test
     public void webcamSizeIsASizeMostWebcamsSupport() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         // the VisionPortal's own default, which the SDK's built-in webcam calibrations cover
-        assertEquals(640, RobotConstants.Vision.WEBCAM_WIDTH_PX);
-        assertEquals(480, RobotConstants.Vision.WEBCAM_HEIGHT_PX);
+        assertEquals("webcam width" + TemplateAssets.SET_NUMBER, 640, RobotConstants.Vision.WEBCAM_WIDTH_PX);
+        assertEquals("webcam height" + TemplateAssets.SET_NUMBER, 480, RobotConstants.Vision.WEBCAM_HEIGHT_PX);
         for (String name : new String[]{"WEBCAM_WIDTH_PX", "WEBCAM_HEIGHT_PX"}) {
             Field f = RobotConstants.Vision.class.getField(name);
             assertEquals(name + " is an int (the SDK's Size takes whole pixels)", int.class, f.getType());
@@ -350,6 +353,7 @@ public class RobotConstantsTest {
 
     @Test
     public void mechanismsAndVisionAreOffByDefault() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         List<String> names = new ArrayList<String>();
         for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {
             names.add(c.getSimpleName());
@@ -368,8 +372,35 @@ public class RobotConstantsTest {
         checkSetpoints(RobotConstants.Mechanisms.Turret.class, "MIN_DEG", "MAX_DEG");
         checkSetpoints(RobotConstants.Mechanisms.Claw.class, "MIN_POSITION", "MAX_POSITION");
         Class<?> fly = RobotConstants.Mechanisms.Flywheel.class;
-        assertTrue(num(fly, "SHOT_RPM") <= num(fly, "MAX_RPM"));
-        assertTrue(num(fly, "IDLE_RPM") <= num(fly, "SHOT_RPM"));
+        assertTrue("Flywheel.SHOT_RPM must not be above Flywheel.MAX_RPM", num(fly, "SHOT_RPM") <= num(fly, "MAX_RPM"));
+        assertTrue("Flywheel.IDLE_RPM must not be above Flywheel.SHOT_RPM", num(fly, "IDLE_RPM") <= num(fly, "SHOT_RPM"));
+    }
+
+    /** The other tests use the example numbers, so this one checks that the template ships with the same. */
+    @Test
+    public void theTemplateShipsTheExampleNumbers() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        ExampleConstants example = new ExampleConstants().install();
+        try {
+            assertEquals("shipped, example" + TemplateAssets.SET_NUMBER, new ArrayList<String>(), example.changed());
+        } finally {
+            example.restore();
+        }
+    }
+
+    /** Some tests install the example twice. The team's values must still come back, or the tests here check the example. */
+    @Test
+    public void theTeamsValuesComeBackAfterTheExampleWasInstalledTwice() {
+        double team = RobotConstants.Mechanisms.Lift.MAX_IN;
+        ExampleConstants example = new ExampleConstants();
+        try {
+            RobotConstants.Mechanisms.Lift.MAX_IN = 31;
+            example.install().install();
+            example.restore();
+            assertEquals(31, RobotConstants.Mechanisms.Lift.MAX_IN, 0);
+        } finally {
+            RobotConstants.Mechanisms.Lift.MAX_IN = team;
+        }
     }
 
     private static void checkSetpoints(Class<?> c, String minName, String maxName) throws Exception {

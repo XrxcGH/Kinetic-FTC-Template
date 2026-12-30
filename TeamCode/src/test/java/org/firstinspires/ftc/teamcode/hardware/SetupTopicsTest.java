@@ -8,6 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.IMU;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.LIMELIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.OTOS;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.plain;
@@ -16,7 +20,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The resolved selection as {@code Setup/<target id>} topics (TEMPLATE-SPEC Amendment FB-L6): one per selector with a
+ * The resolved selection as {@code Setup/<target id>} topics: one per selector with a
  * constant (its resolved id, never {@code auto}) and one per derivable ticks field (its resolved number), all sent
  * once, and a ticks topic sent again only when its value changes.
  */
@@ -53,7 +57,7 @@ public class SetupTopicsTest {
     }
 
     private static Inventory pinpointRobot() {
-        return driveMotors(GOBILDA).pinpoint("pinpoint").imu("imu").build();
+        return driveMotors(GOBILDA).pinpoint(PINPOINT).imu(IMU).build();
     }
 
     @Test
@@ -89,14 +93,14 @@ public class SetupTopicsTest {
         in.odometry = HardwareSelection.AUTO;
         in.visionBackend = HardwareSelection.AUTO;
         Recorder rec = new Recorder();
-        new SetupTopics(report(in, driveMotors(GOBILDA).otos("otos").limelight("limelight").build()),
+        new SetupTopics(report(in, driveMotors(GOBILDA).otos(OTOS).limelight(LIMELIGHT).build()),
                 new OverrideRuleTest.Fields(), rec).publish();
         assertEquals("otos", rec.last.get("Setup/Localizer.TYPE"));
         assertEquals("limelight", rec.last.get("Setup/Vision.BACKEND"));
 
         // nothing found: the fallbacks, still never "auto"
         rec = new Recorder();
-        new SetupTopics(report(in, driveMotors(GOBILDA).imu("imu").build()), new OverrideRuleTest.Fields(), rec)
+        new SetupTopics(report(in, driveMotors(GOBILDA).imu(IMU).build()), new OverrideRuleTest.Fields(), rec)
                 .publish();
         assertEquals("driveEncoders", rec.last.get("Setup/Localizer.TYPE"));
         assertEquals("webcam", rec.last.get("Setup/Vision.BACKEND"));

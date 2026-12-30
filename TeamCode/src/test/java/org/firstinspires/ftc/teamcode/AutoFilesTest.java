@@ -47,7 +47,7 @@ public class AutoFilesTest {
     private static final double AUTO_PERIOD_S = 30;
     private static final double EPS = 1e-6;
     private static final String[] ALLIANCES = KineticProject.ALLIANCES;
-    /** The two example autos (TEMPLATE-SPEC "Assets"). */
+    /** The two example autos. */
     private static final String[] EXAMPLE_AUTOS = {"Drive forward and park", "Square test"};
 
     private static KineticProject project;

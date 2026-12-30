@@ -27,6 +27,10 @@ public final class TemplateAssets {
     /** The Assume message of a check that applies only to the template as shipped. */
     public static final String TEMPLATE_ONLY = "checks the template as shipped; this project has its own team number";
 
+    /** Ends the message of a check that a team's own names, buttons, and numbers fail while the number is not set. */
+    public static final String SET_NUMBER =
+            " (your own project? Set RobotConstants.Team.NUMBER, then this check is skipped)";
+
     private TemplateAssets() {
     }
 

@@ -21,6 +21,8 @@ public class ThreeDeadWheelLocalizer extends Localizers.Base {
     private final Resolved resolved;
     private final double[] twist = new double[3];
     private double lastLeft, lastRight, lastPerp;
+    /** How far each pod rolled in the last read (inches). */
+    private double rolledLeft, rolledRight, rolledPerp;
     private boolean started;
 
     /** The pods named in {@code RobotConstants.Hardware} (PAR_LEFT, PAR_RIGHT, PERP), set up from RobotConstants. */
@@ -67,10 +69,14 @@ public class ThreeDeadWheelLocalizer extends Localizers.Base {
         double leftY = RobotConstants.Localizer.PAR_LEFT_Y_IN;
         double rightY = RobotConstants.Localizer.PAR_RIGHT_Y_IN;
         double perpX = RobotConstants.Localizer.PERP_X_IN;
+        rolledLeft = started ? DeadWheelMath.inches(l - lastLeft, tpi) : 0;
+        rolledRight = started ? DeadWheelMath.inches(r - lastRight, tpi) : 0;
+        rolledPerp = started ? DeadWheelMath.inches(p - lastPerp, tpi) : 0;
         if (started) {
-            DeadWheelMath.threeWheelTwist(DeadWheelMath.inches(l - lastLeft, tpi),
-                    DeadWheelMath.inches(r - lastRight, tpi), DeadWheelMath.inches(p - lastPerp, tpi), leftY, rightY,
-                    perpX, twist);
+            requireRoll(rolledLeft, nowMs);
+            requireRoll(rolledRight, nowMs);
+            requireRoll(rolledPerp, nowMs);
+            DeadWheelMath.threeWheelTwist(rolledLeft, rolledRight, rolledPerp, leftY, rightY, perpX, twist);
             if (finite(twist)) DeadWheelMath.integrate(pose, twist[0], twist[1], twist[2]);
         }
         lastLeft = l;
@@ -86,6 +92,40 @@ public class ThreeDeadWheelLocalizer extends Localizers.Base {
     @Override
     protected void writePose(double x, double y, double headingRad) {
         // the pose lives here; the encoders keep counting from where they are
+    }
+
+    /** The next read only sets the reference: nobody measured how far the encoders counted meanwhile. */
+    @Override
+    protected void startAgain() {
+        started = false;
+    }
+
+    /** Built once; the names are for the Driver Station. */
+    @Override
+    protected PodWatch pods() {
+        return new PodWatch(new String[]{podName("left", RobotConstants.Hardware.PAR_LEFT),
+                        podName("right", RobotConstants.Hardware.PAR_RIGHT),
+                        podName("perpendicular", RobotConstants.Hardware.PERP)},
+                new String[]{"Localizer.PAR_LEFT_DIRECTION", "Localizer.PAR_RIGHT_DIRECTION",
+                        "Localizer.PERP_DIRECTION"},
+                new boolean[]{true, true, false});
+    }
+
+    static String podName(String which, String configured) {
+        return "the " + which + " dead wheel (" + configured + ")";
+    }
+
+    @Override
+    protected void reportPods(PodWatch w, double[] poseBefore) {
+        w.pod(0, w.forward() - RobotConstants.Localizer.PAR_LEFT_Y_IN * w.turn(), rolledLeft);
+        w.pod(1, w.forward() - RobotConstants.Localizer.PAR_RIGHT_Y_IN * w.turn(), rolledRight);
+        w.pod(2, PodWatch.whileTurning(w.left(), RobotConstants.Localizer.PERP_X_IN * w.turn()), rolledPerp);
+    }
+
+    /** The drive encoders are not asked: dead wheels often use the drive motors' encoder ports. */
+    @Override
+    public void driveMotion(double[] powers, double[] wheels) {
+        super.driveMotion(powers, null);
     }
 
     @Override

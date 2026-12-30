@@ -9,8 +9,10 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 - [ ] **1.1** The battery is charged: ____ V (12.6 V or more is good)
   <!-- kinetic-check: battery-rest -->
 - [ ] **1.2** Wires, connectors, and the battery strap are secure, and nothing rubs on a moving part
-- [ ] **1.3** The robot is on blocks or has room to move, and you know how to stop it (practice it once)
+- [ ] **1.3** The robot is on blocks, and every drive wheel turns freely
   > **STOP** if anyone is unsure how to stop the robot. Use the Driver Station's stop, and practice it before the first drive.
+- [ ] **1.4** Hands, hair, sleeves, and cables are away from the wheels and the mechanisms, and everybody knows that the robot will move
+- [ ] **1.5** One person holds the Driver Hub, ready to press STOP, and does nothing else: ____
 
 ## 2. Connect and INIT
 
@@ -23,7 +25,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
   <!-- kinetic-check: hubs-responding -->
 - [ ] **2.4** INIT "TeleOp". The Driver Station shows the Setup report with no error lines
   You should see: a `Setup:` section, then `Device status:`.
-  If not: the report lists each problem and the constant to change. Fix them, then INIT again.
+  If not: the report lists each problem and the constant to change. Fix them, then INIT again. The list counts, also when another line says `Status Ready. Press START to drive.`
 - [ ] **2.5** The report matches the robot: drivetrain ____, drive motor ____, odometry ____
 - [ ] **2.6** Any warning in the report is understood or fixed. Warnings: ____
 - [ ] **2.7** The localizer's status under Device status has no error, with the robot held still (a Pinpoint reads READY): ____
@@ -31,44 +33,56 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 3. Drive
 
-- [ ] **3.1** START "TeleOp" and drive forward, back, left, and right slowly: every wheel turns the right way
+- [ ] **3.1** On blocks: START "TeleOp" and push the left stick forward a little. Every wheel turns forward. Press STOP while they turn: they stop at once
+  If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
+  At START, an enabled lift or arm moves down by itself.
+- [ ] **3.2** With drive encoders (`Localizer.TYPE` is `driveEncoders`), still on blocks: START "TeleOp" and hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The Localizer line shows no error: ____
+  This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 10 ft (an X-drive 17 ft) before it notices them.
+  > **STOP** if it shows an error. Put every encoder cable on the same port number as its motor, press INIT, and do this step again. If all cables are right, see step 7 of [Before anything moves](START_HERE.md#before-anything-moves). Do not run an auto before it passes.
+- [ ] **3.3** On the floor, with clear floor on every side: drive forward, back, left, and right slowly (a tank drive: only forward and back, because the left stick does nothing to the side)
   You should see: the robot goes where the left stick points.
-  If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test.
-- [ ] **3.2** Turn in place both ways: the right stick turns the robot the way it is pushed
-- [ ] **3.3** Slow mode (right trigger by default) makes the robot slower while it is held
-- [ ] **3.4** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
-- [ ] **3.5** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
-- [ ] **3.6** STOP works from the Driver Station and from Kinetic
-- [ ] **3.7** Drive Tuning was run with this battery set: yes or no ____
+  If not: press the reset heading button (Back by default) with the robot facing away from you, and try again. Then repeat step 6 of [Before anything moves](START_HERE.md#before-anything-moves), because two motors can be plugged into each other's ports. If step 6 passes, look at the wheels of a mecanum: seen from above, their rollers must form an [X](HARDWARE.md#mecanum-wheels).
+- [ ] **3.4** Turn in place both ways: the right stick turns the robot the way it is pushed
+  If not: repeat step 6 of [Before anything moves](START_HERE.md#before-anything-moves).
+- [ ] **3.5** Slow mode (right trigger by default) makes the robot slower while it is held
+- [ ] **3.6** Reset heading (Back by default) makes the robot's current heading forward, and field-centric drive follows it
+- [ ] **3.7** The field-centric toggle (left stick button by default) switches between field-centric and robot-centric drive
+- [ ] **3.8** STOP works from the Driver Station and from Kinetic
+- [ ] **3.9** Drive Tuning was run with this battery set: yes or no ____
 
 ## 4. Localizer
 
-- [ ] **4.1** Push the robot forward 24 in by hand. The pose on the Driver Station reads about ____ in forward
-- [ ] **4.2** Turn the robot a half turn by hand. The heading reads about ____ degrees
+- [ ] **4.1** INIT "TeleOp" again. Push the robot forward 24 in by hand, then 24 in to its left, without turning it (slide a tank drive sideways; with `driveEncoders`, a tank drive skips this push). On the Driver Station, x rises to about ____ in, then y rises to about ____ in
+  If not, with three dead wheels: if the heading changes while you push forward, first check whether the cable or the name of the wheel that rolls sideways (`PERP`) is swapped with the left or the right wheel. If not, flip (`FORWARD` or `REVERSE`) `Localizer.PAR_LEFT_DIRECTION` when the heading rose as you started to push, or `Localizer.PAR_RIGHT_DIRECTION` when it fell. If x reads about -24 and the heading stays near 0, both are wrong: flip both. If y falls in the push to the left, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again. If x falls with two dead wheels, flip `Localizer.PAR_LEFT_DIRECTION`, and with a Pinpoint, `Localizer.PINPOINT_X_DIRECTION`. If y falls with two dead wheels, flip `Localizer.PERP_DIRECTION`, and with a Pinpoint, `Localizer.PINPOINT_Y_DIRECTION`.
+- [ ] **4.2** Turn the robot a quarter turn to the left by hand, in about 1 second. The heading rises by about 90 degrees (after 180 it goes on at -180). It rose by ____
+  > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With three dead wheels, get 4.1 right first, and after any change do 4.1 and 4.2 again. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With three dead wheels, a heading that falls means that the cables or the names of the left and right wheels (`PAR_LEFT` and `PAR_RIGHT`) are swapped, or that `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN` have the wrong signs (left is positive). If only the number is wrong and 4.1 was right, check `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN`. With three dead wheels, a heading that stays near 0 means that one of `Localizer.PAR_LEFT_DIRECTION` and `Localizer.PAR_RIGHT_DIRECTION` is wrong: see 4.1. With another sensor, check how it is mounted.
 - [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
 
 ## 5. Autonomous
 
-- [ ] **5.1** Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
-- [ ] **5.2** Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
-- [ ] **5.3** Run the auto Square test: the robot finishes where it started. It ended ____ in from the start
-- [ ] **5.4** Run it again for the other alliance: it mirrors the paths. Result: ____
+- [ ] **5.1** Step 3.2 passed, if the robot uses drive encoders. Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
+- [ ] **5.2** The way is clear, and one person is ready to press STOP. Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
+- [ ] **5.3** Run the auto Square test: the robot finishes where it started (a tank drive ends near it, turned about 90 degrees; leave 12 in more floor on every side). It ended ____ in from the start
+- [ ] **5.4** Put the robot on the mirrored start point, pick the other alliance, and run it again: it mirrors the paths. Result: ____
 - [ ] **5.5** After an auto, INIT "TeleOp" within 30 seconds: field-centric forward is away from the alliance's wall, with no reset heading press
 - [ ] **5.6** Competition mode picker: with competition mode on, gamepad 1's D-pad changes the auto, X picks blue, and B picks red
   You should see: the Auto and Alliance lines change on the Driver Station.
+  Then turn competition mode off again (run Kinetic Competition Mode until it reads OFF). The steps below need Kinetic.
 
 ## 6. Vision
 
 Skip this section when `Vision.ENABLED` is false.
 
-- [ ] **6.1** Run "Vision check". The camera status reads ready: ____
+- [ ] **6.1** Run "Vision check". The camera line reads OK, or NO_TAGS while no tag is in view: ____
+  If it stays at OTHER_PIPELINE: `Vision.PIPELINE` is not the number of a pipeline on the Limelight.
 - [ ] **6.2** Point the camera at a tag. Tags seen lists its id: ____
-- [ ] **6.3** The vision pose and the odometry pose agree within ____ in
+- [ ] **6.3** The vision pose matches the robot's place on the field, measured with a tape: ____ in off
+  Then press A on gamepad 1 and push the robot 2 ft by hand. The odometry pose and the vision pose still agree within ____ in.
 - [ ] **6.4** Pose fusion is on only when the camera position was measured (`Vision.FUSION_ENABLED`)
 
 ## 7. Mechanism bring-up
 
-For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Skip the sections for mechanisms the robot does not have.
+For each mechanism the robot has: set its `ENABLED` constant to true, name its devices, and work through its section in the order the Mechanisms page uses: devices, calibrate, check, the mechanism checks, tune, and save. Start each one low and with nothing in it, keep hands out of its way and never under a raised lift or arm, and have one person ready to press STOP. When the lift and the arm are both enabled, they move at the same time, also at START: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). Skip the sections for mechanisms the robot does not have.
 
 ### 7.1 Lift
 
@@ -93,6 +107,8 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 - [ ] **7.2.6** The gains of **Arm** are saved in the code, and the robot runs with them (Mechanisms page, Save)
 
 ### 7.3 Turret
+
+Point the turret forward before the first INIT after the robot starts: that angle is 0 degrees.
 
 - [ ] **7.3.1** The motor of **Turret** has the name the code expects (Mechanisms page, Devices)
 - [ ] **7.3.2** The zero and far end marks of **Turret** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
@@ -135,11 +151,13 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 
 ## 8. Superstructure
 
+  > **STOP** if the lift and the arm can hit each other. From here on, all mechanisms move at the same time. Write your own order first: see [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). One person is ready to press STOP, and hands stay away.
+
 - [ ] **8.1** With each enabled mechanism, press the operator's intake button: the mechanisms go to their intake positions
-- [ ] **8.2** Press score: the mechanisms go to their score positions, and the piece is released once they are there
+- [ ] **8.2** Press score: the mechanisms go to their score positions, and the claw opens once they are there (without a claw: your own release in Superstructure.release() runs)
 - [ ] **8.3** Press stow: the mechanisms go to stow
 - [ ] **8.4** Hold eject: the intake runs out, and releasing it stows
-- [ ] **8.5** A mechanism that is off (disabled, or its device is missing) does not stop the others, and TeleOp lists it on the Mechanisms off line
+- [ ] **8.5** A mechanism that is off (disabled, or its device is missing) does not stop the others, and TeleOp lists it on the Mechanisms off line (except with [an order for the lift and the arm](TUNING.md#an-order-for-the-lift-and-the-arm))
 
 ## 9. Practice match
 

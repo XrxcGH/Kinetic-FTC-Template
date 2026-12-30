@@ -35,7 +35,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.9.24";
+    public static final String VERSION = "1.9.38";
     /**
      * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
      * {@code SoloRunFeature}).
@@ -215,6 +215,11 @@ public final class KineticCore {
         return opMode.opState;
     }
 
+    /** The INITs since the robot app started: another number means another OpMode, or the same one again. */
+    public long opModeInits() {
+        return opMode.inits();
+    }
+
     // ------------------------------------------------------------------------------------------------ configuration
 
     public void setRobotInfo(String name, String sdk, String rcApp, String device, boolean sim) {
@@ -223,6 +228,7 @@ public final class KineticCore {
 
     public void setOpModeControl(OpModeControl c) {
         this.opModeControl = c;
+        opMode.controlChanged();
     }
 
     public void setDeviceProvider(DeviceProvider p) {
@@ -778,9 +784,19 @@ public final class KineticCore {
         broadcaster.tunablesDirty = true;
     }
 
-    void onTunableChanged(String id, Object value) {
+    /** Sends one tunable to the apps as it is now. */
+    void sendTunable(String id) {
         Map<String, Object> f = tunables.fieldJson(id);
         if (f != null) broadcaster.broadcast(Json.write(Json.obj("t", "tunable", "field", f)), false);
+    }
+
+    void onTunableChanged(String id, Object value) {
+        sendTunable(id);
+        tellTunableListeners(id, value);
+    }
+
+    /** Only robot code's listeners: the apps get the value with the whole list ({@link #onTunablesChanged}). */
+    void tellTunableListeners(String id, Object value) {
         for (Tunables.Listener l : tunableListeners) {
             try {
                 l.onChanged(id, value);

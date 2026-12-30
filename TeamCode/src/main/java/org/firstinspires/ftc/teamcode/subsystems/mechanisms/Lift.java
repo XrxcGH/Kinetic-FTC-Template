@@ -13,6 +13,7 @@ import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.HubReads;
 
 /**
  * A linear slide lifted by one or two motors, in inches above its bottom stop. Every number comes from
@@ -32,8 +33,13 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * <p>Homing: the first {@link #update()} drives down at {@code HOME_VOLTS} until the bottom limit switch reads pressed
  * ({@code HAS_LIMIT_SWITCH}) or, with no switch, until the encoder stalls; that position is zero. Homing moves the lift,
  * so call update() only after START (no motor may move during INIT). Zero carries over: the encoder is never reset and
- * zero is kept in a static field, so TeleOp keeps the zero that the autonomous found. While the switch reads pressed,
+ * zero is kept in a static field, so TeleOp keeps the zero that the autonomous found. When the count does not fit any more
+ * ({@link SavedZero}: a hub that lost power, or a robot that was restarted), the lift homes again, and a pressed switch
+ * corrects a wrong zero ({@link BottomSwitch}). While the switch reads pressed,
  * the lift never drives further down.
+ *
+ * <p>Safety: when the motors push but the encoder does not count, {@link EncoderWatch} switches the lift off, and
+ * {@link #problem()} says why.
  *
  * <p>The motors run in RUN_WITHOUT_ENCODER (the gains are volts; the hub's own speed loop would stack under this one)
  * and brake at zero power. Publishes "Lift/..." through the controller (Setpoint, Goal, Measured, Output, AtTarget,
@@ -65,7 +71,7 @@ public class Lift {
 
     /** The lift's hardware: the encoder on the left motor, the bottom limit switch, the battery, and the motors. */
     public interface LiftIO {
-        /** The left motor's encoder position in ticks (never reset). */
+        /** The left motor's encoder position in ticks (never reset); NaN while its hub does not answer. */
         double positionTicks();
 
         /** The left motor's encoder velocity in ticks per second. */
@@ -86,8 +92,9 @@ public class Lift {
         private final DcMotorEx left;
         private final DcMotorEx right;
         private final DigitalChannel limit;
+        private final HubReads hub;
+        private final HubReads limitHub;
         private final MechanismBattery battery;
-        private double lastPower = Double.NaN;
 
         /** Finds and sets up the lift's devices from RobotConstants. */
         public LiftIOHardware(HardwareMap hardwareMap) {
@@ -102,6 +109,8 @@ public class Lift {
             } else {
                 limit = null;
             }
+            hub = HubReads.of(left);
+            limitHub = limit == null ? hub : HubReads.of(limit);
             battery = new MechanismBattery(hardwareMap);
         }
 
@@ -115,17 +124,18 @@ public class Lift {
 
         @Override
         public double positionTicks() {
-            return left.getCurrentPosition();
+            return hub.orNaN(left.getCurrentPosition());
         }
 
         @Override
         public double velocityTicksPerSec() {
-            return left.getVelocity();
+            return hub.orNaN(left.getVelocity());
         }
 
         @Override
         public boolean limitPressed() {
-            return limit != null && limit.getState() == RobotConstants.Mechanisms.Lift.LIMIT_PRESSED_STATE;
+            return limit != null && limitHub.answers()
+                    && limit.getState() == RobotConstants.Mechanisms.Lift.LIMIT_PRESSED_STATE;
         }
 
         @Override
@@ -135,8 +145,7 @@ public class Lift {
 
         @Override
         public void setPower(double power) {
-            if (power == lastPower) return; // each write costs bus time
-            lastPower = power;
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             left.setPower(power);
             if (right != null) right.setPower(power);
         }
@@ -151,13 +160,34 @@ public class Lift {
 
     // ------------------------------------------------------------------------------------------------ state
 
-    /** The encoder reading at zero, kept from the autonomous into TeleOp. */
-    private static double zeroTicks;
-    private static boolean zeroKnown;
+    /** The count at zero, kept from the autonomous into TeleOp. */
+    private static final SavedZero ZERO = new SavedZero();
+    /** Between two OpModes, or in one loop on top of its speed, the lift may move this far (inches). */
+    private static final double SLACK_IN = 2;
+    /** The switch may stay pressed while the lift goes up this far. */
+    private static final double SWITCH_IN = 2;
+    /** A smaller difference between the switch and zero is left alone. */
+    private static final double CORRECT_IN = 0.5;
+    /** The lift cannot be this far outside its limits: then zero is wrong. */
+    private static final double OUTSIDE_IN = 3;
 
     private final LiftIO io;
     private final KineticMechanismControl control;
     private final Homing homing = new Homing();
+    private final BottomSwitch bottomSwitch = new BottomSwitch();
+    /** False after an auto ended with an error: the lift then stays off instead of homing. */
+    private boolean mayHome = true;
+    /** Zero was lost while the lift was in use, and it is not found again yet. */
+    private boolean zeroLost;
+    private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Lift.TICKS_PER_IN,
+            RobotConstants.Mechanisms.Lift.MIN_IN, RobotConstants.Mechanisms.Lift.MAX_IN,
+            RobotConstants.Mechanisms.Lift.MAX_VELOCITY);
+    private final EncoderWatch.Weight weight = new EncoderWatch.Weight() {
+        @Override
+        public double volts(double position) {
+            return RobotConstants.Mechanisms.Lift.KG;
+        }
+    };
     private final KineticMechanismView view;
     private final KineticMechanismView.Ligament stage;
     private Setpoint setpoint;
@@ -172,6 +202,7 @@ public class Lift {
     /** The lift on any {@link LiftIO} (tests use a fake). */
     public Lift(LiftIO io) {
         if (io == null) throw new IllegalArgumentException("Lift needs a LiftIO");
+        EncoderWatch.requireTicks("Lift.TICKS_PER_IN", RobotConstants.Mechanisms.Lift.TICKS_PER_IN);
         this.io = io;
         control = new KineticMechanismControl(NAME, KineticMechanismControl.Type.LIFT)
                 .units("in")
@@ -181,7 +212,10 @@ public class Lift {
                 .profile(RobotConstants.Mechanisms.Lift.MAX_VELOCITY, RobotConstants.Mechanisms.Lift.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.STATIC);
         applyGains();
-        if (zeroKnown) homing.markHomed();
+        if (ZERO.known() && ZERO.carryOver(io.positionTicks(), SLACK_IN * RobotConstants.Mechanisms.Lift.TICKS_PER_IN)) {
+            homing.markHomed();
+            encoderWatch.restart(false, ZERO.rightWay());
+        }
         double top = Math.max(RobotConstants.Mechanisms.Lift.MAX_IN, 0);
         view = Kinetic.mechanismView(NAME, DRAW_WIDTH_IN, DRAW_BASE_IN + top + 2);
         stage = view.root("Base", DRAW_WIDTH_IN / 2, 1).ligament("Stage", DRAW_BASE_IN, 90).minLength(DRAW_BASE_IN)
@@ -197,17 +231,28 @@ public class Lift {
      */
     public void goTo(Setpoint s) {
         if (s == null) return;
+        mayHome = true;
         setpoint = s;
         goalIn = Double.NaN;
         control.goTo(s.inches());
+        encoderWatch.ask();
     }
 
     /** Moves to a position in inches, kept inside {@code MIN_IN} to {@code MAX_IN}. NaN is ignored. */
     public void goTo(double inches) {
         if (Double.isNaN(inches) || Double.isInfinite(inches)) return;
+        mayHome = true;
         setpoint = null;
         goalIn = inches;
         control.goTo(inches);
+        encoderWatch.ask();
+    }
+
+    /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
+    public void holdStill() {
+        if (homing.homed()) goTo(position());
+        else stop();
+        mayHome = false;
     }
 
     /** Stops driving the motors now (they brake) and forgets the target. Homing still runs on the next update(). */
@@ -243,21 +288,56 @@ public class Lift {
         };
     }
 
-    /** Sets zero here. Only with the lift resting on its bottom stop. */
+    /** Sets zero here. Only with the lift resting on its bottom stop. Does nothing while its hub does not answer. */
     public void zeroHere() {
-        setZero(io.positionTicks());
+        double ticks = io.positionTicks();
+        if (!Double.isNaN(ticks)) setZero(ticks);
     }
 
     /** Forgets zero, so the next update() homes again (for example after a belt slipped). */
     public void rehome() {
-        zeroKnown = false;
+        mayHome = true;
+        homeAgain();
+    }
+
+    private void homeAgain() {
+        ZERO.forget();
         control.stop();
         homing.restart();
     }
 
+    /**
+     * The count or the height is impossible, so zero is wrong: a hub that lost power for a moment counts from 0 again.
+     * No power in this loop. From the next one on, homing finds zero, so the mechanism moves down slowly, and then goes on
+     * to its goal.
+     */
+    private void loseZero() {
+        homeAgain();
+        zeroLost = true;
+        send(0);
+        try {
+            Kinetic.log("warn", NAME, "The encoder count started again or does not fit, so it homes again.");
+        } catch (RuntimeException ignored) {
+            // the log line is a courtesy
+        }
+    }
+
+    /**
+     * The hub does not answer, so there is no count, no speed, and no switch. No power, and nothing is decided from what
+     * was read before: the next count shows whether zero is still right.
+     */
+    private void noReading() {
+        ZERO.noReading(encoderWatch.sentTicksPerS(), encoderWatch.ticksPerS(RobotConstants.Mechanisms.Lift.KG));
+        homing.noReading();
+        bottomSwitch.noReading();
+        encoderWatch.noReading();
+        control.stop(); // forgets the last position; the goal is sent again when the hub answers
+        send(0);
+    }
+
     /** Forgets the zero carried between OpModes, so the next Lift built homes (tests; a new robot). */
     public static void forgetZero() {
-        zeroKnown = false;
+        ZERO.forget();
     }
 
     // ------------------------------------------------------------------------------------------------ every loop
@@ -268,7 +348,47 @@ public class Lift {
         double vel = io.velocityTicksPerSec();
         double batt = io.batteryVolts();
         boolean bottom = RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH && io.limitPressed();
+        double perUnit = RobotConstants.Mechanisms.Lift.TICKS_PER_IN;
+        if (Double.isNaN(pos)) {
+            noReading();
+            draw();
+            return;
+        }
+        if (homing.homed()) {
+            SavedZero.Check count = ZERO.check(KineticCommands.nowS(), pos, SLACK_IN * perUnit,
+                    3 * RobotConstants.Mechanisms.Lift.MAX_VELOCITY * perUnit, encoderWatch.sentTicksPerS());
+            if (count == SavedZero.Check.WAIT) {
+                send(0); // the next loops tell whether the count started again
+                draw();
+                return;
+            }
+            if (count == SavedZero.Check.LOST) {
+                loseZero();
+                draw();
+                return;
+            }
+            BottomSwitch.Says says = bottomSwitch.step(KineticCommands.nowS(), bottom, pos, SWITCH_IN * perUnit);
+            if (says == BottomSwitch.Says.STUCK) {
+                giveUp(BottomSwitch.stuckMessage(NAME));
+                draw();
+                return;
+            }
+            double at = (pos - ZERO.ticks()) / perUnit;
+            if (says == BottomSwitch.Says.ZERO_HERE && Math.abs(at) > CORRECT_IN) {
+                correctZero(pos);
+            } else if (at < Math.min(0, RobotConstants.Mechanisms.Lift.MIN_IN) - OUTSIDE_IN
+                    || at > RobotConstants.Mechanisms.Lift.MAX_IN + OUTSIDE_IN) {
+                loseZero();
+                draw();
+                return;
+            }
+        }
         if (!homing.homed()) {
+            if (!mayHome) {
+                send(0);
+                draw();
+                return;
+            }
             Homing.State s = homing.step(KineticCommands.nowS(), RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH,
                     bottom, vel, RobotConstants.Mechanisms.Lift.HOME_STALL_TPS,
                     RobotConstants.Mechanisms.Lift.HOME_STALL_S, RobotConstants.Mechanisms.Lift.HOME_TIMEOUT_S);
@@ -288,8 +408,31 @@ public class Lift {
         control.tolerance(RobotConstants.Mechanisms.Lift.TOLERANCE_IN).limitReverse(bottom);
         if (setpoint != null) control.goTo(setpoint.inches());
         else if (!Double.isNaN(goalIn)) control.goTo(goalIn);
-        send(control.update(pos - zeroTicks, vel, batt));
+        double p = control.update(pos - ZERO.ticks(), vel, batt);
+        double wanted = control.appliedVolts();
+        double volts = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), pos, control.position(),
+                goal(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN, wanted, RobotConstants.Mechanisms.Lift.KS, RobotConstants.Mechanisms.Lift.KV, weight);
+        if (Double.isNaN(volts)) {
+            giveUp(encoderWatch.problem(NAME, !RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH));
+        } else {
+            ZERO.rightWay(encoderWatch.rightWay());
+            send(volts == wanted ? p : MechanismBattery.clamp(volts / MechanismBattery.orNominal(batt),
+                    RobotConstants.Mechanisms.Lift.MAX_POWER));
+        }
         draw();
+    }
+
+    /**
+     * Switches the lift off for this reason (its encoder does not count, for example): nobody knows how high it is, so
+     * zero is forgotten too. The motors get no power and brake. A brake only slows a raised lift: a heavy one can slide
+     * down by itself, so keep hands out from under it. It stays off until {@link #rehome()} or the next OpMode.
+     */
+    private void giveUp(String why) {
+        ZERO.forget();
+        control.stop();
+        homing.fail(why);
+        zeroLost = false;
+        send(0);
     }
 
     private void send(double p) {
@@ -304,10 +447,20 @@ public class Lift {
                 RobotConstants.Mechanisms.Lift.KG);
     }
 
+    /** The switch says that this is the bottom, whatever the count says. */
+    private void correctZero(double ticks) {
+        ZERO.set(ticks);
+        encoderWatch.restart(false, encoderWatch.rightWay());
+        control.stop(); // forgets the last position, so the jump to zero is not read as motion
+    }
+
     private void setZero(double ticks) {
-        zeroTicks = ticks;
-        zeroKnown = true;
+        ZERO.set(ticks);
         homing.markHomed();
+        zeroLost = false;
+        bottomSwitch.homed();
+        encoderWatch.restart(true, false);
+        ZERO.rightWay(false);
         control.stop(); // forgets the last position, so the jump to zero is not read as motion
     }
 
@@ -331,9 +484,25 @@ public class Lift {
         return homing.homed();
     }
 
-    /** True when homing gave up after {@code HOME_TIMEOUT_S} (the motors are off; check the lift, then rehome()). */
+    /** True when the lift gave up: homing failed, or its encoder did not count (the motors are off; see problem()). */
     public boolean homingFailed() {
         return homing.state() == Homing.State.FAILED;
+    }
+
+    /** Why the lift is switched off, in plain words for the Driver Station; null when all is well. */
+    public String problem() {
+        return homing.problem();
+    }
+
+    /**
+     * What the lift does while it looks for its zero again, or why it stopped before its goal, for the Driver Station;
+     * null otherwise.
+     */
+    public String notice() {
+        if (homing.homed()) return encoderWatch.notice();
+        if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
+        return mayHome ? "its height is not known any more, so it homes again. It moves down slowly: keep hands away"
+                : "its height is not known any more, so it gets no power";
     }
 
     /** Where the lift is, in inches above zero (from the last update). */

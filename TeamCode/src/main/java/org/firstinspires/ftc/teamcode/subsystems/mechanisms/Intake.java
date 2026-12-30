@@ -4,6 +4,7 @@ import com.kinetic.Kinetic;
 import com.kinetic.KineticMechanismControl;
 import com.kinetic.KineticMechanismView;
 import com.kinetic.auto.KineticCommand;
+import com.kinetic.auto.KineticCommands;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -74,7 +75,6 @@ public class Intake {
         private final CRServo right;
         private final DistanceSensor sensor;
         private final MechanismBattery battery;
-        private double lastPower = Double.NaN;
 
         /** Finds and sets up the intake's devices from RobotConstants. */
         public IntakeIOHardware(HardwareMap hardwareMap) {
@@ -100,8 +100,7 @@ public class Intake {
 
         @Override
         public void setPower(double power) {
-            if (power == lastPower) return; // each write costs bus time
-            lastPower = power;
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             if (motor != null) {
                 motor.setPower(power);
             } else {
@@ -135,7 +134,19 @@ public class Intake {
     private final KineticMechanismView view;
     private final KineticMechanismView.Wheel rollers;
     private Setpoint setpoint;
+    /**
+     * The robot waits for the distance sensor each time it is read, about 20 to 40 ms in our simulation. So it is read only
+     * this often (seconds). Larger: the intake holds a piece later. Smaller: more slow loops.
+     */
+    static final double READ_EVERY_S = 0.1;
+    private double readAtS = Double.NaN;
     private boolean hasPiece;
+    /** The next reading is the first one of a new IN: it may still see the last piece on its way out. */
+    private boolean firstReading;
+    /** When run(IN) was called last (seconds). */
+    private double lastInS = Double.NEGATIVE_INFINITY;
+    /** An intake that holds, and gets IN again within this time (seconds), still has the same IN: your code repeats it. */
+    private static final double SAME_IN_S = 0.5;
     private double power;
 
     /** The intake on the robot (Robot builds it only when {@code Intake.ENABLED} is true). */
@@ -155,12 +166,28 @@ public class Intake {
 
     // ------------------------------------------------------------------------------------------------ commands
 
-    /** Runs the rollers at a named power. update() sends it. */
+    /**
+     * Runs the rollers at a named power. update() sends it. In STOW, the Superstructure stops a HOLD when the
+     * sensor saw no piece for about 0.5 seconds.
+     */
     public void run(Setpoint s) {
+        double now = KineticCommands.nowS();
+        if (s == Setpoint.IN && setpoint == Setpoint.HOLD && hasPiece && now - lastInS < SAME_IN_S) {
+            lastInS = now; // the same IN, and the piece is still there: no extra reading, because the robot waits for each
+            return;
+        }
+        if (s == Setpoint.IN && setpoint != Setpoint.IN) {
+            readAtS = Double.NaN; // read now: the last piece may have left
+            firstReading = setpoint != Setpoint.HOLD || now - lastInS >= SAME_IN_S;
+        }
+        if (s == Setpoint.IN) lastInS = now;
         setpoint = s;
     }
 
-    /** Stops the rollers now. */
+    /**
+     * Stops the rollers now. In STOW with a piece at the sensor, the Superstructure starts to hold again in the next loop.
+     * To keep the rollers off, go to IDLE.
+     */
     public void stop() {
         setpoint = null;
         control.stop();
@@ -196,9 +223,9 @@ public class Intake {
     }
 
     /** True when the job of {@code s} is done (see {@link #command(Setpoint)}). */
-    boolean done(Setpoint s) {
+    public boolean done(Setpoint s) {
         if (!RobotConstants.Mechanisms.Intake.HAS_SENSOR) return true;
-        if (s == Setpoint.IN) return hasPiece;
+        if (s == Setpoint.IN) return hasPiece && setpoint != Setpoint.IN; // update() switched to HOLD
         if (s == Setpoint.OUT) return !hasPiece;
         return true;
     }
@@ -207,9 +234,15 @@ public class Intake {
 
     /** Reads the piece sensor, switches IN to HOLD once a piece is held, and sends the roller power. Every loop. */
     public void update() {
-        double d = RobotConstants.Mechanisms.Intake.HAS_SENSOR ? io.pieceDistanceCm() : Double.NaN;
-        hasPiece = d < RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM; // NaN reads as no piece
-        if (setpoint == Setpoint.IN && hasPiece) setpoint = Setpoint.HOLD;
+        double now = KineticCommands.nowS();
+        if (!RobotConstants.Mechanisms.Intake.HAS_SENSOR) {
+            hasPiece = false;
+        } else if (!(Math.abs(now - readAtS) < READ_EVERY_S)) {
+            readAtS = now;
+            hasPiece = io.pieceDistanceCm() < RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM; // NaN reads as no piece
+            if (setpoint == Setpoint.IN && hasPiece && !firstReading) setpoint = Setpoint.HOLD;
+            firstReading = false;
+        }
         double want = setpoint == null ? 0 : setpoint.power();
         if (setpoint == null) control.stop();
         else control.power(want);
@@ -225,7 +258,7 @@ public class Intake {
 
     // ------------------------------------------------------------------------------------------------ readouts
 
-    /** True when the sensor saw a game piece in the last update (always false without a sensor). */
+    /** True when the sensor saw a game piece when it was read last (always false without a sensor). */
     public boolean hasPiece() {
         return hasPiece;
     }

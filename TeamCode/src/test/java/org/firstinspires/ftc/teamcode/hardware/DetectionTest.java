@@ -6,6 +6,15 @@ import org.firstinspires.ftc.teamcode.hardware.HardwareSelection.Source;
 import org.junit.Assume;
 import org.junit.Test;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.IMU;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.LED;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.LIMELIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.OTOS;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PERP;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.WEBCAM;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.plain;
@@ -14,7 +23,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 /**
- * HardwareSelection's detection under {@code auto} (design 2.7's orders: by SDK type first, then name), an explicit id
+ * HardwareSelection's detection under {@code auto} (by SDK type first, then name), an explicit id
  * winning over detection, and Backends' choice of IO class for each selection, including today's shipped choice.
  */
 public class DetectionTest {
@@ -30,16 +39,16 @@ public class DetectionTest {
 
     @Test
     public void odometryDetectionFollowsTheStatedOrder() {
-        HardwareSelection s = autoOdometry(driveMotors(GOBILDA).pinpoint("odo").otos("otos").build());
+        HardwareSelection s = autoOdometry(driveMotors(GOBILDA).pinpoint(PINPOINT + "2").otos(OTOS).build());
         assertEquals(Odometry.PINPOINT, s.odometry().value);
         assertEquals(Source.DETECTED, s.odometry().source);
-        assertEquals(Odometry.OTOS, autoOdometry(driveMotors(GOBILDA).otos("otos").build()).odometry().value);
-        assertEquals(Odometry.DEAD_WHEELS_3, autoOdometry(driveMotors(GOBILDA).motor("parLeft", null)
-                .motor("parRight", null).motor("perp", null).imu("imu").build()).odometry().value);
-        assertEquals(Odometry.DEAD_WHEELS_2, autoOdometry(driveMotors(GOBILDA).motor("parLeft", null)
-                .motor("perp", null).imu("imu").build()).odometry().value);
+        assertEquals(Odometry.OTOS, autoOdometry(driveMotors(GOBILDA).otos(OTOS).build()).odometry().value);
+        assertEquals(Odometry.DEAD_WHEELS_3, autoOdometry(driveMotors(GOBILDA).motor(PAR_LEFT, null)
+                .motor(PAR_RIGHT, null).motor(PERP, null).imu(IMU).build()).odometry().value);
+        assertEquals(Odometry.DEAD_WHEELS_2, autoOdometry(driveMotors(GOBILDA).motor(PAR_LEFT, null)
+                .motor(PERP, null).imu(IMU).build()).odometry().value);
         // Two dead wheels without an IMU, and an empty configuration, fall through to the drive encoders.
-        HardwareSelection none = autoOdometry(driveMotors(GOBILDA).motor("parLeft", null).motor("perp", null).build());
+        HardwareSelection none = autoOdometry(driveMotors(GOBILDA).motor(PAR_LEFT, null).motor(PERP, null).build());
         assertEquals(Odometry.DRIVE_ENCODERS, none.odometry().value);
         assertEquals(Source.FALLBACK, none.odometry().source);
         assertEquals(Odometry.DRIVE_ENCODERS, autoOdometry(Inventory.empty()).odometry().value);
@@ -49,7 +58,7 @@ public class DetectionTest {
     public void anExplicitIdWinsOverDetection() {
         HardwareSelection.Inputs in = plain();
         in.odometry = "otos";
-        HardwareSelection s = select(in, driveMotors(GOBILDA).pinpoint("pinpoint").build());
+        HardwareSelection s = select(in, driveMotors(GOBILDA).pinpoint(PINPOINT).build());
         assertEquals(Odometry.OTOS, s.odometry().value);
         assertEquals(Source.TYPED, s.odometry().source);
     }
@@ -59,8 +68,8 @@ public class DetectionTest {
         HardwareSelection.Inputs in = plain();
         in.visionBackend = HardwareSelection.AUTO;
         assertEquals(HardwareSelection.VisionBackend.LIMELIGHT,
-                select(in, Inventory.builder().limelight("limelight").webcam("Webcam 1").build()).vision().value);
-        HardwareSelection webcam = select(in, Inventory.builder().webcam("Webcam 1").build());
+                select(in, Inventory.builder().limelight(LIMELIGHT).webcam(WEBCAM).build()).vision().value);
+        HardwareSelection webcam = select(in, Inventory.builder().webcam(WEBCAM).build());
         assertEquals(HardwareSelection.VisionBackend.WEBCAM, webcam.vision().value);
         assertEquals(Source.DETECTED, webcam.vision().source);
         HardwareSelection fallback = select(in, Inventory.empty());
@@ -72,8 +81,8 @@ public class DetectionTest {
     public void lightDetectionLooksForTheConfiguredLedName() {
         HardwareSelection.Inputs in = plain();
         assertEquals(HardwareSelection.Leds.BLINKIN,
-                select(in, Inventory.builder().blinkin("led").servo("led").build()).leds().value);
-        assertEquals(HardwareSelection.Leds.GOBILDA_RGB, select(in, Inventory.builder().servo("led").build())
+                select(in, Inventory.builder().blinkin(LED).servo(LED).build()).leds().value);
+        assertEquals(HardwareSelection.Leds.GOBILDA_RGB, select(in, Inventory.builder().servo(LED).build())
                 .leds().value);
         HardwareSelection other = select(in, Inventory.builder().blinkin("lights").build());
         assertEquals(HardwareSelection.Leds.NONE, other.leds().value);

@@ -22,16 +22,13 @@ import java.util.List;
  * <p>Two INIT report rows are not here, because they read a device: the claw servo's pulse range
  * ({@code Claw.pwmRangeReport}, in {@link SetupReport}) and each device's status (after the build, in the OpModes).
  * The gamepad collision check is a warning on the controls: with {@code Controls.OPERATOR_GAMEPAD = 1} the operator's
- * buttons are on the driver's gamepad, so each operator button the driver also uses is named. Rows that need a
- * constant or a reader from a later lane are not here yet: the kV seed range refusal and the example-hardware warning
- * for an enabled arm or turret. The lift's reachable-speed warning needs the derived free speed, so it shows once the
- * lift's spool diameter is given (lane fb-mech adds that field).
+ * buttons are on the driver's gamepad, so each operator button the driver also uses is named. The
+ * rows that compare a mechanism's numbers with its motor need to know the motor, which RobotConstants does not name.
  */
 public final class HardwareValidation {
     /**
-     * Kinetic's existing cross-check threshold for ticks against theory ({@code THEORY_TOLERANCE},
-     * {@code app/src/tuning/drive/push.ts:31-32}; DRIVE-TUNING-SPEC:248). Used for ticks only; kV seeds print with no
-     * threshold.
+     * Typed ticks may differ this much from the derived ones, the same share as in Kinetic's Drive Tuning. Used for ticks
+     * only; kV seeds print with no threshold.
      */
     static final double TICKS_TOLERANCE = 0.05;
     /** Significant digits in a number printed in a message. */
@@ -122,8 +119,8 @@ public final class HardwareValidation {
             n++;
         }
         if (n == 0) return;
-        throw new IllegalStateException((n == 1 ? "1 hardware problem" : n + " hardware problems")
-                + " stop INIT:" + sb);
+        throw new IllegalStateException((n == 1 ? "1 hardware problem stops" : n + " hardware problems stop")
+                + " INIT:" + sb);
     }
 
     // ------------------------------------------------------------------------------------------------ check
@@ -141,7 +138,15 @@ public final class HardwareValidation {
             if (in.enabled(m)) checkMechanism(m, s, inv, d, in, out);
         }
         checkControls(in, out);
-        if (in.projectDriveKv == 0) {
+        checkWheelSpeed(d, in, out);
+        if (in.projectMissing) {
+            out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json is not on the robot, so your drivetrain, "
+                    + "robot size, and gains are NOT in use: the code drives as " + in.drivetrain + ". Save the project in "
+                    + "the Auto Builder, check that the file is in TeamCode/src/main/assets/kinetic, and deploy."));
+        } else if (s.drivetrain().value == HardwareSelection.Drivetrain.TANK) {
+            out.add(new Problem(Level.INFO, Part.DRIVE, "A tank drive follows autos with speed / top wheel speed. It does "
+                    + "not use kS, kV, and kA, so the top speed test of Drive Tuning is the one that matters."));
+        } else if (in.projectDriveKv == 0) {
             out.add(new Problem(Level.INFO, Part.DRIVE, "Drive kV is 0 in kinetic.project.json; the follower uses "
                     + "speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning."));
         }
@@ -212,6 +217,39 @@ public final class HardwareValidation {
                         + " is not. Configure both or neither."));
             }
         }
+    }
+
+    /**
+     * The follower turns a speed into motor power with the project file's top wheel speed. Changing the motor, the gearing,
+     * or the wheel in RobotConstants does not change that file, so an auto would drive too fast or too slowly. A speed
+     * that was measured or typed is the team's own and is left alone, unless no such drive can reach it.
+     */
+    private static void checkWheelSpeed(Derived d, HardwareSelection.Inputs in, List<Problem> out) {
+        double project = in.projectMaxWheelSpeedIn;
+        double derived = d.maxWheelSpeedIn();
+        // both the follower and the check for a dead odometry wheel (PodWatch) need this number
+        if (project < (usable(derived) ? derived / 3 : SLOWEST_TOP_SPEED_IN)) {
+            out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json has a top wheel speed of " + num(project)
+                    + " in/s, which is far too low" + (usable(derived) ? " (this motor, gear ratio, and wheel give "
+                    + num(derived) + " in/s)" : "") + ". Autos cannot drive well with it, and they do not notice an odometry "
+                    + "wheel that stops counting. Set it in the Auto Builder, Project settings, Robot tab, and deploy."));
+            return;
+        }
+        String from = in.projectMaxWheelSpeedProvenance;
+        boolean calculated = "estimated".equals(from) || "datasheet".equals(from);
+        if (!calculated && usable(derived) && project > FASTEST_SHARE * derived) {
+            out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json has a top wheel speed of " + num(project)
+                    + " in/s, but this motor, gear ratio, and wheel give only " + num(derived) + " in/s. Autos would drive too "
+                    + "slowly, and they notice a wrong drive encoder late or not at all. Run Drive Tuning, or correct the "
+                    + "motor speed, gear ratio, and wheel diameter in the Auto Builder, Project settings, Robot tab, and deploy."));
+            return;
+        }
+        if (!calculated || !usable(project) || !usable(derived)) return;
+        if (Math.abs(project - derived) <= TICKS_TOLERANCE * derived) return;
+        out.add(new Problem(Level.WARNING, Part.DRIVE, "Autos would drive too " + (derived > project ? "fast" : "slowly")
+                + ": kinetic.project.json has a top wheel speed of " + num(project) + " in/s, but this motor, gear ratio, "
+                + "and wheel give " + num(derived) + " in/s. In the Auto Builder, open Project settings, then the Robot "
+                + "tab, set the motor speed, gear ratio, and wheel diameter, and deploy. Or run Drive Tuning."));
     }
 
     // ------------------------------------------------------------------------------------------------ odometry
@@ -386,20 +424,37 @@ public final class HardwareValidation {
 
     /**
      * With {@code Controls.OPERATOR_GAMEPAD = 1}, one gamepad carries both sets of buttons: each operator button that
-     * is also a driver button would run both actions at once. {@code NONE} is no button, so it never collides.
+     * is also a driver button would run both actions at once. So would two actions of one person on the same button.
+     * {@code NONE} is no button, so it never collides.
      */
     private static void checkControls(HardwareSelection.Inputs in, List<Problem> out) {
-        if (in.operatorGamepad != 1) return;
         String[] driverNames = {"DRIVER_SLOW_MODE", "DRIVER_RESET_HEADING", "DRIVER_TOGGLE_FIELD_CENTRIC"};
         RobotConstants.Button[] driver = {in.driverSlowMode, in.driverResetHeading, in.driverToggleFieldCentric};
-        String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW"};
-        RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow};
+        String[] operatorNames = {"OPERATOR_INTAKE", "OPERATOR_EJECT", "OPERATOR_SCORE", "OPERATOR_STOW",
+                "OPERATOR_REHOME", "OPERATOR_TURRET_ZERO"};
+        RobotConstants.Button[] operator = {in.operatorIntake, in.operatorEject, in.operatorScore, in.operatorStow,
+                in.operatorRehome, in.turretEnabled ? in.operatorTurretZero : RobotConstants.Button.NONE};
+        checkTwice(driverNames, driver, "gamepad 1", out);
+        checkTwice(operatorNames, operator, "the operator's gamepad", out);
+        if (in.operatorGamepad != 1) return;
         for (int i = 0; i < operator.length; i++) {
             if (operator[i] == null || operator[i] == RobotConstants.Button.NONE) continue;
             for (int j = 0; j < driver.length; j++) {
                 if (operator[i] != driver[j]) continue;
                 out.add(new Problem(Level.WARNING, Part.CONTROLS, "Controls.OPERATOR_GAMEPAD = 1: " + operatorNames[i]
                         + " and " + driverNames[j] + " are both " + operator[i] + " on gamepad 1."));
+            }
+        }
+    }
+
+    /** Two actions of the same person on one button run both at once. */
+    private static void checkTwice(String[] names, RobotConstants.Button[] buttons, String gamepad, List<Problem> out) {
+        for (int i = 0; i < buttons.length; i++) {
+            if (buttons[i] == null || buttons[i] == RobotConstants.Button.NONE) continue;
+            for (int j = 0; j < i; j++) {
+                if (buttons[i] != buttons[j]) continue;
+                out.add(new Problem(Level.WARNING, Part.CONTROLS, "Controls: " + names[j] + " and " + names[i]
+                        + " are both " + buttons[i] + " on " + gamepad + ". Give one of them another button, or NONE."));
             }
         }
     }
@@ -445,7 +500,7 @@ public final class HardwareValidation {
         }
         if (typed == 0 && !usable(derived)) {
             String why = motor.value.kind == HardwareSelection.MotorChoice.Kind.CUSTOM
-                    ? motor.constant + " = custom: type " + field + "."
+                    ? field + " is 0: measure it and type it."
                     : field + " is 0 and cannot be derived" + (m == HardwareSelection.Mechanism.LIFT
                     && !(in.liftSpoolDiameterIn > 0) ? " without the spool diameter" : "") + ": type it.";
             out.add(new Problem(Level.ERROR, part, why + " " + m.label + " stays off."));
@@ -484,7 +539,7 @@ public final class HardwareValidation {
                     + "; the target cannot be reached."));
         }
         if (m == HardwareSelection.Mechanism.LIFT && usable(d.liftFreeSpeedInPerS()) && in.liftMaxPower > 0) {
-            // Reachable cruise: the derived free speed at the power cap (user answer U5: keep the typed cruise, warn)
+            // Reachable cruise: the derived free speed at the power cap (the typed speed stays; this only warns)
             double reachable = d.liftFreeSpeedInPerS() * in.liftMaxPower;
             if (in.liftMaxVelocity > reachable) {
                 out.add(new Problem(Level.WARNING, part, "Mechanisms.Lift.MAX_VELOCITY " + num(in.liftMaxVelocity)
@@ -604,6 +659,11 @@ public final class HardwareValidation {
         }
         return out;
     }
+
+    /** Hardly any FTC drive has a lower top wheel speed than this (in/s). Used when the motor is not known. */
+    private static final double SLOWEST_TOP_SPEED_IN = 20;
+    /** No drive is this many times as fast as its motor, gear ratio, and wheel say. */
+    private static final double FASTEST_SHARE = 1.5;
 
     private static boolean usable(double v) {
         return v > 0 && !Double.isInfinite(v);

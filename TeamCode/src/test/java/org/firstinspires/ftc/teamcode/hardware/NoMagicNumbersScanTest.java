@@ -18,7 +18,7 @@ import static org.junit.Assert.assertTrue;
 /**
  * Derived and Resolved hold no number of their own: outside comments and strings, the only numeric literals are 0, 1,
  * and the unit conversions 25.4 (mm per inch), 60 (seconds per minute), and 360 (degrees per turn); pi is
- * {@code Math.PI}. Every other number comes from Catalog, the SDK, a library constant, or a field (design 8.3).
+ * {@code Math.PI}. Every other number comes from Catalog, the SDK, a library constant, or a field.
  */
 public class NoMagicNumbersScanTest {
     /** The hardware package's folder (New project may move the package, and the files move with it). */

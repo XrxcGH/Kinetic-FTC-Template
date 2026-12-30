@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
  * <pre>
  *   Claw claw = new Claw(hardwareMap);        // once, at INIT (Robot builds it when Claw.ENABLED is true)
  *   claw.set(Claw.Setpoint.CLOSED);           // grab
- *   claw.update();                            // every loop: sends the position when it changed
+ *   claw.update();                            // every loop: sends the position
  *   if (claw.atTarget()) ...                  // MOVE_TIME_S after the last change
  * </pre>
  *
@@ -167,13 +167,14 @@ public class Claw {
 
     // ------------------------------------------------------------------------------------------------ every loop
 
-    /** Sends the target position when it changed and publishes. Call every loop. */
+    /** Sends the target position and publishes. Call every loop. */
     public void update() {
         double target = target();
-        if (!Double.isNaN(target) && !(target == sentPosition)) {
+        if (!Double.isNaN(target)) {
+            // sent every loop: the SDK skips repeats by itself, and sends again after a hub lost power for a moment
             io.setPosition(target);
+            if (target != sentPosition) sentAtS = KineticCommands.nowS(); // the move starts now
             sentPosition = target;
-            sentAtS = KineticCommands.nowS();
         }
         boolean at = atTarget();
         if (!Double.isNaN(sentPosition)) mechanism.setpoint(sentPosition).output(sentPosition).atTarget(at).send();

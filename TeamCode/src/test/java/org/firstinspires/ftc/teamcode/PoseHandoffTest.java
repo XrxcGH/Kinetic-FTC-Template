@@ -4,6 +4,7 @@ import org.junit.After;
 import org.junit.Test;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -17,11 +18,18 @@ public class PoseHandoffTest {
     }
 
     @Test
-    public void aFreshPoseIsTakenOnce() {
+    public void aFreshPoseStaysUntilTeleOpStarts() {
         PoseHandoff.save(12, -30, 1.5, 100);
         double[] out = new double[3];
         assertTrue(PoseHandoff.take(100 + PoseHandoff.MAX_AGE_S, out));
         assertArrayEquals(new double[]{12, -30, 1.5}, out, EPS);
+        assertTrue("INIT was pressed again", PoseHandoff.take(101, new double[3]));
+        PoseHandoff.moved(5, 6, 0.5); // in the first INIT
+        assertTrue(PoseHandoff.take(100 + PoseHandoff.MAX_AGE_S, out));
+        assertEquals(5, out[0], 0);
+        assertEquals(0.5, out[2], 0);
+        PoseHandoff.clear(); // START
+        PoseHandoff.moved(5, 6, 0.5);
         assertFalse("a second TeleOp does not reuse it", PoseHandoff.take(101, out));
     }
 

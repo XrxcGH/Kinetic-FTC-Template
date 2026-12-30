@@ -12,6 +12,10 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_LEFT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PAR_RIGHT;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PERP;
+import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.PINPOINT;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.GOBILDA;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.check;
 import static org.firstinspires.ftc.teamcode.hardware.HardwareFixtures.driveMotors;
@@ -25,7 +29,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The override rule (design 2.6): a non-zero ticks field wins and says typed, 0 resolves to derived, ticks more than 5%
+ * The override rule: a non-zero ticks field wins and says typed, 0 resolves to derived, ticks more than 5%
  * apart print both, kV seeds are information with no threshold, a measured project value beats the datasheet value
  * and an estimated one does not, and the Pinpoint rule (the SDK enum only while the field is 0 and the pod is a
  * goBILDA id; otherwise the field in mm, so a measured 19.95 reaches the Pinpoint).
@@ -155,9 +159,9 @@ public class OverrideRuleTest {
     }
 
     /**
-     * The shipped robot resolves to today's numbers (design 8.2, shipped-default regressions): the drive and odometry
+     * The shipped robot resolves to today's numbers: the drive and odometry
      * ticks fields ship as 0 and derive from the example selections, gobilda-5203-312 and gobilda-4bar; the four
-     * mechanism fields still ship typed (lane fb-mech moves them) and resolve to themselves. The Pinpoint now takes the
+     * mechanism fields still ship typed and resolve to themselves. The Pinpoint now takes the
      * SDK's own 4-bar setting, the same float the field sent in mm before.
      */
     @Test
@@ -183,7 +187,7 @@ public class OverrideRuleTest {
                     + r.deadWheelTicksPerIn(), HardwareFixtures.near(505.316944406, r.deadWheelTicksPerIn(), 1e-6));
             assertEquals("Lift.TICKS_PER_IN stays typed", 114.4, r.liftTicksPerIn(), 0);
             assertEquals("Arm.TICKS_PER_DEG stays typed", 3.96, r.armTicksPerDeg(), 0);
-            assertEquals("Turret.TICKS_PER_DEG stays typed until fb-mech", 3.0, r.turretTicksPerDeg(), 0);
+            assertEquals("Turret.TICKS_PER_DEG stays typed", 3.0, r.turretTicksPerDeg(), 0);
             assertEquals("Flywheel.TICKS_PER_REV stays typed", 28.0, r.flywheelTicksPerRev(), 0);
             Resolved.Value[] v = r.values();
             for (int i = 0; i < v.length; i++) {
@@ -228,7 +232,7 @@ public class OverrideRuleTest {
         HardwareSelection.Inputs in = plain();
         in.deadWheelTicksPerIn = 400;
         in.odometry = "deadWheels3";
-        Inventory inv = driveMotors(GOBILDA).motor("parLeft", null).motor("parRight", null).motor("perp", null)
+        Inventory inv = driveMotors(GOBILDA).motor(PAR_LEFT, null).motor(PAR_RIGHT, null).motor(PERP, null)
                 .build();
         List<String> warnings = messages(check(in, inv), Level.WARNING);
         assertEquals(1, warnings.size());
@@ -240,7 +244,7 @@ public class OverrideRuleTest {
         HardwareSelection.Inputs in = plain();
         in.armEnabled = true;
         in.armTicksPerDeg = 3.96;
-        Inventory inv = driveMotors(GOBILDA).pinpoint("pinpoint").build();
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
         for (double kv : new double[]{0, 0.0171, 0.02, 5}) {
             in.armKv = kv;
             List<HardwareValidation.Problem> problems = check(in, inv);

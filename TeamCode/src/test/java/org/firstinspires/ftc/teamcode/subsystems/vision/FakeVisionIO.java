@@ -10,6 +10,10 @@ final class FakeVisionIO implements VisionIO {
     boolean stopped;
     double lastHeadingDeg = Double.NaN;
     RuntimeException failure;
+    /** A status word the camera reports instead of its own, or null. */
+    String status;
+    /** False: the pose's heading is the one that the robot gave the camera, as a Limelight does. */
+    boolean headingMeasured = true;
 
     private boolean staged;
     private boolean sees;
@@ -60,6 +64,7 @@ final class FakeVisionIO implements VisionIO {
         if (failure != null) throw failure;
         inputs.connected = true;
         inputs.pipeline = 0;
+        if (status != null) inputs.status = status;
         if (!staged) {
             inputs.fresh = false;
             return;
@@ -82,6 +87,7 @@ final class FakeVisionIO implements VisionIO {
             inputs.x = x;
             inputs.y = y;
             inputs.headingRad = heading;
+            inputs.headingMeasured = headingMeasured;
             inputs.frame = "ftc";
             inputs.poseTagCount = ids.length;
             inputs.avgRangeIn = rangeIn;

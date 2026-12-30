@@ -263,14 +263,25 @@ final class FakeRobotParts implements Robot.Parts {
 
     final class FakeHub implements Robot.Hub {
         private final String event;
+        boolean answers = true;
 
         FakeHub(int index) {
-            event = "hub" + index + ".clearBulkCache";
+            event = "hub" + index + ".readAll";
         }
 
         @Override
-        public void clearBulkCache() {
+        public void read() {
             record(event);
+        }
+
+        @Override
+        public boolean answers() {
+            return answers;
+        }
+
+        @Override
+        public String name() {
+            return "a fake hub";
         }
     }
 
@@ -280,6 +291,10 @@ final class FakeRobotParts implements Robot.Parts {
         final double[] velocity = new double[3];
         final VisionCorrection correction = new VisionCorrection();
         int setPoses;
+        boolean lost;
+        String podWarning;
+        double[] askedMotion;
+        double[] measuredMotion;
         /** Runs inside publish() (tests check what is published by then). */
         Runnable onPublish;
 
@@ -320,7 +335,28 @@ final class FakeRobotParts implements Robot.Parts {
 
         @Override
         public String status() {
-            return "READY";
+            return lost ? "POSE LOST: a test" : "READY";
+        }
+
+        @Override
+        public boolean poseLost() {
+            return lost;
+        }
+
+        @Override
+        public boolean headingLost() {
+            return lost;
+        }
+
+        @Override
+        public void driveMotion(double[] powers, double[] wheels) {
+            askedMotion = powers;
+            measuredMotion = wheels;
+        }
+
+        @Override
+        public String podWarning() {
+            return podWarning;
         }
 
         @Override
@@ -354,11 +390,19 @@ final class FakeRobotParts implements Robot.Parts {
     final class FakeCamera implements VisionIO {
         static final String EVEN = "NO_TAGS";
         static final String ODD = "OK";
+        /** The robot pose the camera measures, {x, y, heading} in the FTC frame; null: no tag in view. */
+        double[] sees;
         int reads;
+        /** What the camera says instead of {@link #EVEN} and {@link #ODD}. */
+        String status;
         boolean stopped;
+        boolean failing;
+        /** The heading the robot told the camera; "not a number" when the camera has to measure it. */
+        double heading;
 
         @Override
         public void setRobotHeading(double ftcHeadingDeg) {
+            heading = ftcHeadingDeg;
             record("vision.heading");
         }
 
@@ -369,20 +413,31 @@ final class FakeRobotParts implements Robot.Parts {
             inputs.clearTarget();
             inputs.connected = true;
             inputs.fresh = true;
-            inputs.status = reads % 2 == 0 ? EVEN : ODD;
+            inputs.status = status != null ? status : reads % 2 == 0 ? EVEN : ODD;
+            if (sees == null) return;
+            inputs.addTag(3);
+            inputs.valid = inputs.hasPose = true;
+            inputs.poseTagCount = 1;
+            inputs.frame = "ftc";
+            inputs.x = sees[0];
+            inputs.y = sees[1];
+            inputs.headingRad = sees[2];
         }
 
         @Override
         public void stop() {
             stopped = true;
+            if (failing) throw new IllegalStateException("the camera does not answer");
         }
     }
 
     final class FakeDriveIO implements DriveIO {
         double[] powers = new double[4];
+        boolean failing;
 
         @Override
         public void setPowers(double fl, double fr, double bl, double br) {
+            if (failing) throw new IllegalStateException("the hub does not answer");
             record("drive.write");
             powers[0] = fl;
             powers[1] = fr;

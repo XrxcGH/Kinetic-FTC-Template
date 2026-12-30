@@ -41,9 +41,11 @@ public class SuperstructureTest {
     static final class FakeIntakeIO implements Intake.IntakeIO {
         double power;
         double distanceCm = Double.NaN;
+        boolean failing;
 
         @Override
         public void setPower(double p) {
+            if (failing) throw new IllegalStateException("roller device failed");
             power = p;
         }
 
@@ -113,13 +115,13 @@ public class SuperstructureTest {
     private Intake intake;
     private Claw claw;
     private Flywheel flywheel;
-    private boolean hasSensor;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new Clock();
         KineticCommands.setClock(clock);
-        hasSensor = RobotConstants.Mechanisms.Intake.HAS_SENSOR;
+        constants.install();
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
         intakeIO = new FakeIntakeIO();
         clawIO = new FakeClawIO();
@@ -142,7 +144,7 @@ public class SuperstructureTest {
         KineticCore.get().setLogSink(null);
         KineticCommands.setClock(null);
         KineticNamedCommands.clear();
-        RobotConstants.Mechanisms.Intake.HAS_SENSOR = hasSensor;
+        constants.restore();
     }
 
     private Superstructure full() {
@@ -160,6 +162,11 @@ public class SuperstructureTest {
         claw.update();
         flywheel.update();
         s.update();
+    }
+
+    /** The intake reads its sensor only sometimes: long enough for its next reading. */
+    private void stepUntilTheNextRead(Superstructure s) {
+        for (double t = 0; t < 0.1 + DT; t += DT) step(s, false);
     }
 
     private void holdPiece(boolean held) {
@@ -217,10 +224,148 @@ public class SuperstructureTest {
         step(s, false);
         assertSame(State.INTAKE, s.state());
         holdPiece(true);
-        step(s, false);
+        stepUntilTheNextRead(s);
         assertSame("a held piece ends INTAKE", State.STOW, s.state());
         assertSame("the piece is held", Intake.Setpoint.HOLD, intake.setpoint());
         assertSame(Claw.Setpoint.CLOSED, claw.setpoint());
+    }
+
+    /** INTAKE pressed by mistake and STOW right after it, with a piece in the robot: the rollers keep holding it. */
+    @Test
+    public void aQuickStowAfterIntakeKeepsHoldingThePiece() {
+        for (int loops = 0; loops <= 6; loops++) {
+            Superstructure s = full();
+            holdPiece(true);
+            s.stow();
+            stepUntilTheNextRead(s);
+            s.stow();
+            s.intake();
+            for (int i = 0; i < loops; i++) step(s, false);
+            s.stow();
+            stepUntilTheNextRead(s);
+            assertSame(loops + " loops later", Intake.Setpoint.HOLD, intake.setpoint());
+        }
+    }
+
+    /** The sensor is read only sometimes, so a piece can come or go just before STOW. The next reading decides again. */
+    @Test
+    public void stowFollowsTheNextReading() {
+        for (int held = 0; held < 2; held++) {
+            Superstructure s = full();
+            holdPiece(held == 0);
+            s.go(held == 0 ? State.EJECT : State.INTAKE);
+            step(s, false);
+            holdPiece(held == 1);
+            s.stow();
+            for (int i = 0; i < (held == 1 ? 1 : 6); i++) stepUntilTheNextRead(s);
+            assertSame(State.STOW, s.state());
+            assertSame("held " + held, held == 1 ? Intake.Setpoint.HOLD : null, intake.setpoint());
+        }
+    }
+
+    /** One reading can miss the piece. Rollers that stop then could drop it. */
+    @Test
+    public void stowKeepsHoldingWhenAReadingMissesThePiece() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.stow();
+        stepUntilTheNextRead(s);
+        for (int i = 0; i < 10; i++) {
+            holdPiece(false);
+            for (double t = 0; t < 0.4; t += DT) {
+                step(s, false);
+                assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+            }
+            holdPiece(true);
+            stepUntilTheNextRead(s);
+        }
+    }
+
+    /** The same when the operator presses STOW again at that moment, or cancels SCORE with it. */
+    @Test
+    public void pressingStowKeepsHoldingWhenAReadingMissedThePiece() {
+        for (State from : new State[]{State.STOW, State.SCORE}) {
+            Superstructure s = full();
+            holdPiece(true);
+            s.stow();
+            stepUntilTheNextRead(s);
+            s.go(from);
+            for (int i = 0; i < 10; i++) stepUntilTheNextRead(s); // SCORE can take longer than STOW waits for a piece
+            holdPiece(false);
+            stepUntilTheNextRead(s);
+            assertFalse(intake.hasPiece());
+            s.stow();
+            assertSame("from " + from, Intake.Setpoint.HOLD, intake.setpoint());
+            for (int i = 0; i < 6; i++) stepUntilTheNextRead(s);
+            assertNull("the piece is really gone", intake.setpoint());
+        }
+    }
+
+    /** After EJECT there is nothing left to hold: STOW stops the rollers at once. */
+    @Test
+    public void stowStopsRollersThatPushedThePieceOut() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.eject();
+        stepUntilTheNextRead(s);
+        holdPiece(false);
+        stepUntilTheNextRead(s);
+        s.stow();
+        assertNull(intake.setpoint());
+    }
+
+    /** IDLE stops every mechanism, also with a piece at the sensor. */
+    @Test
+    public void idleDoesNotStartToHold() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.stow();
+        stepUntilTheNextRead(s);
+        s.idle();
+        for (int i = 0; i < 3; i++) stepUntilTheNextRead(s);
+        assertTrue(intake.hasPiece());
+        assertNull(intake.setpoint());
+    }
+
+    /** STOW only changes rollers that hold or stand: your own run() and command() go on. */
+    @Test
+    public void stowDoesNotCancelTheIntakesOwnCommands() {
+        Superstructure s = full();
+        holdPiece(true);
+        s.stow();
+        stepUntilTheNextRead(s);
+        KineticCommand out = intake.command(Intake.Setpoint.OUT);
+        out.initialize();
+        for (int i = 0; i < 50; i++) step(s, false);
+        assertSame(State.STOW, s.state());
+        assertSame(Intake.Setpoint.OUT, intake.setpoint());
+        assertFalse(out.isFinished());
+        holdPiece(false);
+        stepUntilTheNextRead(s);
+        assertTrue(out.isFinished());
+        for (int i = 0; i < 10; i++) stepUntilTheNextRead(s);
+        assertSame("OUT goes on without a piece", Intake.Setpoint.OUT, intake.setpoint());
+
+        KineticCommand in = intake.command(Intake.Setpoint.IN);
+        in.initialize();
+        for (int i = 0; i < 50; i++) step(s, false);
+        assertSame(Intake.Setpoint.IN, intake.setpoint());
+        assertFalse(in.isFinished());
+        holdPiece(true);
+        stepUntilTheNextRead(s);
+        assertTrue(in.isFinished());
+        assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+    }
+
+    /** The code around the mechanisms switches a failed one off. STOW must not send to it outside of that. */
+    @Test
+    public void stowSendsNothingToAnIntakeThatStands() {
+        Superstructure s = full();
+        s.stow();
+        stepUntilTheNextRead(s);
+        intakeIO.failing = true;
+        s.update();
+        assertNull(intake.setpoint());
     }
 
     @Test
@@ -266,7 +411,7 @@ public class SuperstructureTest {
                 Superstructure s = full();
                 s.go(from);
                 holdPiece(held == 1);
-                step(s, false);
+                stepUntilTheNextRead(s);
                 assertTrue(s.stow());
                 assertSame(from + " to STOW", State.STOW, s.state());
                 assertSame(Claw.Setpoint.CLOSED, claw.setpoint());
@@ -310,7 +455,7 @@ public class SuperstructureTest {
         step(s, false);
         assertFalse("no piece yet", in.isFinished());
         holdPiece(true);
-        step(s, false);
+        stepUntilTheNextRead(s);
         assertTrue("a piece is held", in.isFinished());
 
         KineticCommand score = s.command(State.SCORE);
@@ -326,7 +471,7 @@ public class SuperstructureTest {
         step(s, false);
         assertFalse("still holds the piece", eject.isFinished());
         holdPiece(false);
-        step(s, false);
+        stepUntilTheNextRead(s);
         assertTrue(eject.isFinished());
         assertSame("the rollers keep running until the next command", Intake.Setpoint.OUT, intake.setpoint());
 
@@ -419,7 +564,7 @@ public class SuperstructureTest {
 
         Superstructure withSensor = full();
         holdPiece(true);
-        step(withSensor, false);
+        stepUntilTheNextRead(withSensor);
         withSensor.publish();
         assertTrue(withSensor.heldKnown());
         assertEquals(1, withSensor.heldCount());
@@ -430,7 +575,7 @@ public class SuperstructureTest {
         assertEquals(KineticRoles.HELD_COUNT, t.meta().get("role"));
 
         holdPiece(false);
-        step(withSensor, false);
+        stepUntilTheNextRead(withSensor);
         withSensor.publish();
         assertEquals(0.0, (Double) topicValue(Superstructure.HELD_TOPIC), EPS);
     }

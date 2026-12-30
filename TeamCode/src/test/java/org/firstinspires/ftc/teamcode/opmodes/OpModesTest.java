@@ -10,7 +10,9 @@ import com.kinetic.ftc.KineticAutoOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.TemplateAssets;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
 import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
@@ -83,30 +85,44 @@ public class OpModesTest {
             return now;
         }
     };
-    private String defaultAuto;
-    private RobotConstants.Alliance fieldAlliance;
-    private boolean fieldCentric;
-    private int operatorGamepad;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
+        constants.install();
         KineticCommands.setClock(clock);
-        defaultAuto = RobotConstants.Auto.DEFAULT_AUTO;
-        fieldAlliance = RobotConstants.Field.ALLIANCE;
-        fieldCentric = RobotConstants.Drive.FIELD_CENTRIC;
-        operatorGamepad = RobotConstants.Controls.OPERATOR_GAMEPAD;
         Kinetic.setAlliance(null);
     }
 
     @After
     public void tearDown() {
         KineticCommands.setClock(null);
-        RobotConstants.Auto.DEFAULT_AUTO = defaultAuto;
-        RobotConstants.Field.ALLIANCE = fieldAlliance;
-        RobotConstants.Drive.FIELD_CENTRIC = fieldCentric;
-        RobotConstants.Controls.OPERATOR_GAMEPAD = operatorGamepad;
+        constants.restore();
         Kinetic.setAlliance(null);
         Kinetic.setDriveMode(Kinetic.DriveMode.ROBOT);
+    }
+
+    /** Or a wrong value of the team could pass the tests that run after this one. */
+    @Test
+    public void theTeamsValuesComeBack() {
+        tearDown(); // the team's values are back from here on
+        int gamepad = RobotConstants.Controls.OPERATOR_GAMEPAD;
+        boolean field = RobotConstants.Drive.FIELD_CENTRIC;
+        RobotConstants.Alliance alliance = RobotConstants.Field.ALLIANCE;
+        try {
+            RobotConstants.Controls.OPERATOR_GAMEPAD = 3;
+            RobotConstants.Drive.FIELD_CENTRIC = false;
+            RobotConstants.Field.ALLIANCE = RobotConstants.Alliance.BLUE;
+            setUp();
+            tearDown();
+            assertEquals(3, RobotConstants.Controls.OPERATOR_GAMEPAD);
+            assertFalse(RobotConstants.Drive.FIELD_CENTRIC);
+            assertSame(RobotConstants.Alliance.BLUE, RobotConstants.Field.ALLIANCE);
+        } finally {
+            RobotConstants.Controls.OPERATOR_GAMEPAD = gamepad;
+            RobotConstants.Drive.FIELD_CENTRIC = field;
+            RobotConstants.Field.ALLIANCE = alliance;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ names
@@ -120,12 +136,31 @@ public class OpModesTest {
         Autonomous auto = AutoMain.class.getAnnotation(Autonomous.class);
         assertNotNull(auto);
         assertEquals("Auto", auto.name());
+        assertEquals("the Driver Station selects it after the Auto", teleOp.name(), auto.preselectTeleOp());
         assertTrue("runs Auto Builder autos", KineticAutoOpMode.class.isAssignableFrom(AutoMain.class));
 
         TeleOp check = VisionCheck.class.getAnnotation(TeleOp.class);
         assertNotNull(check);
         assertEquals("Vision check", check.name());
         assertEquals("Diagnostics", check.group());
+    }
+
+    @Test
+    public void aDefaultAutoThatIsNotOnTheRobotIsNamed() {
+        String[] autos = {"Drive", "Square"};
+        assertEquals(null, AutoMain.defaultAutoProblem("", autos));
+        assertEquals(null, AutoMain.defaultAutoProblem("Square", autos));
+        String problem = AutoMain.defaultAutoProblem("Sqare", autos);
+        assertTrue(problem, problem.contains("\"Sqare\"") && problem.contains("START runs nothing"));
+        assertNotNull(AutoMain.defaultAutoProblem("Drive", null));
+    }
+
+    /** Fails after a typing mistake in DEFAULT_AUTO, or after an auto was renamed. */
+    @Test
+    public void theDefaultAutoIsInTheProject() {
+        String auto = RobotConstants.Auto.DEFAULT_AUTO;
+        assertTrue("Auto.DEFAULT_AUTO is \"" + auto + "\", but there is no autos/" + auto + ".kauto", auto.isEmpty()
+                || TemplateAssets.asset("autos/" + auto + ".kauto").isFile());
     }
 
     @Test
@@ -230,7 +265,8 @@ public class OpModesTest {
         Set<Button> driverButtons = new HashSet<Button>(Arrays.asList(RobotConstants.Controls.DRIVER_SLOW_MODE,
                 RobotConstants.Controls.DRIVER_RESET_HEADING, RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC));
         for (Button b : new Button[]{RobotConstants.Controls.OPERATOR_INTAKE, RobotConstants.Controls.OPERATOR_EJECT,
-                RobotConstants.Controls.OPERATOR_SCORE, RobotConstants.Controls.OPERATOR_STOW}) {
+                RobotConstants.Controls.OPERATOR_SCORE, RobotConstants.Controls.OPERATOR_STOW,
+                RobotConstants.Controls.OPERATOR_REHOME, RobotConstants.Controls.OPERATOR_TURRET_ZERO}) {
             assertFalse(b + " is both a driver and an operator button", driverButtons.contains(b));
         }
 
@@ -250,7 +286,7 @@ public class OpModesTest {
         pad1.down.add(RobotConstants.Controls.OPERATOR_SCORE);
         tick(driver);
         tick(operator);
-        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
         TeleOpMain.operate(operator, s);
         assertSame(Superstructure.State.SCORE, s.state());
     }
@@ -266,26 +302,26 @@ public class OpModesTest {
         tick(driver);
 
         // left stick pushed up (the SDK reads -1): every wheel forward
-        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, -1, 0));
+        assertSame(Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, false, 0, 0, -1, 0));
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
 
         buttons.down.add(RobotConstants.Controls.DRIVER_SLOW_MODE);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, 0, 0, -1, 0);
         assertEquals("slow mode scales the power", full * RobotConstants.Drive.SLOW_MODE_SCALE, io.powers[0], EPS);
         buttons.down.clear();
 
         // right stick pushed right (positive): turns clockwise, so the left wheels drive forward
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0, 1);
+        TeleOpMain.drive(driver, drive, false, 0, 0, 0, 1);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
 
         // robot-centric ignores the heading
         tick(driver);
-        TeleOpMain.drive(driver, drive, Math.PI / 2, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, Math.PI / 2, 0, -1, 0);
         for (int i = 0; i < 4; i++) assertEquals(full, io.powers[i], EPS);
     }
 
@@ -302,16 +338,16 @@ public class OpModesTest {
         buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
         tick(driver);
         assertSame("the toggle switches to field-centric", Kinetic.DriveMode.FIELD,
-                TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+                TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
         assertSame("the library keeps the mode", Kinetic.DriveMode.FIELD, Kinetic.driveMode());
         tick(driver);
-        assertSame("held is one press", Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame("held is one press", Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
         buttons.down.clear();
 
         // reset heading at 1 rad: that heading is forward, so the stick drives the robot straight ahead
         buttons.down.add(RobotConstants.Controls.DRIVER_RESET_HEADING);
         tick(driver);
-        TeleOpMain.drive(driver, drive, 1.0, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, 1.0, 0, -1, 0);
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
@@ -319,7 +355,7 @@ public class OpModesTest {
 
         // turned a quarter turn counterclockwise from forward: stick forward drives the robot to its right
         tick(driver);
-        TeleOpMain.drive(driver, drive, 1.0 + Math.PI / 2, 0, -1, 0);
+        TeleOpMain.drive(driver, drive, false, 1.0 + Math.PI / 2, 0, -1, 0);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
         assertTrue(io.powers[DriveIO.BACK_LEFT] < 0);
@@ -327,7 +363,7 @@ public class OpModesTest {
 
         buttons.down.add(RobotConstants.Controls.DRIVER_TOGGLE_FIELD_CENTRIC);
         tick(driver);
-        assertSame("the toggle switches back", Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, 0, 0, 0, 0));
+        assertSame("the toggle switches back", Kinetic.DriveMode.ROBOT, TeleOpMain.drive(driver, drive, false, 0, 0, 0, 0));
     }
 
     /** A tank drive takes the same driver controls: the left stick's x and the field-centric heading do nothing. */
@@ -342,19 +378,19 @@ public class OpModesTest {
         tick(driver);
 
         // left stick pushed up, robot turned a quarter turn: a tank still drives straight ahead
-        assertSame(Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, Math.PI / 2, 0, -1, 0));
+        assertSame(Kinetic.DriveMode.FIELD, TeleOpMain.drive(driver, drive, false, Math.PI / 2, 0, -1, 0));
         double full = io.powers[0];
         assertTrue(full > 0);
         for (int i = 1; i < 4; i++) assertEquals(full, io.powers[i], EPS);
 
         // left stick pushed right only: no strafe, so no power
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 1, 0, 0);
+        TeleOpMain.drive(driver, drive, false, 0, 1, 0, 0);
         for (int i = 0; i < 4; i++) assertEquals(0, io.powers[i], EPS);
 
         // right stick pushed right: turns clockwise, so the left side drives forward
         tick(driver);
-        TeleOpMain.drive(driver, drive, 0, 0, 0, 1);
+        TeleOpMain.drive(driver, drive, false, 0, 0, 0, 1);
         assertTrue(io.powers[DriveIO.FRONT_LEFT] > 0);
         assertTrue(io.powers[DriveIO.FRONT_RIGHT] < 0);
         assertEquals(io.powers[DriveIO.FRONT_LEFT], io.powers[DriveIO.BACK_LEFT], EPS);

@@ -4,6 +4,8 @@ import com.kinetic.KineticTunable;
 import com.kinetic.auto.KineticRobotConfig;
 
 import org.firstinspires.ftc.teamcode.hardware.Catalog;
+import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -37,7 +39,7 @@ import static org.junit.Assume.assumeTrue;
  *       {@code @KineticTunable};</li>
  *   <li>every hardware value is a RobotConstants.Hardware name, and every Hardware name is listed;</li>
  *   <li>every placeholder token occurs once in its file (as a whole token, the way New project replaces it);</li>
- *   <li>the camera rows agree with the Camera point of interest in robot/robot3d.json.</li>
+ *   <li>the shipped camera rows agree with the Camera point of interest in robot/robot3d.json.</li>
  * </ul>
  * Files are parsed with the Kinetic library's own JSON reader (com.kinetic.auto.AutoJson). The checks of the template
  * as shipped (the map covers every tunable and device, the placeholders are in place, and the example POIs) are
@@ -51,10 +53,9 @@ public class TemplateMapTest {
     private static final String PROJECT_FILE = "kinetic.project.json";
     private static final double EPS = 1e-9;
     /**
-     * Targets in the shipped map: 183 after T-FTC-21, plus Setup.DRIVE_MOTOR and Controls.OPERATOR_GAMEPAD (lane
-     * fb-setup), plus Setup.ODOMETRY_POD (lane fb-derive). Each lane that adds a target raises it.
+     * Targets in the shipped map. A new tunable in RobotConstants needs a target too, so this number then goes up.
      */
-    private static final int SHIPPED_TARGETS = 186;
+    private static final int SHIPPED_TARGETS = 189;
 
     private static final Set<String> APPLIES = new HashSet<String>(Arrays.asList("immediate", "nextInit", "rebuild",
             "deploy"));
@@ -68,12 +69,10 @@ public class TemplateMapTest {
     private static final Set<String> MEANINGS = new HashSet<String>(Arrays.asList("teamNumber", "teamName",
             "robotName"));
     /**
-     * RobotConstants tunables the map leaves out on purpose: Kinetic's writer replaces literals, and Field.PRESET
-     * starts as the library's preset id by name; Auto.DEFAULT_AUTO is free text (an auto's name), which no valueKind
-     * holds.
+     * RobotConstants tunables the map leaves out on purpose: Auto.DEFAULT_AUTO is free text (an auto's name), which no
+     * valueKind holds.
      */
-    private static final Set<String> NOT_IN_MAP = new HashSet<String>(Arrays.asList("Field.PRESET",
-            "Auto.DEFAULT_AUTO"));
+    private static final Set<String> NOT_IN_MAP = new HashSet<String>(Arrays.asList("Auto.DEFAULT_AUTO"));
 
     private static Map<String, Object> manifest;
     private static List<Map<String, Object>> targets;
@@ -152,7 +151,7 @@ public class TemplateMapTest {
         assertEquals(SHIPPED_TARGETS, targets.size());
     }
 
-    /** Setup.DRIVE_MOTOR's enumValues copy Kinetic's catalog ids, then sdk and custom (KR 24); it shows always. */
+    /** Setup.DRIVE_MOTOR's enumValues copy Kinetic's catalog ids, then sdk and custom; it shows always. */
     @Test
     public void theDriveMotorTargetListsTheCatalogIds() {
         Map<String, Object> t = target("Setup.DRIVE_MOTOR");
@@ -179,7 +178,7 @@ public class TemplateMapTest {
 
     /**
      * Setup.ODOMETRY_POD lists the SDK's two goBILDA pods, then custom; it is a selector a team must choose (check
-     * "set", TEMPLATE-SPEC Amendment FB-L6) and shows for the localizers that use a pod.
+     * "set") and shows for the localizers that use a pod.
      */
     @Test
     public void theOdometryPodTargetListsTheSdkPods() {
@@ -196,7 +195,19 @@ public class TemplateMapTest {
                 strings(TemplateAssets.obj(t.get("when")).get("localizer")));
     }
 
-    /** The drive and odometry ticks fields take 0, which means "derive" (TEMPLATE-SPEC Amendment FB-L6). */
+    /** The app offers every localizer and camera id that the code accepts, and no other. */
+    @Test
+    public void theLocalizerAndCameraTargetsListWhatTheCodeAccepts() {
+        HardwareSelection s = HardwareSelection.resolve(HardwareSelection.Inputs.fromConstants(null), Inventory.empty());
+        List<String> localizers = strings(target("Localizer.TYPE").get("enumValues"));
+        List<String> cameras = strings(target("Vision.BACKEND").get("enumValues"));
+        assertEquals(new HashSet<String>(s.odometry().validIds), new HashSet<String>(localizers));
+        assertEquals("no id twice", s.odometry().validIds.size(), localizers.size());
+        assertEquals(new HashSet<String>(s.vision().validIds), new HashSet<String>(cameras));
+        assertEquals("no id twice", s.vision().validIds.size(), cameras.size());
+    }
+
+    /** The drive and odometry ticks fields take 0, which means "derive". */
     @Test
     public void theDerivableDriveAndOdometryTicksAllowZero() {
         for (String id : new String[]{"Drive.TICKS_PER_REV", "Localizer.PINPOINT_POD_TICKS_PER_MM",
@@ -402,23 +413,33 @@ public class TemplateMapTest {
     }
 
     @Test
+    public void theProjectHasADrivetrainTheCodeCanDrive() {
+        Object drivetrain = TemplateAssets.obj(project.get("robot")).get("drivetrain");
+        assertTrue("robot.drivetrain " + drivetrain + " is one of " + DRIVETRAINS, DRIVETRAINS.contains(drivetrain));
+    }
+
+    /** In a team's project, INIT warns when these two do not agree (HardwareValidation). */
+    @Test
     public void theProjectAndRobotConstantsAgreeOnTheDrive() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, Object> robot = TemplateAssets.obj(project.get("robot"));
-        assertEquals("wheel diameter", RobotConstants.Drive.WHEEL_DIAMETER_IN, num(robot.get("wheelDiameterIn")), EPS);
+        assertEquals("wheel diameter" + TemplateAssets.SET_NUMBER, RobotConstants.Drive.WHEEL_DIAMETER_IN,
+                num(robot.get("wheelDiameterIn")), EPS);
         Map<String, Object> motor = TemplateAssets.obj(robot.get("motor"));
-        assertEquals("gear ratio", RobotConstants.Drive.GEAR_RATIO, num(motor.get("gearRatio")), EPS);
-        assertTrue("robot.drivetrain " + robot.get("drivetrain") + " is one of " + DRIVETRAINS,
-                DRIVETRAINS.contains(robot.get("drivetrain")));
+        assertEquals("gear ratio" + TemplateAssets.SET_NUMBER, RobotConstants.Drive.GEAR_RATIO,
+                num(motor.get("gearRatio")), EPS);
     }
 
     // ------------------------------------------------------------------------------------------------ hardware
 
     @Test
     public void everyHardwareValueIsARobotConstantsHardwareName() throws Exception {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, String> names = hardwareNames();
         Map<String, Object> hardware = TemplateAssets.obj(manifest.get("hardware"));
         for (Map.Entry<String, Object> e : hardware.entrySet()) {
-            assertTrue("hardware." + e.getKey() + " = " + e.getValue() + " is a RobotConstants.Hardware name",
+            assertTrue("hardware." + e.getKey() + " = " + e.getValue() + " is a RobotConstants.Hardware name"
+                    + TemplateAssets.SET_NUMBER,
                     names.containsValue(e.getValue()));
         }
     }
@@ -431,7 +452,7 @@ public class TemplateMapTest {
         Set<String> listed = new HashSet<String>();
         for (Object v : hardware.values()) listed.add((String) v);
         for (Map.Entry<String, String> e : hardwareNames().entrySet()) {
-            assertTrue("RobotConstants.Hardware." + e.getKey() + " is in the hardware map",
+            assertTrue("RobotConstants.Hardware." + e.getKey() + " is in the hardware map" + TemplateAssets.SET_NUMBER,
                     listed.contains(e.getValue()));
         }
         for (String role : new String[]{"frontLeft", "frontRight", "backLeft", "backRight", "imu", "pinpoint", "otos",
@@ -499,20 +520,30 @@ public class TemplateMapTest {
 
     // ------------------------------------------------------------------------------------------------ camera POI
 
+    /** The Robot Editor's example camera. A team that moves its camera changes robot3d.json there, or leaves it. */
     @Test
     public void theCameraPoiMatchesTheVisionConstants() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
         Map<String, Object> cam = poi("Camera");
         assertNotNull("robot3d.json has a Camera POI", cam);
         assertEquals("camera", cam.get("type"));
-        assertEquals(RobotConstants.Vision.CAMERA_FORWARD_IN, num(cam.get("xIn")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_RIGHT_IN, -num(cam.get("yIn")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_UP_IN, num(cam.get("zIn")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_YAW_DEG, num(cam.get("yawDeg")), EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_PITCH_DEG, num(cam.get("pitchDeg")) - 90, EPS);
-        assertEquals(RobotConstants.Vision.CAMERA_ROLL_DEG, num(cam.get("rollDeg")), EPS);
+        assertEquals("CAMERA_FORWARD_IN" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_FORWARD_IN,
+                num(cam.get("xIn")), EPS);
+        assertEquals("CAMERA_RIGHT_IN" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_RIGHT_IN,
+                -num(cam.get("yIn")), EPS);
+        assertEquals("CAMERA_UP_IN" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_UP_IN,
+                num(cam.get("zIn")), EPS);
+        assertEquals("CAMERA_YAW_DEG" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_YAW_DEG,
+                num(cam.get("yawDeg")), EPS);
+        assertEquals("CAMERA_PITCH_DEG" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_PITCH_DEG,
+                num(cam.get("pitchDeg")) - 90, EPS);
+        assertEquals("CAMERA_ROLL_DEG" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.CAMERA_ROLL_DEG,
+                num(cam.get("rollDeg")), EPS);
         List<Object> res = TemplateAssets.list(TemplateAssets.obj(cam.get("camera")).get("resolution"));
-        assertEquals(RobotConstants.Vision.WEBCAM_WIDTH_PX, num(res.get(0)), EPS);
-        assertEquals(RobotConstants.Vision.WEBCAM_HEIGHT_PX, num(res.get(1)), EPS);
+        assertEquals("WEBCAM_WIDTH_PX" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.WEBCAM_WIDTH_PX,
+                num(res.get(0)), EPS);
+        assertEquals("WEBCAM_HEIGHT_PX" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.WEBCAM_HEIGHT_PX,
+                num(res.get(1)), EPS);
     }
 
     @Test

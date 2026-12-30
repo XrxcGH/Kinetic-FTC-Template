@@ -124,16 +124,16 @@ public class LedsTest {
     }
 
     @Test
-    public void thePositionIsSentOnlyWhenItChanges() {
-        for (int i = 0; i < 10; i++) {
+    public void thePositionIsSentWhenItChangesAndOnceASecond() {
+        for (int i = 0; i < 100; i++) {
             leds.request(Signal.READY);
-            leds.update(i);
+            leds.update(i * 0.03);
         }
-        assertEquals(1, light.writes);
+        assertEquals("a hub that lost power gets it again", 3, light.writes);
         assertEquals(Leds.position(LedSignals.Color.WHITE), leds.sentPosition(), EPS);
         leds.request(Signal.ALLIANCE_RED);
         leds.update(11);
-        assertEquals(2, light.writes);
+        assertEquals(4, light.writes);
     }
 
     @Test

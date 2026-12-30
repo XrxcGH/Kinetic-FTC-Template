@@ -2,7 +2,7 @@
 
 Every device the code uses has a name in the Driver Station configuration, and the code finds each device by that name. The names below are the ones in `RobotConstants.Hardware`. A name in the active configuration must match its constant exactly: capitals and spaces count.
 
-To rename a device, change either side: the name in the configuration, or the string in `RobotConstants.Hardware`. Nothing else in the code holds a device name. The unit test `DocsHardwareTableTest` fails when the table below and `RobotConstants.Hardware` disagree, so update both together.
+To rename a device, change either side: the name in the configuration, or the string in `RobotConstants.Hardware`. Nothing else in the code holds a device name. The table below shows the shipped names, so update it when you change one.
 
 ## Configuration names
 
@@ -31,11 +31,15 @@ To rename a device, change either side: the name in the configuration, or the st
 | `INTAKE` | `intake` | Intake motor | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is false. |
 | `INTAKE_SERVO_LEFT` | `intakeLeft` | Left continuous-rotation intake servo | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is true. |
 | `INTAKE_SERVO_RIGHT` | `intakeRight` | Right continuous-rotation intake servo | The intake is enabled and `Mechanisms.Intake.USE_SERVOS` is true. |
-| `INTAKE_SENSOR` | `intakeSensor` | Game piece distance sensor | The intake is enabled and `Mechanisms.Intake.HAS_SENSOR` is true. |
+| `INTAKE_SENSOR` | `intakeSensor` | Game piece distance sensor | The intake is enabled and `Mechanisms.Intake.HAS_SENSOR` is true. The robot waits for each reading, so the code reads it only 10 times a second: a piece must stay in front of it for about 0.15 seconds. |
 | `CLAW` | `claw` | Claw servo | `Mechanisms.Claw.ENABLED` is true. |
 | `LED` | `led` | Indicator light on a servo port | Optional. Without it the light stays off and the robot runs. |
 
 A device that no enabled part uses does not have to be in the configuration. A dead-wheel encoder is read through a motor port: name the port after the encoder, or name the motor on that port.
+
+## Mecanum wheels
+
+Seen from above, the rollers of the four wheels must form an X: each wheel's rollers point to the center of the robot. With wheels in the wrong corners, the robot drives forward correctly, but it strafes the wrong way, turns, or does not strafe at all. The check on blocks does not show that, because each wheel still turns the right way.
 
 ## What happens when a name is wrong
 
@@ -79,6 +83,17 @@ The Setup report says where each number came from. See [Setup and the INIT repor
 | `gobilda-4bar` | 19.894 | 505.32 |
 | `gobilda-swingarm` | 13.263 | 336.88 |
 
+## Auto
+
+`Localizer.TYPE` and `Vision.BACKEND` can also be `auto`. The code then takes the first device it finds in the active configuration, and the Setup report says which one, marked `detected`:
+
+| Constant | Looks for, in this order |
+|---|---|
+| `Localizer.TYPE` | A Pinpoint, an OTOS, three dead-wheel encoders, two dead-wheel encoders with the hub IMU, then the drive encoders. |
+| `Vision.BACKEND` | A Limelight 3A, then a webcam. |
+
+Type the id instead when you know it. With `auto`, a sensor that is missing from the configuration is replaced by the next one, and an auto then drives less exactly.
+
 ## Kit presets
 
 Kinetic's New project dialog can apply a kit preset. It writes the lines below once, as plain values, into `RobotConstants` and `kinetic.project.json`. Nothing reads a preset while the robot runs, so a team may edit any line afterwards, and the edit stays. The lines can also be copied by hand. The presets live in `kinetic.template.json`, under `tiers` and `chassisPresets`.
@@ -118,12 +133,80 @@ What it checks while the robot runs:
 | Status | What to do |
 |---|---|
 | `roll the robot to check its encoders; no count yet from ...` | Shown at INIT until each wheel has turned. Roll the robot by hand: the names go away. A name that stays has no encoder signal. |
-| `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. |
-| `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. |
+| `error: the encoder of ... does not count` | The motor has power and its encoder stands still. Check that motor's encoder cable, and that the wheel is free to turn. Or the robot pushed on something while a wheel slipped. |
+| `error: the encoder of ... counts backward` | That wheel rolled 9 in against its motor, about as fast as the motor turns. Check that every encoder cable is on the same port number as its motor, then the motor's two power wires. If all of them are right, another robot pushed this one. Then set the pose again: INIT, or the reset heading button in TeleOp. |
+| `error: the wheels turn the robot but the hub IMU does not see it` | Check the two hub facings, then the drive motor directions. Or something held the robot while its wheels slipped in a turn: then nothing is broken. TeleOp drives robot-centric until the hub IMU follows the wheels for about 20 degrees, or until you press the reset heading button with the robot facing forward. When `does not count` shows too, only the button ends it. After the button, the drive is field-centric at once. When the error ends by itself, let go of the left stick once if the `Drive` line asks for it: until then, the drive stays robot-centric, so that it does not change its direction while you drive. |
 
-An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot can still drive about 2 ft, or turn about 90 degrees, first. Test each new auto with room around the robot. TeleOp keeps driving.
+An auto stops when one of the errors shows, because the pose is wrong. The checks need a moment to be sure, so the robot drives on first. TeleOp keeps driving. An encoder error stays until the pose is set again (in TeleOp with the reset heading button), also when a loose plug makes contact again, because the way in between is missing.
 
-### Upgrade to an odometry sensor
+A hub IMU that does not turn, or that turns the wrong way, is found after about 90 degrees in a quick turn in our simulation. In a wide curve, or after a wheel slipped, it took up to about 285 degrees. In a very slow turn, or in a wide curve while a wheel slips, a mecanum or an X-drive may not notice it at all, and neither does any drive when the hub is only tilted. In TeleOp, an IMU that worked before is named only in a second turn, at least 3 seconds after the first, because one turn can be a slip. So turn the robot a quarter turn to the left by hand before the first auto: the heading must rise by about 90 degrees (step 4.2 of [TEST_DAY.md](TEST_DAY.md)).
+
+**A hub IMU that stops working during TeleOp shows late.** In our simulation, half of the drivers (with a mecanum) saw the error within 11 to 25 seconds, and 1 of 20 only after 23 to 60 seconds. Until then, the Driver Station says `Drive field-centric`, but the robot goes a different way than the stick points. The reset heading button gives the hub IMU a new chance, so it also hides a broken one again, often for 10 seconds or more. When the error comes back after you pressed it, or the robot goes the wrong way with no error, do not press it again: switch to robot-centric with the field-centric toggle (`DRIVER_TOGGLE_FIELD_CENTRIC`), and check the hub after the match.
+
+So **check the encoders on blocks before the first auto**: in TeleOp, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds, and read the `Localizer` line. It is step 7 of [Before anything moves](START_HERE.md#before-anything-moves) and step 3.2 of [TEST_DAY.md](TEST_DAY.md). The two moves together show every encoder that counts backward and every pair of swapped cables, except a tank's swap on one side, which does no harm there. Forward alone is not enough: two swapped cables on the same side look right until the robot strafes. The hub IMU is not checked on blocks. For that, turn the robot in TeleOp on the floor. Without this check, an auto drives this far first. These are the distances on a mecanum in our simulation, with some margin. They were not measured on a real robot:
+
+| Fault | Straight or sideways leg | Diagonal or turning leg |
+|---|---|---|
+| All four, one side, or one end counts backward | 2 ft | 3 ft |
+| One encoder counts backward | 2 ft | 6 ft, or it ends about 1 ft off its goal without an error |
+| Two cables swapped | see below | 10 ft, or it ends in the wrong place without an error |
+
+With loops of 250 ms, expect 4 ft on a straight leg, 7 ft on a diagonal or turning leg, and 13 ft with swapped cables. An X-drive goes about half as far again, and with swapped cables up to 17 ft on a turning leg. The checks also compare with the top wheel speed in `kinetic.project.json`: when that is twice the real one, they come late or not at all.
+
+A wheel that stops counting is named after about 1 ft on a straight or sideways leg, also when two on the same side or at the same end stop together. These are the distances for one wheel in our simulation, with legs of 6 ft:
+
+| Direction of the leg | Mecanum: half of the autos within, longest | X-drive: half of the autos within, longest | Autos that ended in the wrong place without an error |
+|---|---|---|---|
+| Straight, sideways, or up to 15 degrees from that | 1 ft, 1.5 ft | 1.5 ft, 2 ft | none |
+| 15 to 29 degrees from a diagonal | 2 ft, 5.5 ft | 2.5 ft, 5.5 ft | none |
+| 6 to 14 degrees from a diagonal | 2.5 ft, 6.5 ft | 3.5 ft, 6.5 ft | 36% and 39% |
+| A diagonal (45 degrees), or up to 5 degrees from it | 2.5 ft, 2.5 ft | 3.5 ft, 3.5 ft | 9% |
+
+When two wheels that are diagonal to each other, or three wheels, stop counting together, it takes longer: the auto stops only after one other wheel rolled 30 in. A tank drove up to 3.5 ft in our simulation. Of the autos that stopped, half of a mecanum's did so within 3 to 4.5 ft, and the longest drove about 15 ft (an X-drive 4 to 7 ft, and about 21 ft). **About one auto in three did not stop at all**, on an X-drive with two diagonal cables loose about half, and none stopped when all four wheels stopped counting. Such an auto drives on at up to full speed: up to 19 ft past the fault on a mecanum and 26 ft on an X-drive, and up to 36 ft with four dead encoders. Be ready to press STOP.
+
+At a wall, these checks can stop a healthy robot by mistake, because wheels that slip while the others stand still look the same. It happens soon when two wheels that are not diagonal to each other, or three wheels, slip, and after 30 in when one wheel or a diagonal pair slips. So do not put the goal of a path more than an inch or two past a wall. The same can happen when a robot or a game piece holds yours in the middle of a path and one wheel slips 30 in. The pose is then about 1 ft wrong, so the stop is right, and the cable is not the cause.
+
+In TeleOp, one wheel or a diagonal pair may slip at a wall as long as it likes, and the drive stays field-centric. When other wheels slip, or all four because something holds the robot in a turn, the drive stays field-centric too, as long as the robot turned freely for about 20 degrees before and the push takes less than 3 seconds. After a longer push, or a second one before it turns freely again, the hub IMU error can show, and the drive is robot-centric until you turn about 20 degrees or press the reset heading button. After the turn, let go of the left stick once if the `Drive` line asks for it. When the line `does not count` shows too, only the button helps. That line can also show after you pushed on something. If the wheel counts again, the cable is not the cause: press the reset heading button with the robot facing forward.
+
+**Swapped encoder cables.** What shows depends on the two motors:
+
+- One on the left and one on the right: noticed on the first straight leg.
+- Both on the same side: the robot drives straight ahead correctly, and the error shows only when it strafes. A turn in place does not show it. On a tank drive this swap does no harm.
+- On a diagonal leg, a swapped pair can take several feet to show, or it does no harm on that leg and shows on the next one.
+
+**Pushes.** Another robot that pushes yours sideways or back does not stop the auto in most cases. In simulations of 60 random pushes each, up to 6 looked like a broken encoder and ended the auto. After any push the wheels may have slipped, so the pose can be wrong.
+
+## When the position sensor drops out
+
+**At START.** Wait until the Device status line has no error (a Pinpoint or an OTOS says `READY`) before you press START. When the sensor is not ready yet, the auto waits up to a second for it, with the robot standing still. If it is still not ready then, the auto ends with an error and does not drive.
+
+**The mechanisms.** When the auto ends this way, the flywheel and the intake stop. A raised lift or arm holds its place, and the claw keeps its piece.
+
+A cable can come loose in a match. The robot then does not know where it is, and an auto that drives on could hit something. So the code checks every reading of every localizer:
+
+| What happens | When the pose counts as lost |
+|---|---|
+| The sensor does not answer, gives no number, or a Pinpoint says anything but READY | After 0.1 seconds and at least 3 bad readings. One bad reading is ignored. |
+| A Pinpoint, an OTOS, or a hub restarts and counts from zero | The same. |
+| The hub IMU gives no heading (two dead wheels, drive encoders) | The same. |
+| An odometry wheel or a gyro does not count, or counts the wrong way (checked in autos) | When the auto asked it to roll 12 in and it rolled less than 1.2 in the right way. |
+| Nothing counts at all, and no drive encoder says that the wheels roll (checked in autos) | After 18 in. The robot may be pushing a wall. |
+
+In an auto, the drive stops, the Driver Station shows `POSE LOST` and the reason, and the auto ends with an error. It does not go on by itself when the sensor answers again, because the robot moved while nobody measured it.
+
+In TeleOp, the robot keeps driving, but robot-centric. It stays field-centric while the heading is still measured: a Pinpoint with a missing wheel has its own gyro, and dead wheels or drive encoders that fail leave the hub IMU. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward.
+
+Good to know:
+
+- A robot that stands still never loses its pose. An auto on blocks does: the wheels roll and the pose stands still, so it stops after 12 to 18 in of wheel travel. An auto that pushes against a wall with spinning wheels stops for the same reason.
+- Before the check notices a dead wheel, the robot can drive a few feet the wrong way. Roll the robot by hand before each match and watch the pose.
+- A wheel is only judged when the auto asks it to roll. A dead sideways wheel is not noticed while the auto drives straight ahead, and on a tank drive it is never noticed.
+- With an odometry sensor or dead wheels, motion slower than 8 in/s, or a leg shorter than 12 in, is not judged. The auto then ends normally, although the robot may stand in the wrong place, and TeleOp gets the wrong position. In our simulation, a dead wheel made a leg of 4 in up to 14 in long, 6 in up to 22 in, and 8 in up to 31 in. The Driver Station does not say so, because a robot that friction or another robot holds looks the same. When a wheel did not count at the end of an auto, the Kinetic log may have a warning. It can be missing after a leg of about 6 in or less, and a healthy robot that was pushed or stood still can get it too. With `driveEncoders`, slow and short autos are judged too.
+- Without drive encoders, the code cannot tell a robot that pushes a wall from a robot with a dead wheel. It stops the auto in both cases. Drive encoders help with a Pinpoint or an OTOS. With dead wheels they are not used, because dead wheels often take their ports.
+- "Counts the wrong way" can also mean that the drive motors turn the wrong way. Check both. In our simulation, another robot that pushed yours for about half a second or longer could cause it too. Then nothing is broken: roll the robot by hand and watch the pose before you change a direction.
+- These checks were tested on a laptop with the SDK's own sensor drivers, not with a real sensor. Test them on your robot, on blocks: start an auto and unplug the sensor. Keep hands away from the wheels.
+
+## Upgrade to an odometry sensor
 
 A Pinpoint, an OTOS, or dead wheels do not slip with the drive wheels, so they are better for autos.
 

@@ -36,6 +36,20 @@ public interface Drive extends KineticDrivetrain {
     /** Stops every wheel. */
     void stop();
 
+    /**
+     * The motion the last motor powers ask for, into {@code out}: {forward, left, turn} in inches and radians per second,
+     * from the project's top wheel speed. A power too small to move the robot counts as none.
+     */
+    void askedMotion(double[] out);
+
+    /**
+     * The same, made smaller by how much slower the wheels really turned in the last {@link #update()}: 0 when they stand
+     * still against a wall. The direction always comes from the powers, because an encoder on the wrong port gives a wrong
+     * one. False when it is not known, because not every driven wheel has counted yet (its encoder may not be plugged in)
+     * or the wheel facts are not usable.
+     */
+    boolean measuredMotion(double[] out);
+
     /** Call once per loop, after driving: reads the wheels and publishes the drive's Kinetic topics. */
     void update();
 }

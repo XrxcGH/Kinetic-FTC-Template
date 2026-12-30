@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.auto.KineticCommand;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -51,24 +52,18 @@ public class FlywheelControllerTest {
 
     private TestClock clock;
     private FakeFlywheelIO io;
-    private double shotRpm;
-    private double gearRatio;
-    private double tolerance;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
-        shotRpm = RobotConstants.Mechanisms.Flywheel.SHOT_RPM;
-        gearRatio = RobotConstants.Mechanisms.Flywheel.GEAR_RATIO;
-        tolerance = RobotConstants.Mechanisms.Flywheel.TOLERANCE_RPM;
+        constants.install();
         io = new FakeFlywheelIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Flywheel.SHOT_RPM = shotRpm;
-        RobotConstants.Mechanisms.Flywheel.GEAR_RATIO = gearRatio;
-        RobotConstants.Mechanisms.Flywheel.TOLERANCE_RPM = tolerance;
+        constants.restore();
         TestClock.uninstall();
     }
 
@@ -84,6 +79,50 @@ public class FlywheelControllerTest {
         io.velocityTicksPerSec = ticksPerSec(wheelRpm);
         io.positionTicks += io.velocityTicksPerSec * DT;
         f.update();
+    }
+
+    /** The wheel follows its volts: 0.002 V per RPM, about a second to get up to speed; returns the highest speed. */
+    private double spin(Flywheel f, double seconds, double[] rpm, double encoder) {
+        double highest = 0;
+        for (double t = 0; t < seconds; t += DT) {
+            rpm[0] += (io.power * 12 / 0.002 - rpm[0]) * DT;
+            highest = Math.max(highest, Math.abs(rpm[0]));
+            step(f, rpm[0] * encoder);
+        }
+        return highest;
+    }
+
+    @Test
+    public void aDeadOrBackwardEncoderStopsTheWheel() {
+        for (int encoder = -1; encoder <= 0; encoder++) {
+            io = new FakeFlywheelIO();
+            Flywheel f = new Flywheel(io);
+            double[] rpm = new double[1];
+            f.spinRpm(3000);
+            double highest = spin(f, 4, rpm, encoder);
+            assertEquals(0, io.power, 0);
+            assertTrue("it reached " + highest, highest < 3500);
+            assertTrue(f.problem(), f.problem().contains(encoder == 0 ? "did not count" : "counts the wrong way"));
+            assertFalse(f.atSpeed());
+            f.tryAgain();
+            assertNull(f.problem());
+            assertEquals("it does not spin by itself", 0, spin(f, 0.1, new double[1], 1), 0);
+        }
+    }
+
+    @Test
+    public void aHealthyWheelIsNeverSwitchedOff() {
+        Flywheel f = new Flywheel(io);
+        double[] rpm = new double[1];
+        for (double target : new double[]{3000, 1000, -3000, 3000, 0, 200, -5000}) {
+            f.spinRpm(target);
+            spin(f, 5, rpm, 1);
+            assertNull("at " + target, f.problem());
+        }
+        f.spinRpm(3000);
+        spin(f, 5, rpm, 1);
+        spin(f, 3, rpm, 0); // the encoder drops out while it spins
+        assertTrue(f.problem() != null);
     }
 
     @Test
@@ -186,6 +225,23 @@ public class FlywheelControllerTest {
                 f.control().setpoint() <= 2 * rampStep + EPS);
         assertTrue(io.power > 0);
         assertTrue(io.power <= RobotConstants.Mechanisms.Flywheel.MAX_POWER + EPS);
+    }
+
+    /** The wheel slows down while its hub is silent. Then the ramp starts at the speed it has, not at the old one. */
+    @Test
+    public void afterASilenceTheRampStartsAtTheRealSpeed() {
+        Flywheel f = new Flywheel(io);
+        f.spinRpm(3000);
+        for (double t = 0; t < 2; t += DT) step(f, 3000);
+        double atSpeed = io.power;
+        double count = io.positionTicks;
+        io.positionTicks = Double.NaN;
+        for (double t = 0; t < 1; t += DT) step(f, 0);
+        assertEquals(0, io.power, 0);
+        io.positionTicks = count;
+        for (int i = 0; i < 2; i++) step(f, 1000);
+        assertTrue(io.power + " after " + atSpeed, io.power > 0 && io.power < atSpeed);
+        assertTrue(f.control().setpoint() * 60 < 2000);
     }
 
     @Test
