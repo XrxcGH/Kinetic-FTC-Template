@@ -168,12 +168,21 @@ Your project is a copy, so fixes in this template do not reach it by themselves.
 1. Commit your work in Git, so you can go back.
 2. Let Kinetic update the robot library (Code & Deploy page, **Update Kinetic in this project**).
 3. Get the newest template in another folder, next to your project.
-4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. If you moved `LiftArmOrder.java` to `TeamCode/src/main`, do not copy it into the test folder again: the tests would check that copy, not your robot's code. Compare the two instead, as in step 5. Copy `docs/`, `SECURITY.md`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
+4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. If you moved `LiftArmOrder.java` to `TeamCode/src/main`, do not copy it into the test folder again: the tests would check that copy, not your robot's code. Compare the two instead, as in step 5. Copy `docs/`, `SECURITY.md`, `TeamCode/build.gradle`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
 5. Compare the files that you did change, side by side, and take over the new parts by hand: `Robot.java`, `Superstructure.java`, and `subsystems/mechanisms/`. In Android Studio, select two files in the Project view and press Ctrl+D (Cmd+D on a Mac).
-6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice.
+6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice. 1.1.1 adds and removes no constants.
 7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`.
 8. With your own Java package, change `org.firstinspires.ftc.teamcode` to it in every file you copied, and `org/firstinspires/ftc/teamcode` in `kinetic.template.json`.
 9. Run the unit tests, deploy, and start again with the robot on blocks: [Before anything moves](docs/START_HERE.md#before-anything-moves).
+
+Where the changes of 1.1.1 are:
+
+| Change | Files |
+|---|---|
+| Messages that name the direction constant, and `holdStill()` during homing | `subsystems/mechanisms/` |
+| A Limelight in TeleOp without an Auto | `subsystems/vision/`, `Robot.java`, `opmodes/TeleOpMain.java` |
+| Vision check shows the position sensor | `opmodes/VisionCheck.java` |
+| Two devices with one name stop INIT | `hardware/` |
 
 Where the changes of 1.1.0 are:
 
@@ -190,7 +199,7 @@ Where the changes of 1.1.0 are:
 
 ## Moving to next season
 
-1. Update the FTC SDK. Take the new FtcRobotController and the version numbers in `build.dependencies.gradle` from FIRST's release, and keep your `TeamCode` folder. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
+1. Update the FTC SDK. From FIRST's release, take everything outside `TeamCode` that FIRST ships: `FtcRobotController`, `build.gradle`, `build.common.gradle`, `build.dependencies.gradle`, `settings.gradle`, `gradle.properties`, the `gradle` folder, `gradlew`, and `gradlew.bat`. Keep your own changes in these files, and read the Breaking Changes section of the release. Keep your `TeamCode` folder, and keep this template's `TeamCode/build.gradle` unless FIRST changed theirs. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
 2. Update the Kinetic app, and let it update the robot library in `com/kinetic`.
 3. In the Auto Builder's Project settings, pick the new season's field (`fieldPreset` in `kinetic.project.json`), and redraw your autos.
 4. Rewrite the `Superstructure` states, the mechanism setpoints, and the named commands for the new game.
