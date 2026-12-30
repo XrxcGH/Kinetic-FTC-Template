@@ -409,7 +409,8 @@ public final class Localizers {
             if (watch.lost()) {
                 String why = watch.reason();
                 return "POSE LOST: " + why + (why.contains("check") ? "" : ". Check the sensor's cable")
-                        + ". In TeleOp, press the reset heading button to try again.";
+                        + (RobotConstants.Controls.DRIVER_RESET_HEADING == RobotConstants.Button.NONE
+                        ? ". Press STOP and INIT to try again." : ". In TeleOp, press the reset heading button to try again.");
             }
             return watch.reason() != null ? "error: " + watch.reason() : deviceStatus();
         }

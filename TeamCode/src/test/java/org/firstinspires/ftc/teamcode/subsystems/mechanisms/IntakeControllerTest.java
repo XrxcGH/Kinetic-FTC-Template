@@ -206,6 +206,39 @@ public class IntakeControllerTest {
             if (i > 10) assertEquals("loop " + i, RobotConstants.Mechanisms.Intake.HOLD_POWER, io.power, EPS);
         }
         assertSame(Intake.Setpoint.HOLD, intake.setpoint());
+        assertTrue("the robot waits for each reading: " + io.reads + " in 2 s", io.reads <= 22);
+
+        for (int i = 0; i < 100; i++) { // slow loops
+            intake.run(Intake.Setpoint.IN);
+            clock.advance(Intake.READ_EVERY_S);
+            intake.update();
+            assertEquals("slow loop " + i, RobotConstants.Mechanisms.Intake.HOLD_POWER, io.power, EPS);
+        }
+        io.distanceCm = Double.NaN;
+        for (int i = 0; i < 20; i++) {
+            intake.run(Intake.Setpoint.IN);
+            step(intake);
+        }
+        assertSame("the piece is gone, so it looks for the next one", Intake.Setpoint.IN, intake.setpoint());
+    }
+
+    /** Only run(IN) counts as the same IN: a HOLD just before the new IN does not make it an old one. */
+    @Test
+    public void aHoldJustBeforeANewIntakeDoesNotEndIt() {
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        Intake intake = new Intake(io);
+        io.distanceCm = RobotConstants.Mechanisms.Intake.SENSOR_DISTANCE_CM / 2;
+        intake.run(Intake.Setpoint.IN);
+        for (int i = 0; i < 6; i++) untilTheNextRead(intake);
+        intake.run(Intake.Setpoint.HOLD);
+        for (double t = 0; t < 0.3; t += DT) step(intake);
+
+        intake.run(Intake.Setpoint.IN);
+        step(intake);
+        assertTrue("the piece is still there", intake.hasPiece());
+        io.distanceCm = Double.NaN;
+        for (int i = 0; i < 3; i++) untilTheNextRead(intake);
+        assertSame(Intake.Setpoint.IN, intake.setpoint());
     }
 
     @Test

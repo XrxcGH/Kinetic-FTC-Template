@@ -19,7 +19,7 @@ Every button comes from `RobotConstants.Controls`. To move an action to another 
 | `OPERATOR_REHOME` | `DPAD_DOWN` | Operator | Held for 1 second: every mechanism stops, then the lift and arm move down to find zero again. A short press does nothing. |
 | `OPERATOR_TURRET_ZERO` | `DPAD_UP` | Operator | Held for 1 second in TeleOp: "the turret faces forward now". That sets its zero again. It works only while the turret stands still. A short press does nothing. A zero set at the wrong angle is worse than a turret that is off. |
 
-A button is one of `NONE`, `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK_BUTTON`, `RIGHT_STICK_BUTTON`, `BACK`, or `START`. `NONE` leaves an action unbound. The names follow the fields of the SDK's `Gamepad` class.
+A button is one of `NONE`, `A`, `B`, `X`, `Y`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `LEFT_BUMPER`, `RIGHT_BUMPER`, `LEFT_TRIGGER`, `RIGHT_TRIGGER`, `LEFT_STICK_BUTTON`, `RIGHT_STICK_BUTTON`, `BACK`, or `START`. `NONE` leaves an action unbound. Without a `DRIVER_RESET_HEADING` button, a position sensor that dropped out is not tried again before the next INIT. The names follow the fields of the SDK's `Gamepad` class.
 
 ## Driving
 
@@ -35,7 +35,7 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 **Field-centric and robot-centric.** `Drive.FIELD_CENTRIC` picks the mode TeleOp starts in. The driver's toggle button, or the Drive mode card in the Kinetic app, changes it, and the choice lasts until the Robot Controller app restarts. A tank drive has no sideways motion, so it ignores the left stick's sideways movement and always drives robot-centric.
 
-**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button. When the position sensor drops out and the heading is lost, the robot drives robot-centric. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward, and the drive is field-centric again. If the `Drive` line asks for it, let go of the left stick once. Without that, the robot could suddenly go another way.
+**Which way is forward.** When an Auto just ran, its final pose carries over (see [From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)), and forward is away from the alliance's wall. Otherwise the robot's heading at START is forward, so point the robot away from the drivers before START, or press the reset heading button. When the position sensor drops out and the heading is lost, the robot drives robot-centric. Press the reset heading button to try the sensor again: when it answers, the robot's heading at that moment is forward, and the drive is field-centric again. If the `Drive` line asks for it, let go of the left stick once. Without that, the robot could suddenly go another way. If the line stays after that, the stick does not rest at its center: point the robot away from the drivers and press the reset heading button. After the match, raise `STICK_DEADBAND` above the value at which the stick rests.
 
 ## Operating
 

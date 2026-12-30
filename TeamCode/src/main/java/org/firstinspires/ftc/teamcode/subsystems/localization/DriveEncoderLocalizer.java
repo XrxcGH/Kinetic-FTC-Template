@@ -463,7 +463,10 @@ public class DriveEncoderLocalizer extends Localizers.Base {
     @Override
     protected String deviceStatus() {
         String problem = problem();
-        if (problem != null) return "error: " + problem + ". In TeleOp, the reset heading button tries again";
+        if (problem != null) {
+            return "error: " + problem + (RobotConstants.Controls.DRIVER_RESET_HEADING == RobotConstants.Button.NONE
+                    ? ". Press STOP and INIT to try again" : ". In TeleOp, the reset heading button tries again");
+        }
         StringBuilder waiting = null;
         for (int i = 0; i < wheels.length; i++) {
             if (counted[i]) continue;

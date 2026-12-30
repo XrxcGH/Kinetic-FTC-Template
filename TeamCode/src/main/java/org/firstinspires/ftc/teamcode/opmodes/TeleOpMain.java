@@ -310,7 +310,9 @@ public class TeleOpMain extends OpMode {
         String drive = driveLine(robot.drive(), mode);
         if (waitForStick && mode == Kinetic.DriveMode.FIELD && !(robot.drive() instanceof TankDrive)) {
             drive = robot.localizer().headingLost()
-                    ? "robot-centric (heading lost; press " + RobotConstants.Controls.DRIVER_RESET_HEADING + " to try again)"
+                    ? "robot-centric (heading lost; press " + (RobotConstants.Controls.DRIVER_RESET_HEADING
+                    == RobotConstants.Button.NONE ? "STOP and INIT again)"
+                    : RobotConstants.Controls.DRIVER_RESET_HEADING + " to try again)")
                     : "robot-centric (let go of the left stick once, then it is field-centric again)";
         }
         telemetry.addData("Drive", drive);

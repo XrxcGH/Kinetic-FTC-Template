@@ -172,6 +172,10 @@ public class Intake {
      */
     public void run(Setpoint s) {
         double now = KineticCommands.nowS();
+        if (s == Setpoint.IN && setpoint == Setpoint.HOLD && hasPiece && now - lastInS < SAME_IN_S) {
+            lastInS = now; // the same IN, and the piece is still there: no extra reading, because the robot waits for each
+            return;
+        }
         if (s == Setpoint.IN && setpoint != Setpoint.IN) {
             readAtS = Double.NaN; // read now: the last piece may have left
             firstReading = setpoint != Setpoint.HOLD || now - lastInS >= SAME_IN_S;

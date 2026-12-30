@@ -941,6 +941,32 @@ public class OpModeRunTest {
         assertDrivesRight();
     }
 
+    /** A team can leave the reset heading button unbound. Then the lines must not ask for it. */
+    @Test
+    public void withoutAResetHeadingButtonALostHeadingAsksForInit() {
+        teleOpAfterAnAuto();
+        RobotConstants.Controls.DRIVER_RESET_HEADING = RobotConstants.Button.NONE;
+        pinpoint.unplugged = true;
+        rig.loop(60);
+        assertAsksForInit();
+        rig.stop();
+
+        RobotConstants.Localizer.TYPE = "driveEncoders";
+        Kinetic.setDriveMode(Kinetic.DriveMode.FIELD);
+        rig = new OpModeRig(new TeleOpMain(), nowS);
+        rig.initAndStart();
+        rig.driver.left_stick_y = -1;
+        blockedTurn(50);
+        assertAsksForInit();
+    }
+
+    private void assertAsksForInit() {
+        String screen = rig.screen.toString();
+        assertTrue(screen, screen.contains("robot-centric (heading lost; press STOP and INIT again)"));
+        assertTrue(screen, screen.contains("Press STOP and INIT to try again"));
+        assertFalse(screen, screen.contains("NONE") || screen.contains("reset heading button"));
+    }
+
     /** A tank drive is never field-centric, so the Drive line must not promise that. */
     @Test
     public void aTankIsNotToldThatItBecomesFieldCentric() {
