@@ -9,15 +9,20 @@ import com.qualcomm.robotcore.hardware.configuration.UnspecifiedMotor;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.TemplateAssets;
+import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Level;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Part;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Problem;
 import org.junit.Assume;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_LEFT;
 import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_RIGHT;
@@ -517,5 +522,61 @@ public class HardwareValidationTest {
         in.liftEnabled = true;
         List<Problem> problems = HardwareValidation.check(HardwareSelection.resolve(in, null), null);
         assertFalse(HardwareValidation.at(problems, Level.ERROR).isEmpty());
+    }
+
+    // ------------------------------------------------------------------------------------------------ names
+
+    /** The name problems when these constants hold another constant's name, on the shipped constants. */
+    private static List<Problem> nameProblems(HardwareSelection.Inputs in, String... constantAndName) {
+        Map<String, String> names = new HashMap<String, String>();
+        for (Field f : RobotConstants.Hardware.class.getFields()) {
+            try {
+                names.put(f.getName(), (String) f.get(null));
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        }
+        for (int i = 0; i < constantAndName.length; i += 2) names.put(constantAndName[i], constantAndName[i + 1]);
+        List<Problem> out = new ArrayList<Problem>();
+        HardwareSelection selection = HardwareSelection.resolve(in, Inventory.empty());
+        for (Problem p : HardwareValidation.check(selection, Inventory.empty(), names)) {
+            if (p.message.startsWith("RobotConstants.Hardware.")) out.add(p);
+        }
+        return out;
+    }
+
+    @Test
+    public void twoDevicesWithOneNameStopInitAndNameBothConstants() {
+        assertTrue(nameProblems(shipped()).isEmpty());
+        List<Problem> p = nameProblems(shipped(), "BACK_LEFT", FRONT_LEFT);
+        assertEquals(1, p.size());
+        assertTrue(p.get(0).stopsInit());
+        assertEquals("RobotConstants.Hardware.FRONT_LEFT and RobotConstants.Hardware.BACK_LEFT are both \""
+                + FRONT_LEFT + "\". Each device needs its own name, in RobotConstants and in the Driver Station "
+                + "configuration.", p.get(0).message);
+    }
+
+    @Test
+    public void namesOfDevicesThatTheRobotDoesNotUseDoNotCount() {
+        HardwareSelection.Inputs in = shipped();
+        in.odometry = Localizers.PINPOINT;
+        // a disabled mechanism, the other odometry sensor, and no camera
+        in.liftEnabled = false;
+        in.visionEnabled = false;
+        assertTrue(nameProblems(in, "LIFT_LEFT", FRONT_LEFT, "OTOS", PINPOINT, "PAR_LEFT", PERP,
+                "LIMELIGHT", FRONT_LEFT).isEmpty());
+        in.liftEnabled = true;
+        assertEquals(1, nameProblems(in, "LIFT_LEFT", FRONT_LEFT).size());
+    }
+
+    /** A dead wheel may be plugged into the encoder port of a motor whose encoder nothing reads. */
+    @Test
+    public void aDeadWheelMayShareADriveMotorPortButNotALiftPort() {
+        HardwareSelection.Inputs in = shipped();
+        in.odometry = Localizers.DEAD_WHEELS_3;
+        in.liftEnabled = true;
+        assertTrue(nameProblems(in, "PAR_LEFT", FRONT_LEFT, "PAR_RIGHT", FRONT_RIGHT, "PERP", BACK_LEFT).isEmpty());
+        assertEquals(1, nameProblems(in, "PERP", RobotConstants.Hardware.LIFT_LEFT).size());
+        assertEquals(1, nameProblems(in, "PERP", PAR_LEFT).size());
     }
 }
