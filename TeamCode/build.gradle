@@ -26,6 +26,15 @@ android {
     testOptions {
         // Unit tests run on the laptop, where Android calls return defaults instead of throwing.
         unitTests.returnDefaultValues = true
+        // The build log names each failed or skipped test and ends with the counts, also when tests fail.
+        unitTests.all {
+            testLogging { events 'skipped', 'failed' }
+            afterSuite { suite, result ->
+                if (!suite.parent) {
+                    println "Tests: ${result.testCount}, failed: ${result.failedTestCount}, skipped: ${result.skippedTestCount}"
+                }
+            }
+        }
     }
 }
 

@@ -186,6 +186,7 @@ Where the changes of 1.1.0 are:
 | INIT warnings | `hardware/`, `Robot.java`, `opmodes/` |
 | Builds no longer record your computer's user name and computer name | `TeamCode/kinetic.gradle` (step 2 copies it) |
 | Camera fixes | `subsystems/vision/`, `subsystems/localization/VisionCorrection.java`, `opmodes/` |
+| Test counts in the build log | `TeamCode/build.gradle` |
 
 ## Moving to next season
 
