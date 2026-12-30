@@ -53,9 +53,9 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 ## 4. Localizer
 
 - [ ] **4.1** Push the robot forward 24 in by hand. The pose on the Driver Station reads about ____ in forward
-  If not: with three dead wheels, look at the heading too. If it changed by more than about 45 degrees while you pushed straight, check first whether the cable or the name of the wheel that rolls sideways (`PERP`) is swapped with the left or the right wheel.
+  If not: with three dead wheels, look at the heading too. If it changed by more than about 45 degrees while you pushed straight, check first whether the cable or the name of the wheel that rolls sideways (`PERP`) is swapped with the left or the right wheel. If the cables and names are right, see 4.2.
 - [ ] **4.2** Turn the robot a quarter turn to the left by hand, in about 1 second. The heading rises by about 90 degrees (after 180 it goes on at -180). It rose by ____
-  > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With three dead wheels, a heading that falls means that the cables or the names of the left and right wheels (`PAR_LEFT` and `PAR_RIGHT`) are swapped, or that `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN` have the wrong signs (left is positive). If only the number is wrong and 4.1 was right, check `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN`. With another sensor, check how it is mounted.
+  > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With three dead wheels, a heading that falls means that the cables or the names of the left and right wheels (`PAR_LEFT` and `PAR_RIGHT`) are swapped, or that `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN` have the wrong signs (left is positive). If only the number is wrong and 4.1 was right, check `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN`. With three dead wheels, a heading that stays near 0 means that `Localizer.PAR_LEFT_DIRECTION` or `Localizer.PAR_RIGHT_DIRECTION` is wrong: run the localizer steps of Drive Tuning. With another sensor, check how it is mounted.
 - [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
 
 ## 5. Autonomous
@@ -157,7 +157,7 @@ Point the turret forward before the first INIT after the robot starts: that angl
 - [ ] **8.2** Press score: the mechanisms go to their score positions, and the claw opens once they are there (without a claw: your own release in Superstructure.release() runs)
 - [ ] **8.3** Press stow: the mechanisms go to stow
 - [ ] **8.4** Hold eject: the intake runs out, and releasing it stows
-- [ ] **8.5** A mechanism that is off (disabled, or its device is missing) does not stop the others, and TeleOp lists it on the Mechanisms off line
+- [ ] **8.5** A mechanism that is off (disabled, or its device is missing) does not stop the others, and TeleOp lists it on the Mechanisms off line (except with [an order for the lift and the arm](TUNING.md#an-order-for-the-lift-and-the-arm))
 
 ## 9. Practice match
 
