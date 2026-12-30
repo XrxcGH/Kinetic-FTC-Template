@@ -75,7 +75,7 @@ The hub forgets how high the lift is when the robot restarts. So the first time 
 
 They home again when the old zero may be wrong:
 
-- The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts.
+- The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts (with [an order for the lift and the arm](#an-order-for-the-lift-and-the-arm), only once the arm is in).
 - The count shows a height or an angle that is impossible.
 - The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. In the first loop after START, any lost reading counts. The Driver Station then shows `Mechanism note`.
 
@@ -117,7 +117,7 @@ This example is for a robot whose arm may swing out only while the lift is up. T
    return order.arm(new Arm.ArmIOHardware(hardwareMap));
    ```
 
-4. Measure the two numbers on your robot. With the arm below the first one (degrees), the lift must move freely. It must be a few degrees more than `Arm.STOW_DEG` and `Arm.INTAKE_DEG`. With the lift above the second one (inches), the arm must swing freely. It must be less than `Lift.SCORE_IN`.
+4. Measure the two numbers on your robot. With the arm below the first one (degrees), the lift must move freely. It must be a few degrees more than `Arm.STOW_DEG` and `Arm.INTAKE_DEG`. With the lift above the second one (inches), the arm must swing freely. It must be at least 1 to 2 in less than `Lift.SCORE_IN`, because the lift can stop a little below its goal with a game piece. The example's 20 is 2 in below the shipped `SCORE_IN` of 22.
 5. Enable both (with only one enabled, nothing waits), and test START, SCORE, STOW, and rehome with the lift low, hands away, and one person ready to press STOP.
 
 The lift then runs this instead of its own `update()`:
@@ -136,7 +136,8 @@ public void update() {
     else if (armIn) homing = true;
     if (homed || homing) super.update();
     else super.stop(); // it waits for the arm. Never just skip update(): the motor would keep its last power
-    liftUp = homed && isHomed() && setpoint() == Setpoint.SCORE && position() > liftUpIn;
+    liftUp = homed && isHomed() && setpoint() == Setpoint.SCORE && position() > liftUpIn
+            && control().velocity() > -5; // not on its way down
 }
 ```
 
@@ -154,12 +155,16 @@ public void update() {
 
 Keep these rules when you write your own:
 
+- **`goTo(double)` has no order**: a height or angle of your own, such as `lift.goTo(5.0)`, moves at once, also when the other mechanism is in the way.
 - **Never just skip `update()`. Call `stop()` instead.** A motor keeps the last power it got, and the encoder watch runs in `update()`. In our simulation, an arm whose `update()` was skipped after a lift fault pushed on its top stop until IDLE.
 - **A mechanism that still waits is not at its target.** Otherwise SCORE sees the arm at its old goal and lets go of the piece while the arm is still down. That is why the example has its own `atTarget()`.
 - **Ask whether the arm is below a safe angle, not whether it is at its target.** Friction can hold the arm just outside its tolerance. The lift would then never come down.
 
 When something fails:
 
+- **End every auto with `stow`.** After STOP, and in IDLE, both motors are off, so a raised lift can sink onto an arm that is still out. After an auto that ended without `stow`, or after IDLE with the arm out, press STOW first in TeleOp: the lift does not home by itself while the arm is out.
+- When the lift goes up and the arm does not follow, the lift did not get above the second number.
+- When the arm is missing from the configuration (`Mechanisms off`: Arm), the lift does not move at all. When the lift is missing, the arm stays in, and SCORE lets go of nothing. Set `ENABLED` to false for a part that you took off.
 - When the lift loses its zero or is switched off, the arm comes in. A lift that can home again then does so, and both go on to their goals.
 - When the arm is switched off, nobody knows where it is. The lift then holds its height, also after STOW. A lift that has not homed yet gets no power. Repair the arm, then rehome.
 - The order trusts the encoders. While the lift's hub does not answer (`Hub problem`), a raised lift can sink with the arm out. An encoder that counts wrong can show a wrong angle or height.

@@ -6,7 +6,7 @@ import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 /**
  * An example order for a lift and an arm that can hit each other: the arm swings out only while the lift is up, and the
  * lift moves down only while the arm is in. At START and at rehome, the arm homes first. docs/TUNING.md says how to use it.
- * It also orders commands of your own: the arm's SCORE waits until the lift was sent to its SCORE.
+ * It also orders your own commands that use the setpoints: the arm's SCORE waits until the lift was sent to its SCORE.
  */
 final class LiftArmOrder {
     private final double armInDeg;
@@ -84,7 +84,8 @@ final class LiftArmOrder {
             else if (armIn) homing = true;
             if (homed || homing) super.update();
             else super.stop(); // it waits for the arm. Never just skip update(): the motor would keep its last power
-            liftUp = homed && isHomed() && setpoint() == Setpoint.SCORE && position() > liftUpIn;
+            liftUp = homed && isHomed() && setpoint() == Setpoint.SCORE && position() > liftUpIn
+                    && control().velocity() > -5; // not on its way down
         }
 
         /** Not while it still waits for the arm. */

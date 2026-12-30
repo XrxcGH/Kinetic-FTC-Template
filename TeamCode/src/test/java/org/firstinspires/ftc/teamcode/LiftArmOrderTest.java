@@ -161,6 +161,8 @@ public class LiftArmOrderTest {
     private double releasedAtIn;
     /** The most that the arm was out while the lift was down, in degrees past ARM_IN_DEG. */
     private double clash;
+    /** The order's height, below which the arm must be in. */
+    private double upIn;
 
     @Before
     public void setUp() {
@@ -196,6 +198,7 @@ public class LiftArmOrderTest {
     }
 
     private void newOpMode(double liftUpIn) {
+        upIn = liftUpIn;
         LiftArmOrder order = new LiftArmOrder(ARM_IN_DEG, liftUpIn);
         lift = order.lift(liftPlant);
         arm = order.arm(armPlant);
@@ -215,7 +218,7 @@ public class LiftArmOrderTest {
         }
         liftPlant.step();
         armPlant.step();
-        if (liftPlant.at < LIFT_UP_IN - 0.5) clash = Math.max(clash, armPlant.at - ARM_IN_DEG);
+        if (liftPlant.at < upIn - 0.5) clash = Math.max(clash, armPlant.at - ARM_IN_DEG);
     }
 
     private void run(double seconds) {
@@ -335,6 +338,46 @@ public class LiftArmOrderTest {
         }
     }
 
+    /** SCORE again while the lift is still falling: it is above the limit, but it needs some way to stop. */
+    @Test
+    public void scoreOnTheWayDownWaitsForTheLift() {
+        tuned();
+        for (int back = 0; back < 2; back++) { // STOW, and INTAKE
+            for (double after = 0.5; after < 2.5; after += DT) {
+                build(0, 0);
+                newOpMode(12);
+                run(3);
+                s.score();
+                run(4);
+                if (back == 0) s.stow();
+                else s.intake();
+                run(after);
+                s.score();
+                run(3);
+                assertTrue(back + ", " + after + " s: clash " + clash, clash <= 0);
+            }
+        }
+    }
+
+    @Test
+    public void withOnlyOneOfTheTwoNothingWaits() {
+        tuned();
+        for (int only = 0; only < 2; only++) {
+            RobotConstants.Mechanisms.Lift.ENABLED = only == 0;
+            RobotConstants.Mechanisms.Arm.ENABLED = only == 1;
+            build(0, 0);
+            if (only == 0) arm = null;
+            else lift = null;
+            s = new Superstructure(lift, arm, null, null, null, new Claw(new SuperstructureTest.FakeClawIO()));
+            run(3);
+            s.score();
+            run(5);
+            assertEquals("", s.problem());
+            if (only == 0) assertEquals(22, liftPlant.at, 0.6);
+            else assertEquals(120, armPlant.at, 5);
+        }
+    }
+
     @Test
     public void rehomeBringsTheArmInWhileTheLiftHoldsItsHeight() {
         homedAndScored();
@@ -375,6 +418,9 @@ public class LiftArmOrderTest {
             for (double t = 0; t < 12; t += DT) {
                 step();
                 if (!lift.isHomed()) assertTrue("fault " + fault + ", no push up without a zero", liftPlant.volts <= 0);
+                if (!lift.isHomed() && armPlant.at > ARM_IN_DEG) {
+                    assertEquals("fault " + fault + ", it waits for the arm", 0, liftPlant.volts, 0);
+                }
                 if (liftPlant.at < 15) assertNotSame("fault " + fault, Arm.Setpoint.SCORE, arm.setpoint());
             }
             String at = "fault " + fault + ": lift " + liftPlant.at + ", arm " + armPlant.at + " at " + armPlant.volts + " V";
