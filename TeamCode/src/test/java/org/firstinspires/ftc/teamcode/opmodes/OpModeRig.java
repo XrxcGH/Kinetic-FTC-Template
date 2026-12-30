@@ -124,13 +124,19 @@ final class OpModeRig {
 
     /** As above for another drivetrain, and with the robot facing {@code headingDeg} all the way (at 0 it strafes). */
     static void installFiles(String flip, String drivetrain, int headingDeg) {
+        installFiles(flip, drivetrain, headingDeg, 24);
+    }
+
+    /** As above, for a leg of this many inches. */
+    static void installFiles(String flip, String drivetrain, int headingDeg, double lengthIn) {
         final Map<String, String> files = new HashMap<String, String>();
         if (drivetrain != null) files.put("kinetic/kinetic.project.json", "{\"version\":1,\"frame\":\"pedro\",\"allianceFlip\":\"" + flip
                 + "\",\"robot\":{\"drivetrain\":\"" + drivetrain + "\",\"trackWidthIn\":14,\"wheelbaseIn\":13,"
                 + "\"wheelDiameterIn\":4.094,\"maxWheelSpeedIn\":66.88,\"motor\":{\"rpm\":312,\"gearRatio\":1}}}");
         files.put("kinetic/paths/Forward.kpath", "{\"version\":1,\"name\":\"Forward\",\"frame\":\"pedro\","
                 + "\"waypoints\":[{\"anchor\":{\"x\":60,\"y\":12},\"prevControl\":null,\"nextControl\":"
-                + "{\"x\":60,\"y\":20}},{\"anchor\":{\"x\":60,\"y\":36},\"prevControl\":{\"x\":60,\"y\":28},"
+                + "{\"x\":60,\"y\":" + (12 + lengthIn / 3) + "}},{\"anchor\":{\"x\":60,\"y\":" + (12 + lengthIn)
+                + "},\"prevControl\":{\"x\":60,\"y\":" + (12 + lengthIn * 2 / 3) + "},"
                 + "\"nextControl\":null}],\"useDefaultConstraints\":true,"
                 + "\"idealStartingState\":{\"velocityIn\":0,\"rotationDeg\":" + headingDeg + "},"
                 + "\"goalEndState\":{\"velocityIn\":0,\"rotationDeg\":" + headingDeg + "},\"reversed\":false}");

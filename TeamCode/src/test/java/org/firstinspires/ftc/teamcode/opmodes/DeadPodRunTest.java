@@ -246,6 +246,37 @@ public class DeadPodRunTest {
         assertTrue("it reached the wall", real[1] > 20);
     }
 
+    private void startLeg(String localizer, double lengthIn, int headingDeg) {
+        again("mecanum", headingDeg);
+        OpModeRig.installFiles("none", "mecanum", headingDeg, lengthIn);
+        KineticAuto.reset();
+        start(localizer);
+    }
+
+    /** From 12 in on, a wheel that is dead from the start stops the auto. HARDWARE.md says that a shorter leg is not judged. */
+    @Test
+    public void aDeadPodStopsALegOf12InchesOrMore() {
+        for (double length : new double[]{12, 16, 24}) {
+            startLeg("deadWheels2", length, 90);
+            leftCounts = 0;
+            assertStopped("the parallel dead wheel (" + PAR_LEFT + ") does not count", 45);
+        }
+    }
+
+    @Test
+    public void healthyShortLegsFinishWithTheirPose() {
+        for (String localizer : new String[]{"pinpoint", "deadWheels2", "deadWheels3"}) {
+            for (double length : new double[]{2, 4, 6, 8, 10, 12}) {
+                for (int heading : new int[]{90, 0}) { // straight ahead, and sideways
+                    startLeg(localizer, length, heading);
+                    assertFinishes();
+                    assertEquals(localizer + ", " + length + " in", 12 + length, real[1], 2);
+                    assertFalse(rig.screen.toString(), rig.screen.toString().contains("POSE LOST"));
+                }
+            }
+        }
+    }
+
     /** The localizer that lives on the drive encoders: it must finish, or stop and name the encoder. */
     @Test
     public void theDriveEncoderLocalizerNoticesEncodersThatCountBackward() {
