@@ -169,7 +169,7 @@ public final class Robot {
     private final double[] askedMotion = new double[3];
     private final double[] measuredMotion = new double[3];
     private double startWaitS;
-    /** True once an auto set its start pose, so the localizer's pose is one on the field. */
+    /** True once a pose was set during INIT: in an Auto, its start pose, so the localizer's pose is one on the field. */
     private boolean startPoseSet;
     private String loggedProblem = "";
     private boolean hubWasSilent;
@@ -441,12 +441,14 @@ public final class Robot {
 
     /**
      * Moves the localizer's pose to (x, y, heading), in the localizer's frame (inches, radians), and resets vision's
-     * pose estimator to the same pose: always both, never one without the other.
+     * pose estimator to the same pose: always both, never one without the other. During INIT, this is a start pose
+     * ({@link #startPoseSet()}).
      */
     public void setPose(double x, double y, double headingRad) {
         localizer.setPose(x, y, headingRad);
         vision.resetPose(x, y, headingRad);
         fillPose();
+        startPoseSet |= state.mode == RobotState.Mode.INIT;
     }
 
     /**
@@ -631,7 +633,7 @@ public final class Robot {
         return hubs.length;
     }
 
-    /** True once an auto set its start pose. Without one, the pose counts from wherever the robot stood at INIT. */
+    /** True once a pose was set during INIT. In an Auto without one, the pose counts from where the robot stood at INIT. */
     public boolean startPoseSet() {
         return startPoseSet;
     }
@@ -677,7 +679,6 @@ public final class Robot {
             if (starting) waitForSensor();
             Robot.this.setPose(x, y, headingRad);
             if (starting) waitForSensor();
-            startPoseSet |= starting;
         }
     }
 

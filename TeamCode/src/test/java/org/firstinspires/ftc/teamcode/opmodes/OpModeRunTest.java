@@ -120,6 +120,24 @@ public class OpModeRunTest {
         }
     }
 
+    /** Also when no auto set one: the team's own code did, with robot.setPose() during INIT. */
+    @Test
+    public void aStartPoseSetThroughTheRobotIsHandedToTeleOp() {
+        RobotConstants.Auto.DEFAULT_AUTO = "No such auto";
+        AutoMain auto = auto();
+        rig.init();
+        rig.initLoop(10);
+        auto.builtRobot().setPose(60, 12, Math.PI / 2);
+        rig.start();
+        rig.loop(10);
+        rig.stop();
+        double[] pose = new double[3];
+        assertTrue(PoseHandoff.take(KineticCommands.nowS(), pose));
+        assertEquals(60, pose[0], 0.1);
+        assertEquals(12, pose[1], 0.1);
+        assertEquals(Math.PI / 2, pose[2], 0.01);
+    }
+
     @Test
     public void aPinpointThatDropsOutStopsTheAuto() {
         for (int fault = 0; fault < 4; fault++) {

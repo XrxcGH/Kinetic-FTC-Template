@@ -81,13 +81,13 @@ Check the Driver Station before each match: it must show the auto and alliance y
 
 ## From the Auto to TeleOp
 
-When the Auto stops after START, it saves the robot's pose (`PoseHandoff`). TeleOp reads it during INIT and, if it is fresh, sets it at once. The position sensor then counts on from there, so you can push or turn the robot during INIT. Do not lift it: a sensor with wheels on the floor cannot see that. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
+When the Auto has a start pose and stops after START, it saves the robot's pose (`PoseHandoff`). The auto file sets the start pose (`resetPose` and a path), or your code does with `robot.setPose()` during INIT. TeleOp reads it during INIT and, if it is fresh, sets it at once. The position sensor then counts on from there, so you can push or turn the robot during INIT. Do not lift it: a sensor with wheels on the floor cannot see that. Then the pose is right from TeleOp's first loop, and field-centric forward is away from the alliance's wall.
 
 | Case | What TeleOp does |
 |---|---|
-| The Auto ran and stopped, and TeleOp starts INIT within 30 seconds | Uses the Auto's pose. |
+| The Auto had a start pose, ran, and stopped, and TeleOp starts INIT within 30 seconds | Uses the Auto's pose. |
 | The driver presses STOP before START, and INIT again within the same 30 seconds | Uses the Auto's pose again, with what the robot was moved during the first INIT. Do not move it between STOP and the second INIT. |
-| TeleOp alone, a wait longer than 30 seconds, an Auto stopped during INIT, an Auto that lost its pose, or a position sensor that failed when the driver pressed STOP before START (also one that never answered in an INIT longer than half a second) | Treats the robot's heading at START as forward, as the reset heading button does. |
+| TeleOp alone, a wait longer than 30 seconds, an Auto without a start pose (`resetPose` off or no path, and no `robot.setPose()`), an Auto stopped during INIT, an Auto that lost its pose, or a position sensor that failed when the driver pressed STOP before START (also one that never answered in an INIT longer than half a second) | Treats the robot's heading at START as forward, as the reset heading button does. |
 
 The pose lives in memory for as long as the Robot Controller app runs, and TeleOp forgets it at START. Restarting the app forgets it. It needs no storage on the robot, and it works in competition mode, because it does not use the Kinetic server.
 
