@@ -549,10 +549,10 @@ public class HardwareValidationTest {
     @Test
     public void twoDevicesWithOneNameStopInitAndNameBothConstants() {
         assertTrue(nameProblems(shipped()).isEmpty());
-        List<Problem> p = nameProblems(shipped(), "BACK_LEFT", FRONT_LEFT);
+        List<Problem> p = nameProblems(shipped(), "FRONT_RIGHT", FRONT_LEFT); // front: a tank drive may have no back motors
         assertEquals(1, p.size());
         assertTrue(p.get(0).stopsInit());
-        assertEquals("RobotConstants.Hardware.FRONT_LEFT and RobotConstants.Hardware.BACK_LEFT are both \""
+        assertEquals("RobotConstants.Hardware.FRONT_LEFT and RobotConstants.Hardware.FRONT_RIGHT are both \""
                 + FRONT_LEFT + "\". Each device needs its own name, in RobotConstants and in the Driver Station "
                 + "configuration.", p.get(0).message);
     }
