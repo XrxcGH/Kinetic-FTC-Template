@@ -5,7 +5,9 @@ import com.kinetic.auto.KineticFrames;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.opmodes.TeleOpMain;
 import org.firstinspires.ftc.teamcode.opmodes.VisionCheck;
+import org.firstinspires.ftc.teamcode.util.GamepadEdges;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -66,10 +68,88 @@ public class VisionCheckTest {
         press(true);
         assertTrue(Double.isNaN(parts.camera.heading));
         Robot match = new Robot(parts);
+        match.setPose(10, 20, 0.5);
         match.start(RobotState.Mode.TELEOP);
         match.update();
         assertFalse("in a match it gets the odometry's", Double.isNaN(parts.camera.heading));
         match.stop();
+    }
+
+    /** Without an auto, TeleOp's odometry counts from where the robot stood, so it is no heading on the field. */
+    @Test
+    public void withoutAPoseTheCameraIsNotToldAHeading() {
+        boolean fusion = RobotConstants.Vision.FUSION_ENABLED;
+        for (int run = 0; run < 6; run++) {
+            RobotConstants.Vision.FUSION_ENABLED = run % 2 == 1;
+            parts = new FakeRobotParts(1);
+            parts.camera.sees = new double[]{-51, -51, Math.toRadians(run / 2 * 90)};
+            Robot match = new Robot(parts);
+            match.start(RobotState.Mode.TELEOP);
+            for (int i = 0; i < 10; i++) {
+                match.update();
+                assertTrue("run " + run + ", loop " + i, Double.isNaN(parts.camera.heading));
+            }
+            // the same pose again, as TeleOp sets it after a lost position sensor, is still no place on the field
+            resetHeadingWithALostPose(match);
+            match.update();
+            assertTrue("after the sensor came back", Double.isNaN(parts.camera.heading));
+            match.stop();
+        }
+        RobotConstants.Vision.FUSION_ENABLED = fusion;
+    }
+
+    /** The pose that an auto leaves, handed to TeleOp, is one on the field. */
+    @Test
+    public void withAHandedOverPoseTheCameraIsToldItsHeading() {
+        Robot match = new Robot(parts);
+        String frame = KineticAuto.project().frame;
+        double heading = Math.toRadians(KineticFrames.convertRotation("ftc", frame, 90));
+        match.setPose(10, 20, heading);
+        match.start(RobotState.Mode.TELEOP);
+        match.update();
+        assertEquals(90, parts.camera.heading, 1e-6);
+        resetHeadingWithALostPose(match);
+        match.update();
+        assertEquals(90, parts.camera.heading, 1e-6);
+        match.stop();
+    }
+
+    private void resetHeadingWithALostPose(Robot match) {
+        Gamepad pad = new Gamepad();
+        GamepadEdges driver = new GamepadEdges(pad);
+        driver.update();
+        pad.back = true;
+        driver.update();
+        parts.localizer.lost = true;
+        int before = parts.localizer.setPoses;
+        try {
+            Method m = TeleOpMain.class.getDeclaredMethod("findPoseAgain", GamepadEdges.class, Robot.class);
+            m.setAccessible(true);
+            m.invoke(null, driver, match);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        assertEquals("the pose was set again", before + 1, parts.localizer.setPoses);
+        parts.localizer.lost = false;
+    }
+
+    @Test
+    public void theScreenShowsTheLocalizersStatus() {
+        check.stop();
+        final StringBuilder screen = new StringBuilder();
+        check.telemetry = (Telemetry) Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
+                new Class<?>[]{Telemetry.class}, new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        for (Object a : args == null ? new Object[0] : args) {
+                            screen.append(a instanceof Object[] ? "" : a).append(' ');
+                        }
+                        return method.getReturnType() == boolean.class ? (Object) false : null;
+                    }
+                });
+        parts.localizer.lost = true;
+        check.init_loop();
+        assertTrue(screen.toString(), screen.toString().contains("Localizer " + parts.localizer.status()));
     }
 
     @Test

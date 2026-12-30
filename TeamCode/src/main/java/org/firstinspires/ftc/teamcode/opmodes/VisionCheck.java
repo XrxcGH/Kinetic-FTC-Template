@@ -81,6 +81,8 @@ public class VisionCheck extends OpMode {
                 : "none");
         KineticPoseEstimator estimator = vision.estimator();
         if (estimator != null) telemetry.addData("Fused pose", pose(estimator.x(), estimator.y(), estimator.heading()));
+        if (!robot.hubProblem().isEmpty()) telemetry.addData("Hub problem", robot.hubProblem());
+        telemetry.addData("Localizer", robot.localizer().status());
         RobotState s = robot.state();
         telemetry.addData("Odometry pose", pose(s.x, s.y, s.headingRad));
         telemetry.addLine("Press A on gamepad 1 to set the odometry pose to the vision pose. Then push the robot by hand "

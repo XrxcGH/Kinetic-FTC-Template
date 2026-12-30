@@ -217,6 +217,7 @@ public final class Robot {
         if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
         vision = parts.vision(localizer);
         if (vision == null) throw new IllegalArgumentException("Robot needs a Vision (one that is off is fine)");
+        vision.poseUnknown(); // until a pose is set: the auto's start pose, the pose handed to TeleOp, or your own
         poseFrame = localizerFrame();
         if (!KineticFrames.sameFrame(poseFrame, kineticFrame())) vision.frame(poseFrame);
 

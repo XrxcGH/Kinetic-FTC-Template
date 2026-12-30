@@ -225,11 +225,13 @@ To check it, run the **Vision check** OpMode where the camera sees two tags. Wit
 2. Press A on gamepad 1. That sets the odometry pose, which starts at 0, to the vision pose.
 3. Push the robot 2 ft by hand, with the tags still in view. The two poses should still agree.
 
-In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier. The `Vision` line then says `NO_HEADING` when the camera does not take it, and there is no pose. `OTHER_PIPELINE` means that the camera still sends pictures from another pipeline, for example after it restarted. They are not used, and the code asks about once a second for `Vision.PIPELINE`. When the line stays, that number has no pipeline on the camera: check it in the Limelight's web page.
+In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In matches it gets the heading from the odometry (MegaTag2), which is steadier, once that heading is one on the field (see below). The `Vision` line then says `NO_HEADING` when the camera does not take it, and there is no pose. `OTHER_PIPELINE` means that the camera still sends pictures from another pipeline, for example after it restarted. They are not used, and the code asks about once a second for `Vision.PIPELINE`. When the line stays, that number has no pipeline on the camera: check it in the Limelight's web page.
 
 Turn on `Vision.FUSION_ENABLED` only after the camera position is right. With it off, vision never moves the localizer. The Kinetic app shows the fused pose beside the odometry pose, so you can compare them first. When the odometry pose is already right after a full practice match, leave fusion off: each camera frame brings its own error, and a good odometry pose alone is then steadier. After each good frame, fusion writes the whole fused pose to the localizer.
 
 With fusion on and a webcam, the first tag also corrects the heading. A Limelight gets the heading from the odometry, so fusion uses only its position, and only while the robot turns slower than 30 degrees per second. `FUSION_HEADING_STD_DEV_DEG` does nothing with it. The robot must start at the pose its auto says. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
+
+**Without an Auto, a Limelight measures the heading itself.** The odometry then counts from where the robot stood, so its heading is not one on the field, and the camera is not told it (MegaTag1, as in Vision check). With only one tag, that heading can be far off. This lasts until a pose is set: the pose that an Auto hands to TeleOp, an auto's start pose, or `robot.setPose()`. A camera pose alone does not end it. With fusion off, the odometry pose still counts from where the robot stood.
 
 ## A tuning loop that works
 
