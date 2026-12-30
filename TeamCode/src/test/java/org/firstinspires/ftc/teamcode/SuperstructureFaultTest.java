@@ -306,6 +306,30 @@ public class SuperstructureFaultTest {
     }
 
     @Test
+    public void holdStillStopsTheIntake() {
+        s.intake();
+        step();
+        assertTrue("running", intakeIO.power != 0);
+        s.holdStill();
+        assertEquals(0, intakeIO.power, 0);
+    }
+
+    @Test
+    public void holdStillGivesAFailedTurretNoNewGoal() {
+        Turret.forgetZero();
+        FakeTurretIO turretIO = new FakeTurretIO();
+        Turret turret = new Turret(turretIO);
+        s = new Superstructure(null, null, null, turret, null, null);
+        step();
+        turretIO.ticks = 1e6; // no turret turns that far, so its zero is wrong
+        for (int i = 0; i < 20; i++) step();
+        assertTrue(turret.problem() != null);
+        s.holdStill();
+        assertTrue("" + turret.goal(), Double.isNaN(turret.goal()));
+        Turret.forgetZero();
+    }
+
+    @Test
     public void rehomeStartsTheArmAndTheFlywheelAgain() {
         armLimits();
         FakeArmIO armIO = new FakeArmIO();

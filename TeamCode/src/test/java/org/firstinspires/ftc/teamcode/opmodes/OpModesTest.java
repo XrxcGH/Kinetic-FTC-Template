@@ -252,6 +252,30 @@ public class OpModesTest {
         assertSame(Superstructure.State.STOW, s.state());
     }
 
+    /** Eject stows on release only while it still ejects: a command given meanwhile stays. */
+    @Test
+    public void releasingEjectAfterAnotherCommandKeepsThatCommand() {
+        Claw claw = new Claw(new Claw.ClawIO() {
+            @Override
+            public void setPosition(double position) {
+            }
+        });
+        Superstructure s = new Superstructure(null, null, null, null, null, claw);
+        FakeButtons buttons = new FakeButtons();
+        GamepadEdges operator = edges(buttons);
+        tick(operator);
+        buttons.down.add(RobotConstants.Controls.OPERATOR_EJECT);
+        tick(operator);
+        TeleOpMain.operate(operator, s);
+        buttons.down.add(RobotConstants.Controls.OPERATOR_SCORE);
+        tick(operator);
+        TeleOpMain.operate(operator, s);
+        buttons.down.remove(RobotConstants.Controls.OPERATOR_EJECT);
+        tick(operator);
+        TeleOpMain.operate(operator, s);
+        assertSame(Superstructure.State.SCORE, s.state());
+    }
+
     @Test
     public void operatorGamepadOnePutsTheOperatorOnTheDriversGamepad() {
         FakeButtons pad1 = new FakeButtons();
