@@ -205,6 +205,11 @@ public final class Localizers {
         private KineticOdometry odometry;
         private boolean fresh;
         private boolean corrected;
+        /**
+         * True after a sensor that keeps the pose itself did not answer while its pose was not trusted yet: it did not
+         * get its settings, so they go out again at its first good read.
+         */
+        protected boolean unanswered;
 
         protected Base(VisionCorrection correction) {
             this.correction = correction == null ? new VisionCorrection() : correction;
@@ -232,6 +237,11 @@ public final class Localizers {
          * count on from where they are now.
          */
         protected abstract void startAgain();
+
+        /** Whether the sensor answers, but has no pose yet because it still calibrates. */
+        protected boolean calibrating() {
+            return false;
+        }
 
         /** What {@link PodWatch} watches here; null when this localizer has checks of its own. */
         protected PodWatch pods() {
@@ -296,8 +306,10 @@ public final class Localizers {
             fresh = true;
             System.arraycopy(pose, 0, before, 0, 3);
             headingAnyway = Double.NaN;
+            boolean answered = false;
             try {
                 read(nowMs);
+                answered = true;
                 String wrong = watch.implausible(before, pose, nowMs, sensorKeepsPose());
                 if (wrong != null) {
                     // a sensor that starts again forgets its heading too; only a pod that comes back leaves it right
@@ -305,6 +317,11 @@ public final class Localizers {
                     throw new IllegalStateException(wrong);
                 }
                 headingAlone = false;
+                if (unanswered) {
+                    startAgain();
+                    writePose(pose[0], pose[1], pose[2]); // a new offset must not move the pose
+                    unanswered = false;
+                }
                 watch.good(nowMs);
                 watchPods(nowMs);
                 if (watch.lost()) {
@@ -323,6 +340,9 @@ public final class Localizers {
                     corrected = true;
                 }
             } catch (RuntimeException e) {
+                if (!answered && sensorKeepsPose() && !watch.trusted() && !watch.lost() && !calibrating()) {
+                    unanswered = true;
+                }
                 headingAlone = !Double.isNaN(headingAnyway);
                 System.arraycopy(before, 0, pose, 0, 3);
                 watch.bad(nowMs, e.getMessage() == null ? e.toString() : e.getMessage());

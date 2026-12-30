@@ -31,7 +31,7 @@ public class OtosLocalizer extends Localizers.Base {
     private final SparkFunOTOS.Pose2D p = new SparkFunOTOS.Pose2D();
     private final SparkFunOTOS.Pose2D v = new SparkFunOTOS.Pose2D();
     private final SparkFunOTOS.Pose2D a = new SparkFunOTOS.Pose2D();
-    private final String setupStatus;
+    private String setupStatus;
     /** What the last health check found; null while the OTOS is well. */
     private String healthProblem;
     private double healthMs = Double.NaN;
@@ -47,10 +47,15 @@ public class OtosLocalizer extends Localizers.Base {
         this.otos = otos;
         otos.setLinearUnit(DistanceUnit.INCH);
         otos.setAngularUnit(AngleUnit.RADIANS);
-        boolean scalars = sendOffsetAndScalars();
-        boolean connected = otos.isConnected();
+        unanswered = !setUp();
         otos.calibrateImu();
         otos.resetTracking();
+    }
+
+    /** Sends the settings and renews the status line; false when the OTOS does not answer. */
+    private boolean setUp() {
+        boolean scalars = sendOffsetAndScalars();
+        boolean connected = otos.isConnected();
         if (!connected) {
             setupStatus = "not connected: check the I2C port and the name " + RobotConstants.Hardware.OTOS;
         } else if (!scalars) {
@@ -58,6 +63,7 @@ public class OtosLocalizer extends Localizers.Base {
         } else {
             setupStatus = "READY";
         }
+        return connected;
     }
 
     /** Sends the offset and both scalars; false when the OTOS refused a scalar. */
@@ -72,7 +78,7 @@ public class OtosLocalizer extends Localizers.Base {
 
     @Override
     protected void startAgain() {
-        sendOffsetAndScalars();
+        setUp();
     }
 
     @Override

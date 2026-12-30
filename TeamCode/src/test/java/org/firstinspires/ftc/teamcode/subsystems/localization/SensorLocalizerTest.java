@@ -275,7 +275,57 @@ public class SensorLocalizerTest {
         assertEquals("plugged in and set again: at once", 60, l.asPoseSource().pose()[0], EPS);
     }
 
+    /** Plugged in during INIT: the settings that were sent while it did not answer are sent again. */
+    @Test
+    public void aPinpointThatAnswersLateGetsItsSettings() {
+        RobotConstants.Localizer.PINPOINT_X_POD_OFFSET_IN = 3;
+        RobotConstants.Localizer.PINPOINT_Y_POD_OFFSET_IN = -4;
+        RobotConstants.Localizer.PINPOINT_X_DIRECTION = RobotConstants.EncoderDirection.REVERSED;
+        pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        pinpoint.unplugged = true;
+        PinpointLocalizer l = new PinpointLocalizer(hardware.map);
+        run(l, 10);
+        pinpoint.unplugged = false;
+        run(l, 1);
+        assertPose(l, 0, 0, 0);
+        assertEquals(19.894, pinpoint.ticksPerMm, 1e-3);
+        assertEquals(1 << 4 | 1 << 3, pinpoint.directions);
+        assertEquals(3 * 25.4, pinpoint.xPodOffsetMm, 1e-3);
+        assertEquals(-4 * 25.4, pinpoint.yPodOffsetMm, 1e-3);
+    }
+
+    @Test
+    public void aPinpointThatOnlyCalibratesGetsItsSettingsOnce() {
+        pinpoint = hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
+        pinpoint.calibratingReads = 5;
+        PinpointLocalizer l = new PinpointLocalizer(hardware.map);
+        pinpoint.ticksPerMm = -1;
+        run(l, 10);
+        assertPose(l, 0, 0, 0);
+        assertEquals("not sent again", -1, pinpoint.ticksPerMm, 0);
+    }
+
     // ------------------------------------------------------------------------------------------------ OTOS
+
+    /** Plugged in during INIT, or later with a reset: the settings go out, and the line says READY. */
+    @Test
+    public void anOtosThatAnswersLateGetsItsSettingsAndSaysReady() {
+        RobotConstants.Localizer.OTOS_LINEAR_SCALAR = 1.05;
+        RobotConstants.Localizer.OTOS_OFFSET_X_IN = 5;
+        for (int how = 0; how < 3; how++) { // before the first read, after bad reads, and after a reset on top
+            otos = hardware.otos(RobotConstants.Hardware.OTOS);
+            otos.unplugged = true;
+            OtosLocalizer l = new OtosLocalizer(hardware.map);
+            if (how > 0) run(l, 10);
+            if (how == 2) l.setPose(0, 0, 0);
+            otos.unplugged = false;
+            run(l, 1);
+            assertEquals("how " + how, "READY", l.status());
+            assertPose(l, 0, 0, 0);
+            assertEquals("how " + how, 50, otos.linearScalar());
+            assertEquals("how " + how, 5 * 0.0254 * 3276.8, otos.offsetX(), 1);
+        }
+    }
 
     private FakeOtos otos;
 

@@ -80,6 +80,11 @@ public class PinpointLocalizer extends Localizers.Base {
     }
 
     @Override
+    protected boolean calibrating() {
+        return pinpoint.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.CALIBRATING; // read by update()
+    }
+
+    @Override
     protected boolean sensorKeepsPose() {
         return true;
     }
