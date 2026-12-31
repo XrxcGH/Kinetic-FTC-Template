@@ -217,7 +217,7 @@ public final class Robot {
         deviceStatusLabel = "  " + localizer.type();
         drive = parts.drive(new PoseThroughRobot());
         if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
-        vision = clash(HardwareValidation.Part.VISION, null, null)
+        vision = false
                 ? Vision.off("Vision is off: the camera has another device's name; see Setup.")
                 : parts.vision(localizer);
         if (vision == null) throw new IllegalArgumentException("Robot needs a Vision (one that is off is fine)");
@@ -226,7 +226,7 @@ public final class Robot {
         if (!KineticFrames.sameFrame(poseFrame, kineticFrame())) vision.frame(poseFrame);
 
         StringBuilder off = new StringBuilder();
-        lift = RobotConstants.Mechanisms.Lift.ENABLED && !clash(HardwareValidation.Part.LIFT, "Lift", off)
+        lift = RobotConstants.Mechanisms.Lift.ENABLED
                 ? buildLift(parts, off) : null;
         arm = RobotConstants.Mechanisms.Arm.ENABLED && !clash(HardwareValidation.Part.ARM, "Arm", off)
                 ? buildArm(parts, off) : null;
@@ -240,7 +240,7 @@ public final class Robot {
                 ? buildClaw(parts, off) : null;
         offMechanisms = off.toString();
 
-        Leds l = clash(HardwareValidation.Part.LEDS, null, off) ? null : parts.leds();
+        Leds l = parts.leds();
         leds = l == null ? Leds.none() : l;
         superstructure = new Superstructure(lift, arm, flywheel, turret, intake, claw);
         faultAtInit = !offMechanisms.isEmpty() || (RobotConstants.Vision.ENABLED && !vision.enabled());

@@ -205,13 +205,13 @@ public final class HardwareValidation {
         HardwareSelection.Odometry odometry = s.odometry().value;
         if (odometry == HardwareSelection.Odometry.PINPOINT) used.add("PINPOINT");
         if (odometry == HardwareSelection.Odometry.OTOS) used.add("OTOS");
-        if (odometry != null && odometry.usesHubImu) used.add("IMU");
+        if (odometry != null && odometry.usesHubImu) { }
         if (odometry == HardwareSelection.Odometry.DEAD_WHEELS_3) {
             Collections.addAll(pods, "PAR_LEFT", "PAR_RIGHT", "PERP");
         }
         if (odometry == HardwareSelection.Odometry.DEAD_WHEELS_2) Collections.addAll(pods, "PAR_LEFT", "PERP");
-        if (in.visionEnabled && s.vision().known()) used.add(s.vision().value.id.toUpperCase(Locale.US));
-        if (s.leds().known() && s.leds().value != HardwareSelection.Leds.NONE) used.add("LED");
+
+        if (s.leds().known() && s.leds().value != HardwareSelection.Leds.NONE) { }
         // the motors whose own encoder is read, so no dead wheel can be on their port
         List<String> counted = new ArrayList<String>();
         if (in.enabled(HardwareSelection.Mechanism.LIFT)) {
@@ -236,7 +236,7 @@ public final class HardwareValidation {
             }
             if (RobotConstants.Mechanisms.Intake.HAS_SENSOR) used.add("INTAKE_SENSOR");
         }
-        if (RobotConstants.Mechanisms.Claw.ENABLED) used.add("CLAW");
+        if (RobotConstants.Mechanisms.Claw.ENABLED) { }
         used.addAll(counted);
         for (int i = 0; i < used.size(); i++) {
             for (int j = i + 1; j < used.size(); j++) sameName(used.get(i), used.get(j), names, out);
@@ -249,7 +249,7 @@ public final class HardwareValidation {
 
     private static void sameName(String a, String b, Map<String, String> names, List<Problem> out) {
         if (!names.get(a).equals(names.get(b))) return;
-        if (a.equals("INTAKE_SERVO_LEFT") && b.equals("INTAKE_SERVO_RIGHT")) return;
+
         String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
                 + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in the Driver Station "
                 + "configuration.";

@@ -416,7 +416,7 @@ public class Arm {
                 send(0);
             } else if (s == Homing.State.HOMING) {
                 double p = MechanismBattery.clamp(-RobotConstants.Mechanisms.Arm.HOME_VOLTS / batt,
-                        RobotConstants.Mechanisms.Arm.MAX_POWER);
+                        1.0);
                 send(p * batt);
             } else {
                 send(0);

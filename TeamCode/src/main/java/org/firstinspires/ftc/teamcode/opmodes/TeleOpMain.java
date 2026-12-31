@@ -211,7 +211,7 @@ public class TeleOpMain extends OpMode {
         RobotState s = robot.state();
         robot.setPose(s.x, s.y, s.headingRad);
         // the same pose again is no place on the field, also after an Auto: the robot may have turned meanwhile
-        robot.vision().poseUnknown();
+
     }
 
     /**
