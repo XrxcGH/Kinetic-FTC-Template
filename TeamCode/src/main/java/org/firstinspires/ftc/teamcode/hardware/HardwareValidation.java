@@ -7,6 +7,7 @@ import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -173,6 +174,9 @@ public final class HardwareValidation {
 
     // ------------------------------------------------------------------------------------------------ names
 
+    private static final List<String> MECHANISM_MOTORS = Arrays.asList("LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL",
+            "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE");
+
     /** Every constant of RobotConstants.Hardware and the configuration name that it holds. */
     static Map<String, String> hardwareNames() {
         Map<String, String> names = new HashMap<String, String>();
@@ -188,10 +192,11 @@ public final class HardwareValidation {
 
     /**
      * Two devices of this robot with one name would be one device that does two jobs. When both are of the drive or the
-     * odometry, INIT stops, and also when a tank's back motor shares its name with something else: the code cannot know
-     * whose motor that is. Otherwise the mechanism, the light, or the camera is left off, so the rest still runs. Only
-     * the devices that this robot uses count. A dead wheel may share the name of a motor whose own encoder nothing
-     * reads, and a one-servo intake gives both servo constants one name.
+     * odometry, INIT stops, and also when a drive motor or a dead wheel has the name of a mechanism's motor: the code
+     * cannot know which constant is wrong, and the drive would move that motor even with the mechanism off. Otherwise
+     * the mechanism, the light, or the camera is left off, so the rest still runs. Only the devices that this robot
+     * uses count. A dead wheel may share the name of a motor whose own encoder nothing reads, and a one-servo intake
+     * gives both servo constants one name.
      */
     private static void checkNames(HardwareSelection s, Inventory inv, Map<String, String> names, List<Problem> out) {
         HardwareSelection.Inputs in = s.inputs();
@@ -258,11 +263,17 @@ public final class HardwareValidation {
         Part pb = partOf(b);
         boolean stopA = pa == Part.DRIVE || pa == Part.ODOMETRY;
         boolean stopB = pb == Part.DRIVE || pb == Part.ODOMETRY;
-        boolean tankBack = tank && (a.startsWith("BACK_") || b.startsWith("BACK_"));
-        if (stopA && stopB || tankBack) {
-            if (b.startsWith("BACK_") || tankBack) {
+        // the drive and the dead wheels come first in every pair
+        boolean mechanismMotor = (pa == Part.DRIVE || a.startsWith("PAR_") || a.equals("PERP"))
+                && MECHANISM_MOTORS.contains(b);
+        if (stopA && stopB || mechanismMotor) {
+            if (tank && (a.startsWith("BACK_") || b.startsWith("BACK_"))) {
                 message += " A tank drive with two motors keeps the default back names and leaves them out of the "
                         + "configuration.";
+            }
+            if (mechanismMotor) {
+                message += " Do not turn the mechanism off instead: the drive or the dead wheel would still use its "
+                        + "motor.";
             }
             out.add(new Problem(Level.ERROR, Part.DRIVE, message));
             return;

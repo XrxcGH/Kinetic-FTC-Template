@@ -78,7 +78,8 @@ public class VisionCheck extends OpMode {
         VisionIO.Inputs in = vision.inputs();
         telemetry.addData("Camera", vision.backend() + ", " + vision.status());
         telemetry.addData("Tags seen", tags(in));
-        telemetry.addData("Vision pose", pose ? pose(seen[0], seen[1], seen[2]) + " (" + in.poseTagCount + " tags)"
+        telemetry.addData("Vision pose", pose ? pose(seen[0], seen[1], seen[2]) + " (" + in.poseTagCount
+                + (in.poseTagCount == 1 ? " tag)" : " tags)")
                 : in.valid && Vision.WEBCAM.equals(vision.backend())
                         ? "none: the FTC SDK does not say where these tags are on the field" : "none");
         KineticPoseEstimator estimator = vision.estimator();

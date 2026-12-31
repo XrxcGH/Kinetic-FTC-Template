@@ -95,10 +95,10 @@ public class RobotBuildTest {
     }
 
     @Test
-    public void aMechanismWithADriveMotorsNameStaysOffAndTheRobotDrives() {
+    public void aLimitSwitchWithADriveMotorsNameTurnsOnlyTheLiftOff() {
         RobotConstants.Mechanisms.Lift.ENABLED = true;
         RobotConstants.Mechanisms.Arm.ENABLED = true;
-        parts.renamed.put("LIFT_LEFT", RobotConstants.Hardware.FRONT_LEFT);
+        parts.renamed.put("LIFT_LIMIT", RobotConstants.Hardware.FRONT_LEFT);
         Robot r = new Robot(parts);
         assertNull(r.lift());
         assertNotNull(r.arm());
@@ -107,12 +107,53 @@ public class RobotBuildTest {
         assertEquals("Lift", r.offMechanisms());
     }
 
+    /** With the drive's constant wrong, the lift would be off and the drive would still move its motor. */
+    @Test
+    public void aDriveMotorWithTheLiftMotorsNameStopsInitBeforeAnyPart() {
+        RobotConstants.Mechanisms.Lift.ENABLED = true;
+        parts.renamed.put("FRONT_LEFT", RobotConstants.Hardware.LIFT_LEFT);
+        try {
+            new Robot(parts);
+            fail("INIT should stop");
+        } catch (IllegalStateException e) {
+            String m = e.getMessage();
+            assertTrue(m, m.startsWith("1 hardware problem stops INIT:"));
+            assertTrue(m, m.contains("Hardware.FRONT_LEFT and RobotConstants.Hardware.LIFT_LEFT are both"));
+        }
+        assertEquals("no other part was asked for", 0, parts.partsAsked);
+    }
+
+    /** Turning one of the two off would leave the other one moving the shared motor, so nothing says to do that. */
+    @Test
+    public void twoMechanismsWithOneNameAreBothOffAndBothConstantsAreNamed() {
+        String[][] pairs = {{"LIFT_LEFT", "ARM", "Lift, Arm"}, {"FLYWHEEL", "TURRET", "Flywheel, Turret"},
+                {"INTAKE", "CLAW", "Intake, Claw"}};
+        for (String[] pair : pairs) {
+            enableAll(true);
+            parts = new FakeRobotParts(1);
+            parts.renamed.put(pair[0], "shared");
+            parts.renamed.put(pair[1], "shared");
+            Robot r = new Robot(parts);
+            assertEquals(pair[2], r.offMechanisms());
+            assertEquals("the other four are built", 4, parts.built.size());
+            for (String name : pair[2].split(", ")) assertFalse(name, parts.built.contains(name));
+            assertEquals(2, r.offReasons().size());
+            for (String why : r.offReasons()) {
+                assertTrue(why, why.contains("Hardware." + pair[0] + " and "));
+                assertTrue(why, why.contains("Hardware." + pair[1] + " are both \"shared\""));
+                assertFalse(why, why.contains("ENABLED"));
+            }
+        }
+    }
+
     @Test
     public void aLightWithADriveMotorsNameStaysOff() {
         // auto finds a light only when a servo with its name is there
         parts.inventory = FakeRobotParts.defaultBuilder().servo(RobotConstants.Hardware.LED).build();
         parts.renamed.put("LED", RobotConstants.Hardware.FRONT_LEFT);
-        assertFalse(new Robot(parts).leds().enabled());
+        Robot r = new Robot(parts);
+        assertFalse(r.leds().enabled());
+        assertTrue(r.setup().text(), r.setup().text().contains("RobotConstants.Hardware.LED are both"));
     }
 
     @Test
@@ -121,6 +162,9 @@ public class RobotBuildTest {
         parts.renamed.put("WEBCAM", RobotConstants.Hardware.FRONT_LEFT);
         Robot r = new Robot(parts);
         assertFalse(r.vision().enabled());
+        String status = r.vision().status();
+        assertTrue("names both constants: " + status, status.contains("Hardware.FRONT_LEFT and ")
+                && status.contains("Hardware.WEBCAM are both"));
         assertNotNull(r.drive());
         assertTrue("the light shows a fault", r.fault());
     }

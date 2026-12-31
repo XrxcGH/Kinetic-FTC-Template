@@ -522,7 +522,8 @@ public class Arm {
     public String notice() {
         if (homing.homed()) return encoderWatch.notice();
         if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
-        return mayHome ? "its angle is not known any more, so it homes again. It moves down slowly: keep hands away"
+        return mayHome ? "its angle is not known any more, so it homes again. It moves down slowly, "
+                + "and then it can go back up by itself: keep hands away"
                 : "its angle is not known any more, so it gets no power";
     }
 

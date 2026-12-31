@@ -43,7 +43,7 @@ After a hardware change (new wheels, a different motor, a moved pod), run the af
 
 Every tunable constant carries `@KineticTunable`, so Kinetic shows its label, units, and range, and refuses a value outside the range. On the Tunables page you can:
 
-- **Try (live)**: change a value on the running robot.
+- **Try (live)**: change a value on the running robot. **A position, speed, or power that you change moves its mechanism at once while an OpMode runs, without a button.** Keep hands away, change it in small steps, and have one person ready to press STOP.
 - **Keep on robot**: keep the value across restarts, on the robot's own storage.
 - **Write to code**: write the value into `RobotConstants.java`, with a preview of every change, so the next deploy has it.
 
@@ -57,14 +57,14 @@ Before an event, write the values you keep into the code and revert the rest. Va
 
 Each example mechanism (lift, arm, flywheel, turret, intake, and claw) is off until you set its `ENABLED` constant to true. Robot builds only the enabled ones, so an unused example never needs a configured device. Names are in [HARDWARE.md](HARDWARE.md).
 
-> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** (step 4 below), press **Write the values** on the **Save** step (or type the directions that the Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](#homing-the-lift-and-the-arm-move-down-at-start).
+> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** (step 4 below), press **Preview the changes** and then **Write the values** on the **Save** step (or type the directions that the Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](#homing-the-lift-and-the-arm-move-down-at-start).
 
 For each mechanism you use:
 
 1. Set `Mechanisms.<Name>.ENABLED` to true, and set its hardware constants (directions, limit switch, second motor). Check its device names in the configuration.
 2. Measure its geometry (ticks per inch, ticks per degree, travel limits) and type it in. These are marked MEASURE.
 3. Leave room between the soft limits and the end stops: a lift or a turret with a dead encoder rolls on a little before it stops. Do not put an arm goal just past the arm's highest point: the arm can ignore the next goal there, also in an auto.
-4. Open the Mechanisms page in Kinetic. Work down its steps: Devices, Calibrate, Check, Tune, and Save. Calibrate sets the zero and the limits, Check confirms each motor and encoder, Tune finds the gains with the game piece loaded, and Save writes the gains and the motor directions into `RobotConstants.Mechanisms.<Name>`.
+4. Open the Mechanisms page in Kinetic. Work down its steps: Devices, Calibrate, Check, Tune, and Save. Calibrate sets the zero and the limits, Check confirms each motor and encoder, Tune finds the gains with the game piece loaded, and Save writes the gains and the motor directions into `RobotConstants.Mechanisms.<Name>`. The turret is different: type `Mechanisms.Turret.DIRECTION`, its limits, and its angles yourself. Its angles count from forward, and counterclockwise is positive, seen from above.
 5. Run the mechanism checks from the Test Day page. [TEST_DAY.md](TEST_DAY.md) has a step for each.
 
 Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mechanisms page needs the robot on blocks, or the mechanism free to move. Keep hands away from it, and have one person ready to press STOP. See [Mechanisms](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/mechanisms.md) for each step.
@@ -75,8 +75,8 @@ The hub forgets how high the lift is when the robot restarts. So the first time 
 
 > **STOP**: homing expects negative power to move down. With a wrong direction constant, the lift or the arm goes **up** at START, and an arm can swing over its top. Passing Check alone does not change your code: Check tests the direction in Kinetic's Devices list, not the one in `RobotConstants.java`. The list starts at FORWARD for every motor, but this template's lift has `RIGHT_DIRECTION` at `REVERSE`. Before the first **TeleOp** or **Auto** START with a lift or an arm turned on, do these in order:
 >
-> 1. Pass **Check** on Kinetic's Mechanisms page: a nudge up must go up.
-> 2. Press **Write the values** on the **Save** step, which writes the directions into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
+> 1. Pass **Check** on Kinetic's Mechanisms page: a nudge up must go up. Keep the names `Lift` and `Arm` there. With another name, Kinetic saves a class of its own and does not change `RobotConstants.java`.
+> 2. On the **Save** step, press **Preview the changes** and check that the direction rows are there. Then press **Write the values**, which writes them into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
 > 3. Build and deploy.
 > 4. START.
 >
@@ -89,6 +89,8 @@ They home again when the old zero may be wrong:
 - The encoder count does not fit: the hub lost power, the robot was restarted, or the mechanism moved more than 2 in (lift) or 10 degrees (arm) between the Auto and TeleOp. A raised lift that slides down after the Auto homes again when TeleOp starts (with [an order for the lift and the arm](#an-order-for-the-lift-and-the-arm), only once the arm is in).
 - The count shows a height or an angle that is impossible.
 - The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. In the first loop after START, any lost reading counts. The Driver Station then shows `Mechanism note`.
+
+**After homing again, they go back to their last goal by themselves.** A lift that was in SCORE moves slowly down, and then up again at its normal speed, without a button. The `Mechanism note` line is gone by then. Keep hands away until it stands still, or press STOP.
 
 So **one lost reading near the bottom can make a healthy lift or arm home again, and it can switch off a turret** whose count is within about 15 degrees of 0, until its zero is set again. A wrong zero would be worse. When it happens often, repair the hub's cable.
 
