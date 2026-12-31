@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.hardware.Backends;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
 import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
@@ -223,19 +224,38 @@ public final class Robot {
         if (!KineticFrames.sameFrame(poseFrame, kineticFrame())) vision.frame(poseFrame);
 
         StringBuilder off = new StringBuilder();
-        lift = RobotConstants.Mechanisms.Lift.ENABLED ? buildLift(parts, off) : null;
-        arm = RobotConstants.Mechanisms.Arm.ENABLED ? buildArm(parts, off) : null;
-        flywheel = RobotConstants.Mechanisms.Flywheel.ENABLED ? buildFlywheel(parts, off) : null;
-        turret = RobotConstants.Mechanisms.Turret.ENABLED ? buildTurret(parts, off) : null;
-        intake = RobotConstants.Mechanisms.Intake.ENABLED ? buildIntake(parts, off) : null;
-        claw = RobotConstants.Mechanisms.Claw.ENABLED ? buildClaw(parts, off) : null;
+        lift = RobotConstants.Mechanisms.Lift.ENABLED && !clash(HardwareValidation.Part.LIFT, "Lift", off)
+                ? buildLift(parts, off) : null;
+        arm = RobotConstants.Mechanisms.Arm.ENABLED && !clash(HardwareValidation.Part.ARM, "Arm", off)
+                ? buildArm(parts, off) : null;
+        flywheel = RobotConstants.Mechanisms.Flywheel.ENABLED && !clash(HardwareValidation.Part.FLYWHEEL, "Flywheel", off)
+                ? buildFlywheel(parts, off) : null;
+        turret = RobotConstants.Mechanisms.Turret.ENABLED && !clash(HardwareValidation.Part.TURRET, "Turret", off)
+                ? buildTurret(parts, off) : null;
+        intake = RobotConstants.Mechanisms.Intake.ENABLED && !clash(HardwareValidation.Part.INTAKE, "Intake", off)
+                ? buildIntake(parts, off) : null;
+        claw = RobotConstants.Mechanisms.Claw.ENABLED && !clash(HardwareValidation.Part.CLAW, "Claw", off)
+                ? buildClaw(parts, off) : null;
         offMechanisms = off.toString();
 
-        Leds l = parts.leds();
+        Leds l = clash(HardwareValidation.Part.LEDS, null, off) ? null : parts.leds();
         leds = l == null ? Leds.none() : l;
         superstructure = new Superstructure(lift, arm, flywheel, turret, intake, claw);
         faultAtInit = !offMechanisms.isEmpty() || (RobotConstants.Vision.ENABLED && !vision.enabled());
         fillState();
+    }
+
+    /**
+     * Whether this part has another device's name ({@link HardwareValidation}), so it must not be built. A mechanism
+     * ({@code name} not null) also gets its "off" line.
+     */
+    private boolean clash(HardwareValidation.Part part, String name, StringBuilder off) {
+        for (HardwareValidation.Problem p : setup.problems()) {
+            if (!p.nameClash || p.part != part) continue;
+            if (name != null) mechanismOff(name, new IllegalStateException(p.message), off);
+            return true;
+        }
+        return false;
     }
 
     private Lift buildLift(Parts parts, StringBuilder off) {

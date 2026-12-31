@@ -209,9 +209,9 @@ public class TeleOpMain extends OpMode {
     static void findPoseAgain(GamepadEdges driver, Robot robot) {
         if (!driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING) || !robot.localizer().poseLost()) return;
         RobotState s = robot.state();
-        boolean known = robot.vision().poseKnown();
         robot.setPose(s.x, s.y, s.headingRad);
-        if (!known) robot.vision().poseUnknown(); // the same pose again is not a place on the field
+        // the same pose again is no place on the field, also after an Auto: the robot may have turned meanwhile
+        robot.vision().poseUnknown();
     }
 
     /**

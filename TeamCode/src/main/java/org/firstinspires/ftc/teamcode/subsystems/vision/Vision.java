@@ -245,11 +245,6 @@ public final class Vision {
         poseUnknown = true;
     }
 
-    /** False from {@link #poseUnknown()} until the next {@link #resetPose}. */
-    public boolean poseKnown() {
-        return !poseUnknown;
-    }
-
     /**
      * Starts the fused pose at (x, y, heading), in the localizer's frame. Call it whenever the localizer's pose is set
      * ({@code Localizer.setPose}), so the estimator does not count that jump as drift.

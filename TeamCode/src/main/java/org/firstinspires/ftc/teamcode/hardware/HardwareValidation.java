@@ -54,7 +54,7 @@ public final class HardwareValidation {
 
     /** The part of the robot a problem belongs to. */
     public enum Part {
-        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET,
+        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET, INTAKE, CLAW,
         /** The gamepad bindings ({@code RobotConstants.Controls}). */
         CONTROLS;
 
@@ -77,11 +77,18 @@ public final class HardwareValidation {
         public final Level level;
         public final Part part;
         public final String message;
+        /** Whether this part's device has another device's name, so Robot leaves the part off. */
+        public final boolean nameClash;
 
         Problem(Level level, Part part, String message) {
+            this(level, part, message, false);
+        }
+
+        private Problem(Level level, Part part, String message, boolean nameClash) {
             this.level = level;
             this.part = part;
             this.message = message;
+            this.nameClash = nameClash;
         }
 
         /** Whether this problem stops INIT: an error on the drive or the localizer. */
@@ -167,7 +174,7 @@ public final class HardwareValidation {
     // ------------------------------------------------------------------------------------------------ names
 
     /** Every constant of RobotConstants.Hardware and the configuration name that it holds. */
-    private static Map<String, String> hardwareNames() {
+    static Map<String, String> hardwareNames() {
         Map<String, String> names = new HashMap<String, String>();
         for (Field f : RobotConstants.Hardware.class.getFields()) {
             try {
@@ -180,8 +187,10 @@ public final class HardwareValidation {
     }
 
     /**
-     * Two devices of this robot with one name would be one device that does two jobs, so INIT stops. Only the devices
-     * that this robot uses count. A dead wheel may share the name of a motor whose own encoder nothing reads.
+     * Two devices of this robot with one name would be one device that does two jobs. When both are of the drive or the
+     * odometry, INIT stops. Otherwise the mechanism, the light, or the camera is left off, so the rest still runs. Only
+     * the devices that this robot uses count. A dead wheel may share the name of a motor whose own encoder nothing
+     * reads, and a one-servo intake gives both servo constants one name.
      */
     private static void checkNames(HardwareSelection s, Inventory inv, Map<String, String> names, List<Problem> out) {
         HardwareSelection.Inputs in = s.inputs();
@@ -240,10 +249,38 @@ public final class HardwareValidation {
 
     private static void sameName(String a, String b, Map<String, String> names, List<Problem> out) {
         if (!names.get(a).equals(names.get(b))) return;
-        // Part.DRIVE, because only the drive's and the odometry's errors stop INIT
-        out.add(new Problem(Level.ERROR, Part.DRIVE, "RobotConstants.Hardware." + a + " and RobotConstants.Hardware."
-                + b + " are both " + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in "
-                + "the Driver Station configuration."));
+        if (a.equals("INTAKE_SERVO_LEFT") && b.equals("INTAKE_SERVO_RIGHT")) return;
+        String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
+                + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in the Driver Station "
+                + "configuration.";
+        Part pa = partOf(a);
+        Part pb = partOf(b);
+        boolean stopA = pa == Part.DRIVE || pa == Part.ODOMETRY;
+        boolean stopB = pb == Part.DRIVE || pb == Part.ODOMETRY;
+        if (stopA && stopB) {
+            if (b.startsWith("BACK_")) {
+                message += " A tank drive with two motors keeps the default back names and leaves them out of the "
+                        + "configuration.";
+            }
+            out.add(new Problem(Level.ERROR, Part.DRIVE, message));
+            return;
+        }
+        if (!stopA) out.add(new Problem(Level.ERROR, pa, message, true));
+        if (!stopB && pb != pa) out.add(new Problem(Level.ERROR, pb, message, true));
+    }
+
+    /** The part that uses the device of this RobotConstants.Hardware constant. */
+    private static Part partOf(String constant) {
+        if (constant.startsWith("FRONT_") || constant.startsWith("BACK_")) return Part.DRIVE;
+        if (constant.startsWith("LIFT_")) return Part.LIFT;
+        if (constant.startsWith("ARM")) return Part.ARM;
+        if (constant.startsWith("FLYWHEEL")) return Part.FLYWHEEL;
+        if (constant.startsWith("TURRET")) return Part.TURRET;
+        if (constant.startsWith("INTAKE")) return Part.INTAKE;
+        if (constant.equals("CLAW")) return Part.CLAW;
+        if (constant.equals("LED")) return Part.LEDS;
+        if (constant.equals("LIMELIGHT") || constant.equals("WEBCAM")) return Part.VISION;
+        return Part.ODOMETRY;
     }
 
     // ------------------------------------------------------------------------------------------------ drive
