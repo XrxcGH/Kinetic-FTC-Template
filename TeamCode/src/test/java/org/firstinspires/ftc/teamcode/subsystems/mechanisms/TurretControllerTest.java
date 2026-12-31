@@ -89,6 +89,20 @@ public class TurretControllerTest {
         return deg * RobotConstants.Mechanisms.Turret.TICKS_PER_DEG;
     }
 
+    /** Right after a new zero, the angle that was read before it is not where the turret faces. */
+    @Test
+    public void holdStillRightAfterANewZeroDoesNotGoToTheOldAngle() {
+        Turret turret = new Turret(io);
+        step(turret);
+        moveTo(turret, 40);
+        turret.zeroHere();
+        turret.holdStill();
+        for (int i = 0; i < 5; i++) {
+            step(turret);
+            assertEquals(0, io.power, 0);
+        }
+    }
+
     @Test
     public void zeroIsWhereTheFirstTurretIsBuiltAndCarriesOver() {
         io.positionTicks = 900;

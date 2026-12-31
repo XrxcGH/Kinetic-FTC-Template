@@ -689,6 +689,9 @@ public class HardwareValidationTest {
             assertStops(nameProblems(in, "IMU", FRONT_LEFT), "FRONT_LEFT", "IMU");
 
             in.odometry = Localizers.PINPOINT;
+            // the second motors count against the other mechanisms too: both parts are off
+            assertEquals(2, nameProblems(in, "LIFT_RIGHT", RobotConstants.Hardware.ARM).size());
+            assertEquals(2, nameProblems(in, "FLYWHEEL_FOLLOWER", RobotConstants.Hardware.TURRET).size());
             assertOnlyOff(in, "LIFT_LIMIT", Part.LIFT);
             assertOnlyOff(in, "ARM_LIMIT", Part.ARM);
             assertOnlyOff(in, "INTAKE_SENSOR", Part.INTAKE);

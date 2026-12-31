@@ -76,7 +76,9 @@ public class WebcamAprilTagVisionIOTest {
     /** The SDK gives a group of tags as one detection without an id. */
     @Test
     public void aGroupOfTagsCountsAsOneTag() {
-        AprilTagClusterMetadata group = new AprilTagClusterMetadata(new ArrayList<AprilTagClusterMemberMetadata>(),
+        AprilTagClusterMetadata group = new AprilTagClusterMetadata(new ArrayList<AprilTagClusterMemberMetadata>(
+                Arrays.asList(new AprilTagClusterMemberMetadata(1, new VectorF(0, 0, 0), 4),
+                        new AprilTagClusterMemberMetadata(2, new VectorF(6, 0, 0), 4))),
                 "group", "group", new VectorF(0, 0, 0), DistanceUnit.INCH, NOT_TURNED);
         VisionIO.Inputs in = read(new AprilTagClusterDetection(50, group, DistanceUnit.INCH,
                 new AprilTagPoseFtc(0, 40, 0, 0, 0, 0, 40, 0, 0), null, null, 1));

@@ -297,14 +297,34 @@ public class ArmControllerTest {
         assertTrue(arm.problem(), arm.problem().endsWith("If it went up, flip Mechanisms.Arm.DIRECTION"));
     }
 
+    /** Right after homing, the angle that was read before it is not where the arm is. */
+    @Test
+    public void holdStillRightAfterHomingDoesNotGoToTheOldAngle() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        io.limitPressed = true;
+        Arm arm = new Arm(io);
+        step(arm);
+        io.limitPressed = false;
+        moveTo(arm, 90);
+        arm.rehome();
+        io.limitPressed = true;
+        step(arm);
+        assertTrue(arm.isHomed());
+        arm.holdStill();
+        io.limitPressed = false;
+        for (int i = 0; i < 5; i++) {
+            step(arm);
+            assertEquals(0, io.volts, 0);
+        }
+    }
+
     /** Homing drives the arm with fixed volts, so with its weight it can come down fast: the text must not say slowly. */
     @Test
     public void theDriverStationIsToldThatTheArmHomesAgain() {
         Arm arm = homedArm(0);
         moveTo(arm, 90);
         io.positionTicks = ticks(-90); // an impossible angle
-        step(arm);
-        step(arm);
+        for (int i = 0; i < 50 && arm.isHomed(); i++) step(arm); // it waits to see whether the count started again
         assertFalse(arm.isHomed());
         assertEquals("its angle is not known any more, so it homes again. It moves down, maybe fast, and then it can go "
                 + "back up by itself: keep hands away", arm.notice());

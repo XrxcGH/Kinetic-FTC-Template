@@ -151,6 +151,24 @@ public class LiftControllerTest {
         assertTrue("it homes", io.power < 0);
     }
 
+    /** Right after homing, the height that was read before it is not where the lift is. */
+    @Test
+    public void holdStillRightAfterHomingDoesNotGoToTheOldHeight() {
+        RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = true;
+        Lift lift = homedLift(0);
+        moveTo(lift, 20);
+        lift.rehome();
+        io.limitPressed = true;
+        step(lift);
+        assertTrue(lift.isHomed());
+        lift.holdStill();
+        io.limitPressed = false;
+        for (int i = 0; i < 5; i++) {
+            step(lift);
+            assertEquals(0, io.power, 0);
+        }
+    }
+
     @Test
     public void homingStaysWithinMaxPower() {
         RobotConstants.Mechanisms.Lift.MAX_POWER = 0.1;
