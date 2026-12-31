@@ -95,7 +95,7 @@ jobs:
               s/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "custom"/; s/TICKS_PER_REV = 0;/TICKS_PER_REV = 560;/;
               s/ODOMETRY_POD = "gobilda-4bar"/ODOMETRY_POD = "custom"/;
               s/POD_TICKS_PER_MM = 0;/POD_TICKS_PER_MM = 15.3;/; s/WHEEL_TICKS_PER_IN = 0;/WHEEL_TICKS_PER_IN = 388.6;/;
-              s/Direction\.FORWARD;/Direction.OTHER;/; s/Direction\.REVERSE;/Direction.FORWARD;/;
+              s/EncoderDirection\.FORWARD/EncoderDirection.REVERSED/; s/Direction\.FORWARD;/Direction.OTHER;/; s/Direction\.REVERSE;/Direction.FORWARD;/;
               s/Direction\.OTHER;/Direction.REVERSE;/; s/FIELD_CENTRIC = true/FIELD_CENTRIC = false/;
               s/LOGO_FACING = HubFacing\.UP/LOGO_FACING = HubFacing.LEFT/;
               s/USB_FACING = HubFacing\.FORWARD/USB_FACING = HubFacing.UP/;
