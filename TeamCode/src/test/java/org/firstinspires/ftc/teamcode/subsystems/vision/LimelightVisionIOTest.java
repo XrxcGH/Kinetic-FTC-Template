@@ -10,7 +10,10 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
@@ -31,6 +34,18 @@ import static org.junit.Assert.assertTrue;
 
 /** Which of a Limelight's two poses is used: the one that takes the heading it is given, or the one that measures it. */
 public class LimelightVisionIOTest {
+    private final ExampleConstants constants = new ExampleConstants();
+
+    @Before
+    public void setUp() {
+        constants.install();
+    }
+
+    @After
+    public void tearDown() {
+        constants.restore();
+    }
+
     /** The camera, seen by the SDK. */
     public static final class Camera extends Limelight3A {
         /** The headings that reached it, and whether it answers and is plugged in. */

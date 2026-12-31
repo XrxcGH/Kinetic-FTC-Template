@@ -400,6 +400,8 @@ final class FakeRobotParts implements Robot.Parts {
         static final String ODD = "OK";
         /** The robot pose the camera measures, {x, y, heading} in the FTC frame; null: no tag in view. */
         double[] sees;
+        /** A tag is in view, but nobody knows where it is on the field. */
+        boolean seesUnplacedTag;
         int reads;
         /** What the camera says instead of {@link #EVEN} and {@link #ODD}. */
         String status;
@@ -422,9 +424,10 @@ final class FakeRobotParts implements Robot.Parts {
             inputs.connected = true;
             inputs.fresh = true;
             inputs.status = status != null ? status : reads % 2 == 0 ? EVEN : ODD;
+            inputs.valid = sees != null || seesUnplacedTag;
+            if (inputs.valid) inputs.addTag(3);
             if (sees == null) return;
-            inputs.addTag(3);
-            inputs.valid = inputs.hasPose = true;
+            inputs.hasPose = true;
             inputs.poseTagCount = 1;
             inputs.frame = "ftc";
             inputs.x = sees[0];

@@ -145,6 +145,7 @@ public class DriveEncoderLocalizerTest {
         robot.put("trackWidthIn", TRACK);
         robot.put("wheelbaseIn", WHEELBASE);
         robot.put("strafeMultiplier", STRAFE);
+        robot.put("maxWheelSpeedIn", 66.88);
         return KineticProject.parse(Json.write(json));
     }
 

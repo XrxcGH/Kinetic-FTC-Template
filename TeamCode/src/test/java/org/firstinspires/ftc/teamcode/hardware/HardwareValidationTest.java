@@ -530,6 +530,10 @@ public class HardwareValidationTest {
 
     // ------------------------------------------------------------------------------------------------ names
 
+    private static final List<String> MECHANISM_MOTORS = Arrays.asList("LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL",
+            "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE");
+    private static final List<String> COUNTED_MOTORS = Arrays.asList("LIFT_LEFT", "ARM", "FLYWHEEL", "TURRET");
+
     /** The name problems when these constants hold another constant's name, on the shipped constants. */
     private static List<Problem> nameProblems(HardwareSelection.Inputs in, String... constantAndName) {
         Map<String, String> names = new HashMap<String, String>();
@@ -564,13 +568,81 @@ public class HardwareValidationTest {
     public void namesOfDevicesThatTheRobotDoesNotUseDoNotCount() {
         HardwareSelection.Inputs in = shipped();
         in.odometry = Localizers.PINPOINT;
-        // a disabled mechanism, the other odometry sensor, and no camera
+        // the switch of a disabled mechanism, the other odometry sensor, and no camera
         in.liftEnabled = false;
         in.visionEnabled = false;
-        assertTrue(nameProblems(in, "LIFT_LEFT", FRONT_LEFT, "OTOS", PINPOINT, "PAR_LEFT", PERP,
+        assertTrue(nameProblems(in, "LIFT_LIMIT", FRONT_LEFT, "OTOS", PINPOINT, "PAR_LEFT", PERP,
                 "LIMELIGHT", FRONT_LEFT).isEmpty());
+    }
+
+    /** The drive would move that motor, or the dead wheel would sit on its port, although the mechanism is off. */
+    @Test
+    public void theMotorsOfMechanismsThatAreOffCountToo() {
+        ExampleConstants constants = new ExampleConstants().install();
+        try {
+            Map<String, String> names = HardwareValidation.hardwareNames();
+            HardwareSelection.Inputs in = plain();
+            in.odometry = Localizers.DEAD_WHEELS_3;
+            for (int run = 0; run < 2; run++) {
+                for (String motor : MECHANISM_MOTORS) {
+                    assertStops(nameProblems(in, "FRONT_LEFT", names.get(motor), "PAR_LEFT", "podA", "PAR_RIGHT", "podB",
+                            "PERP", "podC"), "FRONT_LEFT", motor);
+                }
+                for (String motor : COUNTED_MOTORS) {
+                    assertStops(nameProblems(in, "PERP", names.get(motor), "PAR_LEFT", "podA", "PAR_RIGHT", "podB"),
+                            "PERP", motor);
+                }
+                // then with the lift and the flywheel on, but without their second motors, and with a servo intake
+                in.liftEnabled = true;
+                in.flywheelEnabled = true;
+                RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR = false;
+                RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER = false;
+                RobotConstants.Mechanisms.Intake.ENABLED = true;
+                RobotConstants.Mechanisms.Intake.USE_SERVOS = true;
+            }
+        } finally {
+            constants.restore();
+        }
+    }
+
+    /** The SDK finds a device also with spaces around the name, so such names are the same device. */
+    @Test
+    public void spacesAroundANameDoNotHideAClash() {
+        assertStops(nameProblems(shipped(), "FRONT_RIGHT", " " + FRONT_LEFT + " "), "FRONT_LEFT", "FRONT_RIGHT");
+    }
+
+    @Test
+    public void onlyATankIsToldToLeaveItsBackMotorsOut() {
+        HardwareSelection.Inputs in = plain();
+        in.drivetrain = "mecanum";
+        List<Problem> p = nameProblems(in, "BACK_LEFT", FRONT_LEFT);
+        assertStops(p, "FRONT_LEFT", "BACK_LEFT");
+        assertFalse(p.get(0).message, p.get(0).message.contains("tank"));
+        in.drivetrain = "tank";
+        assertTrue("no back motor is configured", nameProblems(in, "BACK_LEFT", FRONT_LEFT).isEmpty());
+
+        Map<String, String> names = HardwareValidation.hardwareNames();
+        names.put("BACK_LEFT", FRONT_LEFT); // the back motor is the second of the two
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
+        String all = HardwareValidation.check(HardwareSelection.resolve(in, inv), inv, names).toString();
+        assertTrue(all, all.contains("RobotConstants.Hardware.BACK_LEFT are both"));
+        assertTrue(all, all.contains("leaves them out of the configuration"));
+    }
+
+    /** The lift motor of a two-motor tank has a back name, and nothing is configured under the other back name. */
+    @Test
+    public void aTankWithOneBackNameConfiguredIsToldWhichDevicesShareIt() {
+        HardwareSelection.Inputs in = plain();
+        in.drivetrain = "tank";
         in.liftEnabled = true;
-        assertEquals(1, nameProblems(in, "LIFT_LEFT", FRONT_LEFT).size());
+        for (String back : new String[]{"BACK_LEFT", "BACK_RIGHT"}) {
+            Map<String, String> names = HardwareValidation.hardwareNames();
+            names.put("LIFT_LEFT", names.get(back));
+            Inventory inv = Inventory.builder().motors(GOBILDA, FRONT_LEFT, FRONT_RIGHT, names.get(back))
+                    .pinpoint(PINPOINT).build();
+            String all = HardwareValidation.check(HardwareSelection.resolve(in, inv), inv, names).toString();
+            assertTrue(all, all.contains(back + " and RobotConstants.Hardware.LIFT_LEFT are both"));
+        }
     }
 
     /** A two-motor tank whose lift motors have the back names: the drive would take them as its own, so INIT stops. */
@@ -639,28 +711,30 @@ public class HardwareValidationTest {
         ExampleConstants constants = new ExampleConstants().install();
         try {
             Map<String, String> names = HardwareValidation.hardwareNames();
-            String[] motors = {"LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL", "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE"};
             HardwareSelection.Inputs in = everythingOn();
             for (String drivetrain : new String[]{"mecanum", "xdrive", "tank"}) {
                 in.drivetrain = drivetrain;
                 for (String drive : new String[]{"FRONT_LEFT", "FRONT_RIGHT", "BACK_LEFT", "BACK_RIGHT"}) {
                     if (drivetrain.equals("tank") && drive.startsWith("BACK_")) continue; // has its own test
-                    for (String motor : motors) {
+                    for (String motor : MECHANISM_MOTORS) {
                         List<Problem> p = nameProblems(in, drive, names.get(motor));
                         assertStops(p, drive, motor);
-                        assertTrue(p.get(0).message, p.get(0).message.contains("Do not turn the mechanism off"));
+                        assertTrue(p.get(0).message, p.get(0).message.contains("mechanism off does not help"));
                     }
                 }
             }
             in.drivetrain = "mecanum";
             in.odometry = Localizers.DEAD_WHEELS_3;
-            for (String pod : new String[]{"PAR_LEFT", "PAR_RIGHT", "PERP"}) {
-                for (String motor : new String[]{"LIFT_LEFT", "ARM", "FLYWHEEL", "TURRET"}) {
-                    assertStops(nameProblems(in, pod, names.get(motor)), pod, motor);
-                }
-                // nothing reads the encoders of these motors, so a dead wheel may use their ports
-                for (String motor : new String[]{"LIFT_RIGHT", "FLYWHEEL_FOLLOWER", "INTAKE"}) {
-                    assertTrue(pod + ", " + motor, nameProblems(in, pod, names.get(motor)).isEmpty());
+            String[] pods = {"PAR_LEFT", "PAR_RIGHT", "PERP"};
+            for (int i = 0; i < 3; i++) {
+                // the other two have names of their own: the team's may be the port of one of these motors
+                String[] own = {"PAR_LEFT", "podA", "PAR_RIGHT", "podB", "PERP", "podC"};
+                for (String motor : MECHANISM_MOTORS) {
+                    own[2 * i + 1] = names.get(motor);
+                    List<Problem> p = nameProblems(in, own);
+                    // nothing reads the encoders of the others, so a dead wheel may use their ports
+                    if (COUNTED_MOTORS.contains(motor)) assertStops(p, pods[i], motor);
+                    else assertTrue(pods[i] + ", " + motor, p.isEmpty());
                 }
             }
         } finally {

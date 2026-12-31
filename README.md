@@ -31,7 +31,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 |---|---|
 | Drivetrains | Mecanum, X-drive (TeleOp only for now: its autos plan as mecanum), and tank. |
 | Localizers | goBILDA Pinpoint, SparkFun OTOS, three dead wheels, two dead wheels and the hub IMU, or, with no sensor, the drive motors' encoders and the hub IMU. |
-| Vision | A webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer. |
+| Vision | A webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer. This season's tags move, so use them only to aim ([Vision](docs/TUNING.md#vision)). |
 | Mechanisms | A lift, an arm, a flywheel, a turret, a roller intake, and a servo claw. Each is off until you switch it on. |
 | Superstructure | One state machine (`IDLE`, `INTAKE`, `SCORE`, `STOW`, `EJECT`) behind the driver's buttons and the autos' named commands. |
 | OpModes | `TeleOp`, `Auto`, and `Vision check`. Tuning OpModes are built into Kinetic. |
@@ -181,7 +181,7 @@ Where the changes of 1.1.1 are:
 
 | Change | Files |
 |---|---|
-| Messages that name the direction constant, and `holdStill()` during homing | `subsystems/mechanisms/` |
+| Messages that name the direction constant, and `holdStill()` during homing and before the first reading | `subsystems/mechanisms/`, `Superstructure.java` |
 | A Limelight in TeleOp without an Auto | `subsystems/vision/`, `Robot.java`, `opmodes/TeleOpMain.java` |
 | Vision check shows the position sensor | `opmodes/VisionCheck.java` |
 | Two devices with one name | `hardware/`, `subsystems/vision/`, and `Robot.java`: take all three |

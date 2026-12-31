@@ -137,8 +137,8 @@ public class VisionCheckTest {
         parts.localizer.lost = false;
     }
 
-    @Test
-    public void theScreenShowsTheLocalizersStatus() {
+    /** Everything that the screen shows from now on. */
+    private StringBuilder screen() {
         check.stop();
         final StringBuilder screen = new StringBuilder();
         check.telemetry = (Telemetry) Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
@@ -151,6 +151,28 @@ public class VisionCheckTest {
                         return method.getReturnType() == boolean.class ? (Object) false : null;
                     }
                 });
+        return screen;
+    }
+
+    /** This season's tags: the camera sees them, and the SDK has no place on the field for them. */
+    @Test
+    public void theScreenSaysWhyAWebcamGivesNoPose() {
+        StringBuilder screen = screen();
+        String why = "the FTC SDK does not say where these tags are on the field";
+        check.init_loop();
+        assertFalse("no tag in view", screen.toString().contains(why));
+        parts.camera.seesUnplacedTag = true;
+        check.init_loop();
+        assertTrue(screen.toString(), screen.toString().contains("Vision pose none: " + why));
+        screen.setLength(0);
+        parts.camera.sees = new double[]{10, 20, 0.5};
+        check.init_loop();
+        assertFalse(screen.toString(), screen.toString().contains(why));
+    }
+
+    @Test
+    public void theScreenShowsTheLocalizersStatus() {
+        StringBuilder screen = screen();
         parts.localizer.lost = true;
         check.init_loop();
         assertTrue(screen.toString(), screen.toString().contains("Localizer " + parts.localizer.status()));
@@ -158,18 +180,7 @@ public class VisionCheckTest {
 
     @Test
     public void theScreenShowsAHubThatDoesNotAnswer() {
-        check.stop();
-        final StringBuilder screen = new StringBuilder();
-        check.telemetry = (Telemetry) Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
-                new Class<?>[]{Telemetry.class}, new InvocationHandler() {
-                    @Override
-                    public Object invoke(Object proxy, Method method, Object[] args) {
-                        for (Object a : args == null ? new Object[0] : args) {
-                            screen.append(a instanceof Object[] ? "" : a).append(' ');
-                        }
-                        return method.getReturnType() == boolean.class ? (Object) false : null;
-                    }
-                });
+        StringBuilder screen = screen();
         parts.hubs[0].answers = false;
         check.init_loop();
         assertTrue(screen.toString(), screen.toString().contains("Hub problem "));

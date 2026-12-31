@@ -176,6 +176,8 @@ public final class HardwareValidation {
 
     private static final List<String> MECHANISM_MOTORS = Arrays.asList("LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL",
             "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE");
+    /** The motors whose own encoder is read, so no dead wheel can be on their port. */
+    private static final List<String> COUNTED_MOTORS = Arrays.asList("LIFT_LEFT", "ARM", "FLYWHEEL", "TURRET");
 
     /** Every constant of RobotConstants.Hardware and the configuration name that it holds. */
     static Map<String, String> hardwareNames() {
@@ -193,10 +195,10 @@ public final class HardwareValidation {
     /**
      * Two devices of this robot with one name would be one device that does two jobs. When both are of the drive or the
      * odometry, INIT stops, and also when a drive motor or a dead wheel has the name of a mechanism's motor: the code
-     * cannot know which constant is wrong, and the drive would move that motor even with the mechanism off. Otherwise
-     * the mechanism, the light, or the camera is left off, so the rest still runs. Only the devices that this robot
-     * uses count. A dead wheel may share the name of a motor whose own encoder nothing reads, and a one-servo intake
-     * gives both servo constants one name.
+     * cannot know which constant is wrong, and the drive would move that motor even with the mechanism off. So there
+     * the motors of the mechanisms that are off count too. Otherwise the mechanism, the light, or the camera is left
+     * off, so the rest still runs, and only the devices that this robot uses count. A dead wheel may share the name of
+     * a motor whose own encoder nothing reads, and a one-servo intake gives both servo constants one name.
      */
     private static void checkNames(HardwareSelection s, Inventory inv, Map<String, String> names, List<Problem> out) {
         HardwareSelection.Inputs in = s.inputs();
@@ -204,8 +206,8 @@ public final class HardwareValidation {
         List<String> pods = new ArrayList<String>();
         Collections.addAll(used, "FRONT_LEFT", "FRONT_RIGHT");
         boolean tank = s.drivetrain().value == HardwareSelection.Drivetrain.TANK;
-        // a tank drive has back motors only when both are configured
-        if (!tank || inv.hasMotor(names.get("BACK_LEFT")) && inv.hasMotor(names.get("BACK_RIGHT"))) {
+        // a tank drive may have no back motors; with only one of them configured, the name can be the reason
+        if (!tank || inv.hasMotor(names.get("BACK_LEFT")) || inv.hasMotor(names.get("BACK_RIGHT"))) {
             Collections.addAll(used, "BACK_LEFT", "BACK_RIGHT");
         }
         HardwareSelection.Odometry odometry = s.odometry().value;
@@ -218,22 +220,20 @@ public final class HardwareValidation {
         if (odometry == HardwareSelection.Odometry.DEAD_WHEELS_2) Collections.addAll(pods, "PAR_LEFT", "PERP");
         if (in.visionEnabled && s.vision().known()) used.add(s.vision().value.id.toUpperCase(Locale.US));
         if (s.leds().known() && s.leds().value != HardwareSelection.Leds.NONE) used.add("LED");
-        // the motors whose own encoder is read, so no dead wheel can be on their port
-        List<String> counted = new ArrayList<String>();
         if (in.enabled(HardwareSelection.Mechanism.LIFT)) {
-            counted.add("LIFT_LEFT");
+            used.add("LIFT_LEFT");
             if (RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR) used.add("LIFT_RIGHT");
             if (RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH) used.add("LIFT_LIMIT");
         }
         if (in.enabled(HardwareSelection.Mechanism.ARM)) {
-            counted.add("ARM");
+            used.add("ARM");
             if (RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH) used.add("ARM_LIMIT");
         }
         if (in.enabled(HardwareSelection.Mechanism.FLYWHEEL)) {
-            counted.add("FLYWHEEL");
+            used.add("FLYWHEEL");
             if (RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER) used.add("FLYWHEEL_FOLLOWER");
         }
-        if (in.enabled(HardwareSelection.Mechanism.TURRET)) counted.add("TURRET");
+        if (in.enabled(HardwareSelection.Mechanism.TURRET)) used.add("TURRET");
         if (RobotConstants.Mechanisms.Intake.ENABLED) {
             if (RobotConstants.Mechanisms.Intake.USE_SERVOS) {
                 Collections.addAll(used, "INTAKE_SERVO_LEFT", "INTAKE_SERVO_RIGHT");
@@ -243,18 +243,21 @@ public final class HardwareValidation {
             if (RobotConstants.Mechanisms.Intake.HAS_SENSOR) used.add("INTAKE_SENSOR");
         }
         if (RobotConstants.Mechanisms.Claw.ENABLED) used.add("CLAW");
-        used.addAll(counted);
         for (int i = 0; i < used.size(); i++) {
             for (int j = i + 1; j < used.size(); j++) sameName(used.get(i), used.get(j), names, tank, out);
+            if (partOf(used.get(i)) != Part.DRIVE) continue;
+            for (String motor : MECHANISM_MOTORS) {
+                if (!used.contains(motor)) sameName(used.get(i), motor, names, tank, out);
+            }
         }
         for (int i = 0; i < pods.size(); i++) {
             for (int j = i + 1; j < pods.size(); j++) sameName(pods.get(i), pods.get(j), names, tank, out);
-            for (String motor : counted) sameName(pods.get(i), motor, names, tank, out);
+            for (String motor : COUNTED_MOTORS) sameName(pods.get(i), motor, names, tank, out);
         }
     }
 
     private static void sameName(String a, String b, Map<String, String> names, boolean tank, List<Problem> out) {
-        if (!names.get(a).equals(names.get(b))) return;
+        if (!names.get(a).trim().equals(names.get(b).trim())) return; // the SDK ignores spaces around a name too
         if (a.equals("INTAKE_SERVO_LEFT") && b.equals("INTAKE_SERVO_RIGHT")) return;
         String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
                 + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in the Driver Station "
@@ -272,7 +275,7 @@ public final class HardwareValidation {
                         + "configuration.";
             }
             if (mechanismMotor) {
-                message += " Do not turn the mechanism off instead: the drive or the dead wheel would still use its "
+                message += " Turning the mechanism off does not help: the drive or the dead wheel would still use its "
                         + "motor.";
             }
             out.add(new Problem(Level.ERROR, Part.DRIVE, message));

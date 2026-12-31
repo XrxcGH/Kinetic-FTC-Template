@@ -44,7 +44,7 @@ After a hardware change (new wheels, a different motor, a moved pod), run the af
 Every tunable constant carries `@KineticTunable`, so Kinetic shows its label, units, and range, and refuses a value outside the range. On the Tunables page you can:
 
 - **Try (live)**: change a value on the running robot. **A position, speed, or power that you change moves its mechanism at once while an OpMode runs, without a button.** Keep hands away, change it in small steps, and have one person ready to press STOP.
-- **Keep on robot**: keep the value across restarts, on the robot's own storage.
+- **Keep on robot**: keep the value across restarts, on the robot's own storage. It then wins over the value in the code, also after a deploy, until you press **Revert**.
 - **Write to code**: write the value into `RobotConstants.java`, with a preview of every change, so the next deploy has it.
 
 Geometry, gearing, and limits (the fields marked as not changeable while an OpMode runs) are refused while an OpMode is running. Stop the OpMode first. See [Tunables](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/tuning.md#tunables-page) for the page itself.
@@ -71,16 +71,16 @@ Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mech
 
 ### Homing: the lift and the arm move down at START
 
-The hub forgets how high the lift is when the robot restarts. So the first time you press START, the lift and the arm move slowly down until they reach their bottom stops. That is zero. Keep hands away when you press START. TeleOp keeps the zero from the Auto, so they usually do not home twice.
+The hub forgets how high the lift is when the robot restarts. So the first time you press START, the lift and the arm move down until they reach their bottom stops. That is zero. Keep hands away when you press START. **An arm can come down fast**: homing gives fixed volts (`HOME_VOLTS`), and the arm's weight adds to them. With the example numbers that is about 110 degrees per second (calculated, not measured). Lower `HOME_VOLTS` in small steps when it is too fast. With too few volts it stops on the way, and without a limit switch the code takes that place as zero, so check after each step that it reaches its stop. TeleOp keeps the zero from the Auto, so they usually do not home twice.
 
-> **STOP**: homing expects negative power to move down. With a wrong direction constant, the lift or the arm goes **up** at START, and an arm can swing over its top. Passing Check alone does not change your code: Check tests the direction in Kinetic's Devices list, not the one in `RobotConstants.java`. The list starts at FORWARD for every motor, but this template's lift has `RIGHT_DIRECTION` at `REVERSE`. Before the first **TeleOp** or **Auto** START with a lift or an arm turned on, do these in order:
+> **STOP**: homing expects negative power to move down. With a wrong direction constant, the lift or the arm goes **up** at START, and an arm can swing over its top. Passing Check alone does not change your code: Check tests the direction in Kinetic's Devices list, not the one in `RobotConstants.java`. In Kinetic older than 1.9.40 the list starts at FORWARD for every motor, but this template's lift has `RIGHT_DIRECTION` at `REVERSE`. Before the first **TeleOp** or **Auto** START with a lift or an arm turned on, do these in order:
 >
 > 1. Pass **Check** on Kinetic's Mechanisms page: a nudge up must go up. Keep the names `Lift` and `Arm` there. With another name, Kinetic saves a class of its own and does not change `RobotConstants.java`.
-> 2. On the **Save** step, press **Preview the changes** and check that the direction rows are there. Then press **Write the values**, which writes them into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
+> 2. On the **Save** step, press **Preview the changes**. It lists every direction that differs from the code, and only counts those that are the same. When Kinetic says that the code and the Devices list differ, write the values before you go on. Then press **Write the values**, which writes them into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
 > 3. Build and deploy.
 > 4. START.
 >
-> If it still goes up at START, press STOP, flip that constant, and deploy again.
+> If it still goes up at START, press STOP, flip that constant, and deploy again. If that changes nothing, the robot keeps an older value of it: press **Revert** for that constant on Kinetic's Tunables page.
 
 **The lift and the arm move at the same time**: at START, at rehome, and with every button or auto command that moves both. The example code has no order between them, and it does not know whether they can hit each other. If they can touch on your robot, enable only one of them until you have written your own order. The goals are sent in `Superstructure.apply()`. Homing runs in `Lift.update()` and `Arm.update()`, so an order in `apply()` alone does not change what happens at START and at rehome. [An example of an order](#an-order-for-the-lift-and-the-arm) is below.
 
@@ -90,7 +90,7 @@ They home again when the old zero may be wrong:
 - The count shows a height or an angle that is impossible.
 - The hub did not answer for longer than 0.1 seconds, and the count does not prove that the hub kept its power. In the first loop after START, any lost reading counts. The Driver Station then shows `Mechanism note`.
 
-**After homing again, they go back to their last goal by themselves.** A lift that was in SCORE moves slowly down, and then up again at its normal speed, without a button. The `Mechanism note` line is gone by then. Keep hands away until it stands still, or press STOP.
+**After homing again, they go back to their last goal by themselves.** A lift that was in SCORE moves down, and then up again at its normal speed, without a button. The `Mechanism note` line is gone by then. Keep hands away until it stands still, or press STOP.
 
 So **one lost reading near the bottom can make a healthy lift or arm home again, and it can switch off a turret** whose count is within about 15 degrees of 0, until its zero is set again. A wrong zero would be worse. When it happens often, repair the hub's cable.
 
@@ -228,7 +228,9 @@ None of this was tried on a real robot. Test it on yours, with the mechanism low
 
 Turn on `Vision.ENABLED`, pick `Vision.BACKEND`, and measure the camera's position on the robot (`Vision.CAMERA_*`). The Vision page has a camera pose helper.
 
-**A webcam gives no robot pose on this season's field.** The FTC SDK 12.0.0 has no field position for the season's tags. The webcam sees them and measures the way to them, but `Vision pose` stays `none`, and fusion changes nothing. The steps below then work only with tags that have a field position in the SDK. A Limelight takes the positions from the field map that you load onto it.
+A Limelight does not read `Vision.CAMERA_*` for its pose. In its own web page, set up an AprilTag pipeline, put that pipeline's number in `Vision.PIPELINE`, and type the camera's place on the robot into LL Forward, LL Right, and LL Up (in **meters**) and LL Roll, LL Pitch, and LL Yaw (in degrees). Do not copy the angles from `Vision.CAMERA_*`: there, a level camera has pitch -90, which is the FTC SDK's way of counting. Check in the 3D model on that page that the camera sits and looks as it does on the robot.
+
+**A webcam gives no robot pose on this season's field.** The FTC SDK 12.0.0 has no field position for the season's tags. The webcam sees them and measures the way to them, but `Vision pose` stays `none`, and fusion changes nothing. This season's tags are on the HIVE, which tips, so their place on the field changes during a match. That holds for a Limelight too: its field map is right only for one position of the HIVE. So **leave `Vision.FUSION_ENABLED` off this season, with both cameras**, and use the tags only to aim. The steps below are for tags with a fixed place on the field: a Limelight with its own field map, or another season.
 
 To check it, run the **Vision check** OpMode where the camera sees two tags. With only one tag, the measured heading can be far off:
 

@@ -579,6 +579,43 @@ public class SilentHubTest {
         }
     }
 
+    /**
+     * TeleOp starts with a raised mechanism and a silent hub, and an error stops everything before the first reading: its
+     * place is not known, so nothing may drive it to 0 when the hub answers with the old count.
+     */
+    @Test
+    public void holdStillBeforeTheFirstReadingMovesNothing() {
+        for (int which = 0; which < NAMES.length; which++) {
+            Part auto = build(which);
+            run(auto, 1);
+            auto.go(true);
+            run(auto, 5);
+            assertTrue(NAMES[which] + " is up", rig.position > 20);
+            rig.silent = true;
+            rig.show();
+            hub.read();
+            Lift lift = which < 2 ? new Lift(hardware.map) : null;
+            Arm arm = which == 2 || which == 3 ? new Arm(hardware.map) : null;
+            Turret turret = which == 4 ? new Turret(hardware.map) : null;
+            for (int i = 0; i < 100; i++) {
+                if (i == 3) {
+                    if (lift != null) lift.holdStill();
+                    else if (arm != null) arm.holdStill();
+                    else turret.holdStill();
+                }
+                rig.silent = i < 5; // less than 0.1 seconds, and the count is the old one: zero is still right
+                rig.show();
+                clock.advance(DT);
+                hub.read();
+                if (lift != null) lift.update();
+                else if (arm != null) arm.update();
+                else turret.update();
+                assertEquals(NAMES[which] + ", loop " + i, 0, rig.motor.power, 0);
+                rig.step(DT);
+            }
+        }
+    }
+
     @Test
     public void theDriverStationIsTold() {
         RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH = true;
@@ -627,7 +664,8 @@ public class SilentHubTest {
         assertEquals("no homing in the loop that lost the zero", 0, rig.motor.power, 0);
         loop(part);
         assertTrue("then it homes", rig.motor.power < 0);
-        assertTrue(lift.notice(), lift.notice().contains("homes again"));
+        assertEquals("its height is not known any more, so it homes again. It moves down slowly, and then it can go "
+                + "back up by itself: keep hands away", lift.notice());
         lift.holdStill();
         run(part, 0.2);
         assertEquals(0, rig.motor.power, 0);

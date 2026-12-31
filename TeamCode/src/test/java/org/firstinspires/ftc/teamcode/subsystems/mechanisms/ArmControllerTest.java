@@ -297,6 +297,19 @@ public class ArmControllerTest {
         assertTrue(arm.problem(), arm.problem().endsWith("If it went up, flip Mechanisms.Arm.DIRECTION"));
     }
 
+    /** Homing drives the arm with fixed volts, so with its weight it can come down fast: the text must not say slowly. */
+    @Test
+    public void theDriverStationIsToldThatTheArmHomesAgain() {
+        Arm arm = homedArm(0);
+        moveTo(arm, 90);
+        io.positionTicks = ticks(-90); // an impossible angle
+        step(arm);
+        step(arm);
+        assertFalse(arm.isHomed());
+        assertEquals("its angle is not known any more, so it homes again. It moves down, maybe fast, and then it can go "
+                + "back up by itself: keep hands away", arm.notice());
+    }
+
     @Test
     public void holdStillStartsAnUnfinishedHomingAgain() {
         RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = false;

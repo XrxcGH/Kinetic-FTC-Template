@@ -9,6 +9,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.Quaternion;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.ExampleConstants;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterMemberMetadata;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterMetadata;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagMetadata;
 import org.firstinspires.ftc.vision.apriltag.AprilTagPoseFtc;
@@ -17,6 +20,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 
 import static org.junit.Assert.assertEquals;
@@ -60,14 +64,26 @@ public class WebcamAprilTagVisionIOTest {
         VectorF place = new VectorF(-70, 46, 5);
         AprilTagDetection far = tag(16, 100, -20, place, TURNED);
         AprilTagDetection near = tag(11, 40, -30, place, TURNED);
-        double nearRange = read(near).avgRangeIn;
         for (VisionIO.Inputs in : new VisionIO.Inputs[]{read(far, near), read(near, far)}) {
             assertEquals(2, in.tagCount);
             assertTrue(in.hasPose);
             assertEquals(-30, in.x, 1e-6);
             assertEquals(1, in.poseTagCount);
-            assertEquals(nearRange, in.avgRangeIn, 1e-6);
+            assertEquals("40 in to the camera, which is 6 in from the robot's center", 46, in.avgRangeIn, 1e-6);
         }
+    }
+
+    /** The SDK gives a group of tags as one detection without an id. */
+    @Test
+    public void aGroupOfTagsCountsAsOneTag() {
+        AprilTagClusterMetadata group = new AprilTagClusterMetadata(new ArrayList<AprilTagClusterMemberMetadata>(),
+                "group", "group", new VectorF(0, 0, 0), DistanceUnit.INCH, NOT_TURNED);
+        VisionIO.Inputs in = read(new AprilTagClusterDetection(50, group, DistanceUnit.INCH,
+                new AprilTagPoseFtc(0, 40, 0, 0, 0, 0, 40, 0, 0), null, null, 1));
+        assertTrue(in.valid);
+        assertEquals(1, in.tagCount);
+        assertEquals(0, in.tagIdCount);
+        assertFalse(in.hasPose);
     }
 
     @Test

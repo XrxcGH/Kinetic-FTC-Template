@@ -37,6 +37,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 - [ ] **3.1** On blocks: START "TeleOp" and push the left stick forward a little. Every wheel turns forward. Press STOP while they turn: they stop at once
   If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
+  If a wheel stands still, or a mechanism moves with the stick, press STOP: a `Hardware` constant of the drive has the name of that other motor.
   At START, an enabled lift or arm moves down by itself.
 - [ ] **3.2** With drive encoders (`Localizer.TYPE` is `driveEncoders`), still on blocks: START "TeleOp" and hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The Localizer line shows no error: ____
   This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 10 ft (an X-drive 17 ft) before it notices them.
@@ -80,9 +81,9 @@ Skip this section when `Vision.ENABLED` is false.
 - [ ] **6.1** Run "Vision check". The camera line reads OK, or NO_TAGS while no tag is in view: ____
   If it stays at OTHER_PIPELINE: `Vision.PIPELINE` is not the number of a pipeline on the Limelight.
 - [ ] **6.2** Point the camera at a tag. Tags seen counts it, with its id when it has one of its own: ____
-- [ ] **6.3** Skip this step with a webcam: this season's tags give it no pose ([Vision](TUNING.md#vision)). The vision pose matches the robot's place on the field, measured with a tape: ____ in off
+- [ ] **6.3** Skip this step with this season's tags: they move with the HIVE ([Vision](TUNING.md#vision)). With tags that have a fixed place, the vision pose matches the robot's place on the field, measured with a tape: ____ in off
   Then press A on gamepad 1 and push the robot 2 ft by hand. The odometry pose and the vision pose still agree within ____ in.
-- [ ] **6.4** Pose fusion is on only when the camera position was measured (`Vision.FUSION_ENABLED`)
+- [ ] **6.4** Pose fusion (`Vision.FUSION_ENABLED`) is off this season, because the tags move. With tags that have a fixed place, it is on only when the camera position was measured
 
 ## 7. Mechanism bring-up
 

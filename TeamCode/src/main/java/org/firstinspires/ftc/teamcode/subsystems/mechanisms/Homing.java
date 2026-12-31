@@ -2,7 +2,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 /**
- * The homing state machine the Lift and the Arm share: drive slowly toward the bottom stop until a limit switch reads
+ * The homing state machine the Lift and the Arm share: drive with fixed volts toward the bottom stop until a limit switch reads
  * pressed (or, with no switch, until the encoder stops moving: a stall), then zero there. Pure: the mechanism reads the
  * hardware, passes the readings in, and drives the motor while {@link #state()} is {@link State#HOMING}.
  *

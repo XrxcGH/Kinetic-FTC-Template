@@ -109,6 +109,16 @@ jobs:
             change: 's/"intakeRight"/"intakeLeft"/; s/USE_SERVOS = false/USE_SERVOS = true/'
           - name: dead wheels on the ports of drive motors
             change: 's/"parLeft"/"frontLeft"/; s/"parRight"/"frontRight"/; s/"perp"/"backLeft"/; s/String TYPE = "pinpoint"/String TYPE = "deadWheels3"/'
+          - name: dead wheels on the ports of mechanism motors
+            change: 's/"parLeft"/"intake"/; s/"parRight"/"liftRight"/; s/"perp"/"flywheel2"/; s/String TYPE = "pinpoint"/String TYPE = "deadWheels3"/'
+          - name: another Limelight pipeline and claw range
+            change: 's/PIPELINE = 0;/PIPELINE = 9;/; s/MAX_POSITION = 1\.0/MAX_POSITION = 0.62/'
+          - name: project saved by the app, slow wheels
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"frame": "pedro",/"frame": "pedro", "holonomic": true,/; s/"maxWheelSpeedIn": 66\.8807376837424/"maxWheelSpeedIn": 48/'
+          - name: fast wheels
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"maxWheelSpeedIn": 66\.8807376837424/"maxWheelSpeedIn": 86/'
           - name: x-drive with its own autos
             file: TeamCode/src/main/assets/kinetic/kinetic.project.json
             change: 's/"drivetrain": "mecanum"/"drivetrain": "xdrive"/'
