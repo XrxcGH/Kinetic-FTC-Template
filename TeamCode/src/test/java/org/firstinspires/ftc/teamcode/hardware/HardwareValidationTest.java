@@ -605,6 +605,15 @@ public class HardwareValidationTest {
         }
     }
 
+    /** Only a drive motor or a dead wheel would move or read the motor of a mechanism that is off. */
+    @Test
+    public void aMechanismMayHaveTheNameOfOneThatIsOff() {
+        HardwareSelection.Inputs in = plain();
+        in.liftEnabled = true;
+        in.armEnabled = false;
+        assertTrue(nameProblems(in, "LIFT_LEFT", "m", "ARM", "m").isEmpty());
+    }
+
     /** The SDK finds a device also with spaces around the name, so such names are the same device. */
     @Test
     public void spacesAroundANameDoNotHideAClash() {
@@ -660,7 +669,9 @@ public class HardwareValidationTest {
         }
         assertEquals(1, p.size());
         assertTrue(p.get(0).stopsInit());
-        assertTrue(p.get(0).message, p.get(0).message.contains("leaves them out of the configuration"));
+        assertTrue(p.get(0).message, p.get(0).message.contains("Each device needs its own name, in"
+                + " RobotConstants and in the Driver Station configuration. With only two drive motors, keep the back"
+                + " names and give the mechanism's motor another name. With four, do this: Look in"));
     }
 
     /** A dead wheel may be plugged into the encoder port of a motor whose encoder nothing reads. */
@@ -722,8 +733,11 @@ public class HardwareValidationTest {
                     for (String motor : MECHANISM_MOTORS) {
                         List<Problem> p = nameProblems(in, drive, names.get(motor));
                         assertStops(p, drive, motor);
-                        assertTrue(p.get(0).message, p.get(0).message.contains("Give the drive motor its own name")
-                                && p.get(0).message.contains("mechanism off does not help: the drive motor"));
+                        // the student looks at the port first: each of the two constants can be the wrong one
+                        assertTrue(p.get(0).message, p.get(0).message.contains("If it is the drive motor, correct " + motor
+                                + ". If it is the mechanism's motor, correct " + drive + ". Turning the mechanism off "
+                                + "does not help: the drive motor"));
+                        assertFalse(p.get(0).message, p.get(0).message.contains("two drive motors"));
                         // the SDK ignores spaces around a name, so a space in the drive's own name changes nothing
                         assertStops(nameProblems(in, drive, names.get(motor) + " "), drive, motor);
                     }
@@ -741,7 +755,9 @@ public class HardwareValidationTest {
                     // nothing reads the encoders of the others, so a dead wheel may use their ports
                     if (COUNTED_MOTORS.contains(motor)) {
                         assertStops(p, pods[i], motor);
-                        assertTrue(p.get(0).message, p.get(0).message.contains("Give the dead wheel its own name"));
+                        assertTrue(p.get(0).message, p.get(0).message.contains("If only the dead wheel is, correct " + motor
+                                + ". If the mechanism's motor is, plug the dead wheel into another port and correct "
+                                + pods[i] + "."));
                     } else {
                         assertTrue(pods[i] + ", " + motor, p.isEmpty());
                     }

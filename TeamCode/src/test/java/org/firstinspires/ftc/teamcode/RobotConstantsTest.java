@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -302,8 +303,10 @@ public class RobotConstantsTest {
     @Test
     public void theDefaultAutoIsInTheProject() {
         String auto = RobotConstants.Auto.DEFAULT_AUTO;
-        assertTrue("Auto.DEFAULT_AUTO is \"" + auto + "\", but there is no autos/" + auto + ".kauto", auto.isEmpty()
-                || TemplateAssets.asset("autos/" + auto + ".kauto").isFile());
+        boolean found = auto.isEmpty();
+        // the exact name, like the robot: File.isFile() ignores capitals on Windows
+        for (File f : TemplateAssets.assets("autos", ".kauto")) found |= f.getName().equals(auto + ".kauto");
+        assertTrue("Auto.DEFAULT_AUTO is \"" + auto + "\", but there is no autos/" + auto + ".kauto", found);
     }
 
     @Test
