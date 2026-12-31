@@ -158,9 +158,9 @@ public class AutoFilesTest {
         double halfL = project.robot.halfLengthIn();
         double halfW = project.robot.halfWidthIn();
         double S = project.fieldSizeIn;
-        double lo = "ftc".equals(project.frame) ? -S / 2 : 0;
-        double hi = lo + S;
         for (KineticPath p : PATHS.values()) {
+            double lo = "ftc".equals(p.frame) ? -S / 2 : 0; // each file has its own coordinate frame
+            double hi = lo + S;
             for (String alliance : ALLIANCES) {
                 String where = p.name + " (" + alliance + ")";
                 KineticTrajectory traj = trajectory(p.forAlliance(project, alliance), where);
