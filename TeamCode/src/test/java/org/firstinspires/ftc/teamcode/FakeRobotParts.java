@@ -24,8 +24,10 @@ import org.firstinspires.ftc.teamcode.subsystems.vision.Vision;
 import org.firstinspires.ftc.teamcode.subsystems.vision.VisionIO;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -47,6 +49,8 @@ final class FakeRobotParts implements Robot.Parts {
     boolean cameraMissing;
     /** The active configuration {@link #setup()} checks: every default name, the drive motors as goBILDA types. */
     Inventory inventory = defaultInventory();
+    /** RobotConstants.Hardware constants that {@link #setup()} reads with another name. */
+    final Map<String, String> renamed = new HashMap<String, String>();
     /** The Auto Builder project: the library's defaults (mecanum); a test may set a tank or X-drive project. */
     KineticProject project = KineticProject.defaults();
     /** How many times Robot asked for the setup report. */
@@ -83,6 +87,10 @@ final class FakeRobotParts implements Robot.Parts {
 
     /** A configuration with every RobotConstants.Hardware drive and odometry name, as the template's README sets up. */
     static Inventory defaultInventory() {
+        return defaultBuilder().build();
+    }
+
+    static Inventory.Builder defaultBuilder() {
         Inventory.MotorType gobilda = Inventory.MotorType.ofSdkClass(GoBILDA5202Series.class);
         return Inventory.builder()
                 .motors(gobilda, RobotConstants.Hardware.FRONT_LEFT, RobotConstants.Hardware.FRONT_RIGHT,
@@ -91,8 +99,7 @@ final class FakeRobotParts implements Robot.Parts {
                         RobotConstants.Hardware.PERP)
                 .imu(RobotConstants.Hardware.IMU)
                 .pinpoint(RobotConstants.Hardware.PINPOINT)
-                .otos(RobotConstants.Hardware.OTOS)
-                .build();
+                .otos(RobotConstants.Hardware.OTOS);
     }
 
     // ------------------------------------------------------------------------------------------------ Parts
@@ -100,7 +107,7 @@ final class FakeRobotParts implements Robot.Parts {
     @Override
     public SetupReport setup() {
         if (setups++ == 0) partsAskedBeforeSetup = partsAsked;
-        return SetupReport.build(selection(), inventory, null);
+        return SetupReport.build(selection(), inventory, null, renamed);
     }
 
     @Override

@@ -580,4 +580,47 @@ public class HardwareValidationTest {
         assertEquals(1, nameProblems(in, "PERP", RobotConstants.Hardware.LIFT_LEFT).size());
         assertEquals(1, nameProblems(in, "PERP", PAR_LEFT).size());
     }
+
+    /** The camera, the light, the IMU, and the claw count too, each against the part that is left off. */
+    @Test
+    public void theCameraTheLightTheImuAndTheClawNamesCount() {
+        HardwareSelection.Inputs in = shipped();
+        in.odometry = Localizers.DEAD_WHEELS_2;
+        in.visionEnabled = true;
+        in.visionBackend = "limelight";
+        in.leds = "blinkin";
+        boolean claw = RobotConstants.Mechanisms.Claw.ENABLED;
+        RobotConstants.Mechanisms.Claw.ENABLED = true;
+        try {
+            String[] constants = {"LIMELIGHT", "LED", "CLAW"};
+            Part[] parts = {Part.VISION, Part.LEDS, Part.CLAW};
+            for (int i = 0; i < constants.length; i++) {
+                List<Problem> p = nameProblems(in, constants[i], FRONT_LEFT);
+                assertEquals(constants[i], 1, p.size());
+                assertEquals(parts[i], p.get(0).part);
+                assertTrue(constants[i], p.get(0).nameClash);
+                assertFalse(constants[i], p.get(0).stopsInit());
+            }
+            List<Problem> imu = nameProblems(in, "IMU", FRONT_LEFT);
+            assertEquals(1, imu.size());
+            assertTrue(imu.get(0).stopsInit());
+        } finally {
+            RobotConstants.Mechanisms.Claw.ENABLED = claw;
+        }
+    }
+
+    @Test
+    public void aOneServoIntakeGivesBothServoConstantsOneName() {
+        boolean enabled = RobotConstants.Mechanisms.Intake.ENABLED;
+        boolean servos = RobotConstants.Mechanisms.Intake.USE_SERVOS;
+        RobotConstants.Mechanisms.Intake.ENABLED = true;
+        RobotConstants.Mechanisms.Intake.USE_SERVOS = true;
+        try {
+            assertTrue(nameProblems(shipped(), "INTAKE_SERVO_RIGHT",
+                    RobotConstants.Hardware.INTAKE_SERVO_LEFT).isEmpty());
+        } finally {
+            RobotConstants.Mechanisms.Intake.ENABLED = enabled;
+            RobotConstants.Mechanisms.Intake.USE_SERVOS = servos;
+        }
+    }
 }

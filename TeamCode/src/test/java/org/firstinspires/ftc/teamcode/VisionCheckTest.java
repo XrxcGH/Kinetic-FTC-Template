@@ -99,9 +99,9 @@ public class VisionCheckTest {
         RobotConstants.Vision.FUSION_ENABLED = fusion;
     }
 
-    /** The pose that an auto leaves, handed to TeleOp, is one on the field. */
+    /** The pose that an auto leaves, handed to TeleOp, is one on the field, until the position sensor is lost. */
     @Test
-    public void withAHandedOverPoseTheCameraIsToldItsHeading() {
+    public void aHandedOverPoseIsToldToTheCameraUntilTheSensorIsLost() {
         Robot match = new Robot(parts);
         String frame = KineticAuto.project().frame;
         double heading = Math.toRadians(KineticFrames.convertRotation("ftc", frame, 90));
@@ -111,7 +111,10 @@ public class VisionCheckTest {
         assertEquals(90, parts.camera.heading, 1e-6);
         resetHeadingWithALostPose(match);
         match.update();
-        assertEquals(90, parts.camera.heading, 1e-6);
+        assertTrue("the robot may have turned meanwhile", Double.isNaN(parts.camera.heading));
+        match.setPose(10, 20, heading);
+        match.update();
+        assertEquals("a pose that is set again is on the field", 90, parts.camera.heading, 1e-6);
         match.stop();
     }
 
@@ -151,6 +154,25 @@ public class VisionCheckTest {
         parts.localizer.lost = true;
         check.init_loop();
         assertTrue(screen.toString(), screen.toString().contains("Localizer " + parts.localizer.status()));
+    }
+
+    @Test
+    public void theScreenShowsAHubThatDoesNotAnswer() {
+        check.stop();
+        final StringBuilder screen = new StringBuilder();
+        check.telemetry = (Telemetry) Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
+                new Class<?>[]{Telemetry.class}, new InvocationHandler() {
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        for (Object a : args == null ? new Object[0] : args) {
+                            screen.append(a instanceof Object[] ? "" : a).append(' ');
+                        }
+                        return method.getReturnType() == boolean.class ? (Object) false : null;
+                    }
+                });
+        parts.hubs[0].answers = false;
+        check.init_loop();
+        assertTrue(screen.toString(), screen.toString().contains("Hub problem "));
     }
 
     @Test

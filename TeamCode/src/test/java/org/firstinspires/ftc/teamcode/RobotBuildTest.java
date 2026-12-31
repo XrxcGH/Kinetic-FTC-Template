@@ -95,6 +95,27 @@ public class RobotBuildTest {
     }
 
     @Test
+    public void aMechanismWithADriveMotorsNameStaysOffAndTheRobotDrives() {
+        RobotConstants.Mechanisms.Lift.ENABLED = true;
+        RobotConstants.Mechanisms.Arm.ENABLED = true;
+        parts.renamed.put("LIFT_LEFT", RobotConstants.Hardware.FRONT_LEFT);
+        Robot r = new Robot(parts);
+        assertNull(r.lift());
+        assertNotNull(r.arm());
+        assertNotNull(r.drive());
+        assertFalse("the lift is never built", parts.built.contains("Lift"));
+        assertEquals("Lift", r.offMechanisms());
+    }
+
+    @Test
+    public void aLightWithADriveMotorsNameStaysOff() {
+        // auto finds a light only when a servo with its name is there
+        parts.inventory = FakeRobotParts.defaultBuilder().servo(RobotConstants.Hardware.LED).build();
+        parts.renamed.put("LED", RobotConstants.Hardware.FRONT_LEFT);
+        assertFalse(new Robot(parts).leds().enabled());
+    }
+
+    @Test
     public void withEveryMechanismOffNoneIsBuilt() {
         Robot r = new Robot(parts);
         assertTrue("a disabled mechanism is never built", parts.built.isEmpty());

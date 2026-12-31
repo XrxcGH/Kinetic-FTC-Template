@@ -101,6 +101,14 @@ public class ArmControllerTest {
     }
 
     @Test
+    public void homingStaysWithinMaxPower() {
+        RobotConstants.Mechanisms.Arm.MAX_POWER = 0.1;
+        RobotConstants.Mechanisms.Arm.HOME_VOLTS = 6;
+        step(new Arm(io));
+        assertEquals(-0.1 * io.batteryVolts, io.volts, 1e-9);
+    }
+
+    @Test
     public void thePressedSwitchZeroesTheArmAndBlocksDownwardPower() {
         RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
         io.positionTicks = 120;
