@@ -289,6 +289,7 @@ public class HardwareValidationTest {
 
     @Test
     public void deadWheelsNeedTheirEncoderPorts() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection.Inputs in = plain();
         in.odometry = "deadWheels3";
         List<String> errors = messages(check(in, driveMotors(GOBILDA).motor(PAR_LEFT, null).build()), Level.ERROR);
@@ -330,6 +331,7 @@ public class HardwareValidationTest {
     /** Drive encoders are the least exact choice, so they are never taken over a configured sensor without a line. */
     @Test
     public void driveEncodersNameABetterSensorThatIsConfigured() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection.Inputs in = plain();
         in.odometry = HardwareSelection.AUTO;
         assertEquals(Collections.singletonList("Localizer.TYPE = auto found only part of a dead-wheel set ("

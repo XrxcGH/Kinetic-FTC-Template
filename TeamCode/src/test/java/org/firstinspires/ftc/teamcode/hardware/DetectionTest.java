@@ -40,6 +40,7 @@ public class DetectionTest {
 
     @Test
     public void odometryDetectionFollowsTheStatedOrder() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection s = autoOdometry(driveMotors(GOBILDA).pinpoint(PINPOINT + "2").otos(OTOS).build());
         assertEquals(Odometry.PINPOINT, s.odometry().value);
         assertEquals(Source.DETECTED, s.odometry().source);

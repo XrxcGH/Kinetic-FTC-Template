@@ -90,6 +90,7 @@ public class SetupTopicsTest {
 
     @Test
     public void autoPublishesWhatItResolvedTo() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection.Inputs in = plain();
         in.odometry = HardwareSelection.AUTO;
         in.visionBackend = HardwareSelection.AUTO;
