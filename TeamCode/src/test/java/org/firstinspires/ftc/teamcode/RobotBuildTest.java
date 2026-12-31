@@ -116,6 +116,16 @@ public class RobotBuildTest {
     }
 
     @Test
+    public void aCameraWithADriveMotorsNameStaysOffAndTheRobotDrives() {
+        RobotConstants.Vision.ENABLED = true;
+        parts.renamed.put("WEBCAM", RobotConstants.Hardware.FRONT_LEFT);
+        Robot r = new Robot(parts);
+        assertFalse(r.vision().enabled());
+        assertNotNull(r.drive());
+        assertTrue("the light shows a fault", r.fault());
+    }
+
+    @Test
     public void withEveryMechanismOffNoneIsBuilt() {
         Robot r = new Robot(parts);
         assertTrue("a disabled mechanism is never built", parts.built.isEmpty());

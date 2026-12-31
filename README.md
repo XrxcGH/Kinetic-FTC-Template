@@ -184,7 +184,7 @@ Where the changes of 1.1.1 are:
 | Messages that name the direction constant, and `holdStill()` during homing | `subsystems/mechanisms/` |
 | A Limelight in TeleOp without an Auto | `subsystems/vision/`, `Robot.java`, `opmodes/TeleOpMain.java` |
 | Vision check shows the position sensor | `opmodes/VisionCheck.java` |
-| Two devices with one name | `hardware/` and `Robot.java`: take both |
+| Two devices with one name | `hardware/`, `subsystems/vision/`, and `Robot.java`: take all three |
 
 Where the changes of 1.1.0 are:
 

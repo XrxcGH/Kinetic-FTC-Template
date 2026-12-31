@@ -197,7 +197,8 @@ public final class Vision {
         out = null;
     }
 
-    private static Vision off(String line) {
+    /** Vision that is off, with {@code line} in the log and as its status. */
+    public static Vision off(String line) {
         try {
             Kinetic.log("warn", NAME, line);
         } catch (RuntimeException ignored) {

@@ -217,7 +217,9 @@ public final class Robot {
         deviceStatusLabel = "  " + localizer.type();
         drive = parts.drive(new PoseThroughRobot());
         if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
-        vision = parts.vision(localizer);
+        vision = clash(HardwareValidation.Part.VISION, null, null)
+                ? Vision.off("Vision is off: the camera has another device's name; see Setup.")
+                : parts.vision(localizer);
         if (vision == null) throw new IllegalArgumentException("Robot needs a Vision (one that is off is fine)");
         vision.poseUnknown(); // until a pose is set: the auto's start pose, the pose handed to TeleOp, or your own
         poseFrame = localizerFrame();
