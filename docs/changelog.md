@@ -4,7 +4,9 @@
 
 Nothing in this version was tried on a real Control Hub or a real robot. It was tested with unit tests and simulated parts on a laptop.
 
-**What you must do:** if your robot has a lift or an arm, then before the first **TeleOp** or **Auto** START with it turned on, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Preview the changes** and then **Write the values** on the **Save** step (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). With a wrong direction constant, homing moves it up instead of down, and an arm can swing over its top. Then update your copy: [Updating your copy](../README.md#updating-your-copy).
+**What you must do:** if your robot has a lift or an arm, then before the first **TeleOp** or **Auto** START with it turned on, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Preview the changes** and then **Write the values** on the **Save** step (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). With a wrong direction constant, homing moves it up instead of down, and an arm can swing over its top. Then update your copy: [Updating your copy](https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/README.md#updating-your-copy).
+
+**If you run autos for both alliances:** open the Auto Builder's Project settings, Field tab, set **The other alliance's version** to Rotate 180°, save to the project, then build and deploy. Then look at each auto for both alliances. Updating does not change this for you. This season's field repeats by a half turn, but the template shipped `mirrorX`, a mirror from left to right. With it, an auto drawn for red goes to the wrong places for blue. Leave it if you chose No flip. See [Alliance](AUTOS.md#alliance).
 
 - **Lift and arm direction**: the guides say to check it first, and the `homing failed` and `the encoder did not count` messages name the constant.
 - **Limelight without an Auto**: a TeleOp that did not follow an Auto gave the camera a heading that was not the field heading, so the camera pose could be far off, and with fusion on it moved the robot's pose. Now the camera measures the heading from the tags until a pose is set, and again after the reset heading button brings back a lost position sensor.
@@ -20,6 +22,7 @@ Nothing in this version was tried on a real Control Hub or a real robot. It was 
 - **Turret**: the guides say to type its direction, limits, and angles yourself, because Kinetic does not write them.
 - **Match day**: press START only when TELEOP begins (G403).
 - **Unit tests**: they pass when your robot has one intake servo, a dead wheel on a motor's port, other wheel speeds, another Limelight pipeline or claw range, pose fusion on, or autos that only drive, wait, or are still empty.
+- **`DEFAULT_AUTO`**: a unit test now really fails when the project has no auto with that name. The unit tests also fail for two devices with one name when INIT would stop for them.
 - **Vision check** shows the `Localizer` line and a `Hub problem`.
 - **Test day**: step 4.1 has separate lines for three dead wheels, two dead wheels, and a Pinpoint. The intake's encoder step is skipped without an encoder cable.
 - **Next season**: the README names every file to take from FIRST's new SDK, and the update steps now copy `TeamCode/build.gradle`.

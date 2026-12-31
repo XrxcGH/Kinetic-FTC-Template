@@ -259,9 +259,6 @@ public final class HardwareValidation {
     private static void sameName(String a, String b, Map<String, String> names, boolean tank, List<Problem> out) {
         if (!names.get(a).trim().equals(names.get(b).trim())) return; // the SDK ignores spaces around a name too
         if (a.equals("INTAKE_SERVO_LEFT") && b.equals("INTAKE_SERVO_RIGHT")) return;
-        String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
-                + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in the Driver Station "
-                + "configuration.";
         Part pa = partOf(a);
         Part pb = partOf(b);
         boolean stopA = pa == Part.DRIVE || pa == Part.ODOMETRY;
@@ -269,14 +266,18 @@ public final class HardwareValidation {
         // the drive and the dead wheels come first in every pair
         boolean mechanismMotor = (pa == Part.DRIVE || a.startsWith("PAR_") || a.equals("PERP"))
                 && MECHANISM_MOTORS.contains(b);
+        String user = pa == Part.DRIVE ? "drive motor" : "dead wheel";
+        // never say here to rename the mechanism's constant: with a mechanism that is only off, the drive would move it
+        String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
+                + quote(names.get(a)) + ". " + (mechanismMotor ? "Give the " + user + " its" : "Each device needs its")
+                + " own name, in RobotConstants and in the Driver Station configuration.";
         if (stopA && stopB || mechanismMotor) {
             if (tank && (a.startsWith("BACK_") || b.startsWith("BACK_"))) {
                 message += " A tank drive with two motors keeps the default back names and leaves them out of the "
                         + "configuration.";
             }
             if (mechanismMotor) {
-                message += " Turning the mechanism off does not help: the drive or the dead wheel would still use its "
-                        + "motor.";
+                message += " Turning the mechanism off does not help: the " + user + " would still use its motor.";
             }
             out.add(new Problem(Level.ERROR, Part.DRIVE, message));
             return;

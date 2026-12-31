@@ -123,6 +123,15 @@ jobs:
             file: TeamCode/src/main/assets/kinetic/kinetic.project.json
             change: 's/"drivetrain": "mecanum"/"drivetrain": "xdrive"/'
             autos: true
+          - name: autos mirrored left to right
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"allianceFlip": "rotate180"/"allianceFlip": "mirrorX"/'
+          - name: autos for one alliance only
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"allianceFlip": "rotate180"/"allianceFlip": "none"/'
+          - name: a README of its own
+            file: README.md
+            change: '3,$d'
           - name: every device renamed
             change: 's/\(static final String [A-Z_]* = "\)\([a-z][A-Za-z0-9]*\|Webcam 1\)";/\1my \2";/'
           - name: localizer and camera on auto

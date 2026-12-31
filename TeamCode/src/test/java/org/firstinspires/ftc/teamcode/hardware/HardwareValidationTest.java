@@ -722,7 +722,10 @@ public class HardwareValidationTest {
                     for (String motor : MECHANISM_MOTORS) {
                         List<Problem> p = nameProblems(in, drive, names.get(motor));
                         assertStops(p, drive, motor);
-                        assertTrue(p.get(0).message, p.get(0).message.contains("mechanism off does not help"));
+                        assertTrue(p.get(0).message, p.get(0).message.contains("Give the drive motor its own name")
+                                && p.get(0).message.contains("mechanism off does not help: the drive motor"));
+                        // the SDK ignores spaces around a name, so a space in the drive's own name changes nothing
+                        assertStops(nameProblems(in, drive, names.get(motor) + " "), drive, motor);
                     }
                 }
             }
@@ -736,8 +739,12 @@ public class HardwareValidationTest {
                     own[2 * i + 1] = names.get(motor);
                     List<Problem> p = nameProblems(in, own);
                     // nothing reads the encoders of the others, so a dead wheel may use their ports
-                    if (COUNTED_MOTORS.contains(motor)) assertStops(p, pods[i], motor);
-                    else assertTrue(pods[i] + ", " + motor, p.isEmpty());
+                    if (COUNTED_MOTORS.contains(motor)) {
+                        assertStops(p, pods[i], motor);
+                        assertTrue(p.get(0).message, p.get(0).message.contains("Give the dead wheel its own name"));
+                    } else {
+                        assertTrue(pods[i] + ", " + motor, p.isEmpty());
+                    }
                 }
             }
         } finally {

@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.auto.KineticAutoFile;
 import com.kinetic.auto.KineticAutoPlan;
+import com.kinetic.auto.KineticFrames;
 import com.kinetic.auto.KineticPath;
 import com.kinetic.auto.KineticProject;
 import com.kinetic.auto.KineticTrajectory;
@@ -91,6 +92,19 @@ public class AutoFilesTest {
         assertFalse("no season key", raw.containsKey("season"));
         // absent, holonomic follows the drivetrain (true for all but tank), so a tank needs only robot.drivetrain
         assertFalse("no holonomic key", raw.containsKey("holonomic"));
+    }
+
+    /** The 2026-2027 field repeats by a half turn: a mirror would send a red auto to the wrong places for blue. */
+    @Test
+    public void theOtherAlliancesVersionFitsThisSeasonsField() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        // centers of the red and the blue zone, in pedro inches: LOADING ZONE, then GARDEN
+        double[][] zones = {{5.7865, 105.929, 135.5615, 35.419}, {11.919, 1.574, 129.429, 139.774}};
+        for (double[] z : zones) {
+            double[] blue = KineticFrames.flipPoint(project.allianceFlip, "pedro", project.fieldSizeIn, z[0], z[1]);
+            assertEquals(z[2], blue[0], 0.01);
+            assertEquals(z[3], blue[1], 0.01);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ autos
