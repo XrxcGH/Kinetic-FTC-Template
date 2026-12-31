@@ -57,7 +57,7 @@ Before an event, write the values you keep into the code and revert the rest. Va
 
 Each example mechanism (lift, arm, flywheel, turret, intake, and claw) is off until you set its `ENABLED` constant to true. Robot builds only the enabled ones, so an unused example never needs a configured device. Names are in [HARDWARE.md](HARDWARE.md).
 
-> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** (step 4 below), press **Save** (or type the directions that the Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](#homing-the-lift-and-the-arm-move-down-at-start).
+> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** (step 4 below), press **Write the values** on the **Save** step (or type the directions that the Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](#homing-the-lift-and-the-arm-move-down-at-start).
 
 For each mechanism you use:
 
@@ -76,7 +76,7 @@ The hub forgets how high the lift is when the robot restarts. So the first time 
 > **STOP**: homing expects negative power to move down. With a wrong direction constant, the lift or the arm goes **up** at START, and an arm can swing over its top. Passing Check alone does not change your code: Check tests the direction in Kinetic's Devices list, not the one in `RobotConstants.java`. The list starts at FORWARD for every motor, but this template's lift has `RIGHT_DIRECTION` at `REVERSE`. Before the first **TeleOp** or **Auto** START with a lift or an arm turned on, do these in order:
 >
 > 1. Pass **Check** on Kinetic's Mechanisms page: a nudge up must go up.
-> 2. Press **Save**, which writes the directions into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
+> 2. Press **Write the values** on the **Save** step, which writes the directions into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
 > 3. Build and deploy.
 > 4. START.
 >

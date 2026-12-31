@@ -39,7 +39,7 @@ The speed caps are `Drive.TELEOP_DRIVE_SPEED` (1.0) and `Drive.TELEOP_TURN_SPEED
 
 ## Operating
 
-> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Save** (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. If it still goes up at START, press STOP and flip that constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Write the values** on the **Save** step (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. If it still goes up at START, press STOP and flip that constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
 
 | Button | Superstructure state | What the example mechanisms do |
 |---|---|---|
