@@ -57,14 +57,14 @@ Before an event, write the values you keep into the code and revert the rest. Va
 
 Each example mechanism (lift, arm, flywheel, turret, intake, and claw) is off until you set its `ENABLED` constant to true. Robot builds only the enabled ones, so an unused example never needs a configured device. Names are in [HARDWARE.md](HARDWARE.md).
 
-> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** (step 4 below), set the direction constants in `RobotConstants` to what the Devices step shows, then build and deploy. Passing Check alone does not change your code. See [Homing](#homing-the-lift-and-the-arm-move-down-at-start).
+> **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** (step 4 below), press **Save** (or type the directions that the Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](#homing-the-lift-and-the-arm-move-down-at-start).
 
 For each mechanism you use:
 
 1. Set `Mechanisms.<Name>.ENABLED` to true, and set its hardware constants (directions, limit switch, second motor). Check its device names in the configuration.
 2. Measure its geometry (ticks per inch, ticks per degree, travel limits) and type it in. These are marked MEASURE.
 3. Leave room between the soft limits and the end stops: a lift or a turret with a dead encoder rolls on a little before it stops. Do not put an arm goal just past the arm's highest point: the arm can ignore the next goal there, also in an auto.
-4. Open the Mechanisms page in Kinetic. Work down its steps: Devices, Calibrate, Check, Tune, and Save. Calibrate sets the zero and the limits, Check confirms each motor and encoder, Tune finds the gains with the game piece loaded, and Save writes the gains into `RobotConstants.Mechanisms.<Name>`.
+4. Open the Mechanisms page in Kinetic. Work down its steps: Devices, Calibrate, Check, Tune, and Save. Calibrate sets the zero and the limits, Check confirms each motor and encoder, Tune finds the gains with the game piece loaded, and Save writes the gains and the motor directions into `RobotConstants.Mechanisms.<Name>`.
 5. Run the mechanism checks from the Test Day page. [TEST_DAY.md](TEST_DAY.md) has a step for each.
 
 Mechanism gains are in volts, with the motors in `RUN_WITHOUT_ENCODER`. The Mechanisms page needs the robot on blocks, or the mechanism free to move. Keep hands away from it, and have one person ready to press STOP. See [Mechanisms](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/mechanisms.md) for each step.
@@ -76,7 +76,7 @@ The hub forgets how high the lift is when the robot restarts. So the first time 
 > **STOP**: homing expects negative power to move down. With a wrong direction constant, the lift or the arm goes **up** at START, and an arm can swing over its top. Passing Check alone does not change your code: Check tests the direction in Kinetic's Devices list, not the one in `RobotConstants.java`. The list starts at FORWARD for every motor, but this template's lift has `RIGHT_DIRECTION` at `REVERSE`. Before the first **TeleOp** or **Auto** START with a lift or an arm turned on, do these in order:
 >
 > 1. Pass **Check** on Kinetic's Mechanisms page: a nudge up must go up.
-> 2. In `RobotConstants.java`, set the direction constant of every motor of that mechanism to the direction that the Devices step shows: `Mechanisms.Lift.LEFT_DIRECTION` (and `RIGHT_DIRECTION` with a second motor), or `Mechanisms.Arm.DIRECTION`.
+> 2. Press **Save**, which writes the directions into `RobotConstants.java`. Or type them in: set the direction constant of every motor of that mechanism to the direction that the Devices step shows (`Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor, or `Mechanisms.Arm.DIRECTION`).
 > 3. Build and deploy.
 > 4. START.
 >
@@ -236,9 +236,9 @@ In this OpMode a Limelight measures the heading from the tags too (MegaTag1). In
 
 Turn on `Vision.FUSION_ENABLED` only after the camera position is right. With it off, vision never moves the localizer. The Kinetic app shows the fused pose beside the odometry pose, so you can compare them first. When the odometry pose is already right after a full practice match, leave fusion off: each camera frame brings its own error, and a good odometry pose alone is then steadier. After each good frame, fusion writes the whole fused pose to the localizer.
 
-With fusion on and a webcam, the first tag also corrects the heading. A Limelight gets the heading from the odometry, so fusion uses only its position, and only while the robot turns slower than 30 degrees per second. `FUSION_HEADING_STD_DEV_DEG` does nothing with it. The robot must start at the pose its auto says. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
+With fusion on and a webcam, the first tag also corrects the heading. After an Auto, or once a pose is set, a Limelight gets the heading from the odometry, so fusion uses only its position, and only while the robot turns slower than 30 degrees per second. `FUSION_HEADING_STD_DEV_DEG` does nothing with it. The robot must start at the pose its auto says. A driver who started TeleOp without an Auto keeps the forward direction from START. After an Auto, forward follows the corrected field.
 
-**Without an Auto, a Limelight measures the heading itself.** The odometry then counts from where the robot stood, so its heading is not one on the field, and the camera is not told it (MegaTag1, as in Vision check). With only one tag, that heading can be far off. This lasts until a pose is set: the pose that an Auto hands to TeleOp, an auto's start pose, or `robot.setPose()`. A camera pose alone does not end it. With fusion off, the odometry pose still counts from where the robot stood.
+**Without an Auto, a Limelight measures the heading itself.** The odometry then counts from where the robot stood, so its heading is not one on the field, and the camera is not told it (MegaTag1, as in Vision check). With only one tag, that heading can be far off. This lasts until a pose is set: the pose that an Auto hands to TeleOp, an auto's start pose, or `robot.setPose()`. A camera pose alone does not end it. It starts again when you use the reset heading button after the position sensor was lost, because the robot may have turned meanwhile. With fusion on, the measured heading also corrects the robot's pose, so several wrong one-tag pictures in a row can move it several feet until good pictures come. `FUSION_HEADING_STD_DEV_DEG` counts then. With fusion off, the odometry pose still counts from where the robot stood.
 
 ## A tuning loop that works
 

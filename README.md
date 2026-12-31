@@ -135,6 +135,8 @@ Every tunable value has a label, units, and a range, so the Kinetic app can chan
 
 **Remove one for good:** delete its section in `RobotConstants.Mechanisms`, its names in `Hardware`, its class in `subsystems/mechanisms`, its build step in `Robot`, and its lines in `Superstructure`. Then fix what the compiler and the tests point at.
 
+**A missing mechanism file** (`Lift.java`, `Arm.java`): copy it from this template. Do not let Kinetic create it, because Kinetic's copy can be older than this template and then does not compile.
+
 **Add one:** add a section to `RobotConstants.Mechanisms` with an `ENABLED` switch, hardware names in `Hardware`, a class in `subsystems/mechanisms` that reads only `RobotConstants`, a build step in `Robot`, and the states it takes part in in `Superstructure`. The Kinetic Mechanisms page can then tune it and write its gains into your section.
 
 ## Dependencies
@@ -182,7 +184,7 @@ Where the changes of 1.1.1 are:
 | Messages that name the direction constant, and `holdStill()` during homing | `subsystems/mechanisms/` |
 | A Limelight in TeleOp without an Auto | `subsystems/vision/`, `Robot.java`, `opmodes/TeleOpMain.java` |
 | Vision check shows the position sensor | `opmodes/VisionCheck.java` |
-| Two devices with one name stop INIT | `hardware/` |
+| Two devices with one name | `hardware/` and `Robot.java`: take both |
 
 Where the changes of 1.1.0 are:
 

@@ -33,7 +33,7 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 3. Drive
 
-> **STOP** if a lift or an arm is turned on: before step 3.1, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), set every direction constant of that mechanism in `RobotConstants` to what its Devices step shows, then build and deploy. Passing Check alone does not change your code. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+> **STOP** if a lift or an arm is turned on: before step 3.1, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Save** (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
 
 - [ ] **3.1** On blocks: START "TeleOp" and push the left stick forward a little. Every wheel turns forward. Press STOP while they turn: they stop at once
   If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
@@ -54,10 +54,10 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 4. Localizer
 
-- [ ] **4.1** INIT "TeleOp" again. Push the robot forward 24 in by hand, then 24 in to its left, without turning it (slide a tank drive sideways; with `driveEncoders`, a tank drive skips this push). On the Driver Station, x rises to about ____ in, then y rises to about ____ in
+- [ ] **4.1** INIT "TeleOp" again. Push the robot forward 24 in by hand, read x and y, then push it 24 in to its left, without turning it (slide a tank drive sideways; with `driveEncoders`, a tank drive skips this push). On the Driver Station, x rises to about ____ in, then y rises to about ____ in
   If not, with three dead wheels: if the heading changes while you push forward, first check whether the cable or the name of the wheel that rolls sideways (`PERP`) is swapped with the left or the right wheel. If not, flip (`FORWARD` or `REVERSE`) `Localizer.PAR_LEFT_DIRECTION` when the heading rose as you started to push, or `Localizer.PAR_RIGHT_DIRECTION` when it fell. If x reads about -24 and the heading stays near 0, both are wrong: flip both. If y falls in the push to the left, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again.
-  If not, with two dead wheels: if x falls, flip `Localizer.PAR_LEFT_DIRECTION`. If y falls, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again.
-  If not, with a Pinpoint: if x falls, flip `Localizer.PINPOINT_X_DIRECTION`. If y falls, flip `Localizer.PINPOINT_Y_DIRECTION`. After a change, deploy and do 4.1 again.
+  If not, with two dead wheels: if the push forward changes y and x stays near 0, the two wheels' cables or names (`PAR_LEFT` and `PERP`) are swapped: fix that first. If x falls in the push forward, flip `Localizer.PAR_LEFT_DIRECTION`. If y falls in the push to the left, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again.
+  If not, with a Pinpoint: if the push forward changes y and x stays near 0, the two pods' cables are swapped at the Pinpoint: fix that first. If x falls in the push forward, flip `Localizer.PINPOINT_X_DIRECTION`. If y falls in the push to the left, flip `Localizer.PINPOINT_Y_DIRECTION`. After a change, deploy and do 4.1 again.
 - [ ] **4.2** Turn the robot a quarter turn to the left by hand, in about 1 second. The heading rises by about 90 degrees (after 180 it goes on at -180). It rose by ____
   > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With three dead wheels, get 4.1 right first, and after any change do 4.1 and 4.2 again. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With three dead wheels, a heading that falls means that the cables or the names of the left and right wheels (`PAR_LEFT` and `PAR_RIGHT`) are swapped, or that `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN` have the wrong signs (left is positive). If only the number is wrong and 4.1 was right, check `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN`. With three dead wheels, a heading that stays near 0 means that one of `Localizer.PAR_LEFT_DIRECTION` and `Localizer.PAR_RIGHT_DIRECTION` is wrong: see 4.1. With another sensor, check how it is mounted.
 - [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
@@ -93,7 +93,7 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 - [ ] **7.1.1** Every motor and limit switch of **Lift** has the name the code expects (Mechanisms page, Devices)
 - [ ] **7.1.2** The zero and top marks of **Lift** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
 - [ ] **7.1.3** A nudge moves **Lift** the right way, and you and the encoder agree (Mechanisms page, Check)
-  > **STOP**: passing Check alone does not change your code. Before the first START with the lift turned on: pass Check (a nudge up must go up), set `Mechanisms.Lift.LEFT_DIRECTION` (and `RIGHT_DIRECTION` with a second motor) to what the Devices step shows, then build and deploy. If it still goes up at START, press STOP and flip that constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+  > **STOP**: passing Check alone does not change your code. Before the first START with the lift turned on: pass Check (a nudge up must go up), press Save (or type what the Devices step shows into `Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor), then build and deploy. If it still goes up at START, press STOP and flip that constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
 - [ ] **7.1.4** Run the mechanism checks for **Lift** from the Mechanism checks card: ____ passed, ____ failed
   On the card, pick this step and press Add to the step: the report and the gains are kept with it.
   > **STOP** if a check fails. Fix what its message says, then run the checks again.
@@ -105,7 +105,7 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 - [ ] **7.2.1** The motor and limit switch of **Arm** have the names the code expects (Mechanisms page, Devices)
 - [ ] **7.2.2** The zero, top, and horizontal marks of **Arm** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
 - [ ] **7.2.3** A nudge moves **Arm** the right way, and you and the encoder agree (Mechanisms page, Check)
-  > **STOP**: passing Check alone does not change your code. Before the first START with the arm turned on: pass Check (a nudge up must go up), set `Mechanisms.Arm.DIRECTION` to what the Devices step shows, then build and deploy. If it still goes up at START, press STOP and flip that constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+  > **STOP**: passing Check alone does not change your code. Before the first START with the arm turned on: pass Check (a nudge up must go up), press Save (or type what the Devices step shows into `Mechanisms.Arm.DIRECTION`), then build and deploy. If it still goes up at START, press STOP and flip that constant. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
 - [ ] **7.2.4** Run the mechanism checks for **Arm** from the Mechanism checks card: ____ passed, ____ failed
   On the card, pick this step and press Add to the step: the report and the gains are kept with it.
   > **STOP** if a check fails. Fix what its message says, then run the checks again.

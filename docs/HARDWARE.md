@@ -35,7 +35,7 @@ To rename a device, change either side: the name in the configuration, or the st
 | `CLAW` | `claw` | Claw servo | `Mechanisms.Claw.ENABLED` is true. |
 | `LED` | `led` | Indicator light on a servo port | Optional. Without it the light stays off and the robot runs. |
 
-A device that no enabled part uses does not have to be in the configuration. A dead-wheel encoder is read through a motor port: name the port after the encoder, or name the motor on that port.
+For an intake with one servo, give `INTAKE_SERVO_LEFT` and `INTAKE_SERVO_RIGHT` the same name. `Mechanisms.Intake.RIGHT_SERVO_DIRECTION` then sets which way it turns. A device that no enabled part uses does not have to be in the configuration. A dead-wheel encoder is read through a motor port: name the port after the encoder, or name the motor on that port.
 
 ## Mecanum wheels
 
