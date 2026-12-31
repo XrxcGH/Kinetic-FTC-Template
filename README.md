@@ -8,7 +8,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 
 **New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes three to four hours from nothing to a robot that drives and runs an auto.
 
-**Which copy to use:** Kinetic's **New project…** gives you the copy that fits your Kinetic app. By hand, press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
+**Which copy to use:** with Kinetic 1.9.40 or newer, **New project…** gives you the copy that fits your Kinetic app. An older Kinetic makes version 1.0.0: update Kinetic first, or press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
 
 ## Contents
 

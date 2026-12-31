@@ -226,6 +226,8 @@ None of this was tried on a real robot. Test it on yours, with the mechanism low
 
 Turn on `Vision.ENABLED`, pick `Vision.BACKEND`, and measure the camera's position on the robot (`Vision.CAMERA_*`). The Vision page has a camera pose helper.
 
+**A webcam gives no robot pose on this season's field.** The FTC SDK 12.0.0 has no field position for the season's tags. The webcam sees them and measures the way to them, but `Vision pose` stays `none`, and fusion changes nothing. The steps below then work only with tags that have a field position in the SDK. A Limelight takes the positions from the field map that you load onto it.
+
 To check it, run the **Vision check** OpMode where the camera sees two tags. With only one tag, the measured heading can be far off:
 
 1. Measure where the robot stands on the field, and compare it with the `Vision pose` line. They should agree within an inch or two, and the heading within a few degrees.

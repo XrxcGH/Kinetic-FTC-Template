@@ -79,7 +79,8 @@ public class VisionCheck extends OpMode {
         telemetry.addData("Camera", vision.backend() + ", " + vision.status());
         telemetry.addData("Tags seen", tags(in));
         telemetry.addData("Vision pose", pose ? pose(seen[0], seen[1], seen[2]) + " (" + in.poseTagCount + " tags)"
-                : "none");
+                : in.valid && Vision.WEBCAM.equals(vision.backend())
+                        ? "none: the FTC SDK does not say where these tags are on the field" : "none");
         KineticPoseEstimator estimator = vision.estimator();
         if (estimator != null) telemetry.addData("Fused pose", pose(estimator.x(), estimator.y(), estimator.heading()));
         if (!robot.hubProblem().isEmpty()) telemetry.addData("Hub problem", robot.hubProblem());
@@ -96,13 +97,13 @@ public class VisionCheck extends OpMode {
         telemetry.addLine(ROBOT_CHECK);
     }
 
-    /** The tag ids in view, for example "3 tags: 12, 14, 15", or "none". */
+    /** The tag ids in view, for example "3 tags: 12, 14, 15", or "none". A group of tags counts as one and has no id. */
     static String tags(VisionIO.Inputs in) {
-        if (!in.valid || in.tagIdCount <= 0) return "none";
+        if (!in.valid || in.tagCount <= 0) return "none";
         StringBuilder b = new StringBuilder();
-        b.append(in.tagCount).append(in.tagCount == 1 ? " tag: " : " tags: ");
+        b.append(in.tagCount).append(in.tagCount == 1 ? " tag" : " tags");
         for (int i = 0; i < in.tagIdCount; i++) {
-            if (i > 0) b.append(", ");
+            b.append(i == 0 ? ": " : ", ");
             b.append(in.tagIds[i]);
         }
         return b.toString();

@@ -79,8 +79,8 @@ Skip this section when `Vision.ENABLED` is false.
 
 - [ ] **6.1** Run "Vision check". The camera line reads OK, or NO_TAGS while no tag is in view: ____
   If it stays at OTHER_PIPELINE: `Vision.PIPELINE` is not the number of a pipeline on the Limelight.
-- [ ] **6.2** Point the camera at a tag. Tags seen lists its id: ____
-- [ ] **6.3** The vision pose matches the robot's place on the field, measured with a tape: ____ in off
+- [ ] **6.2** Point the camera at a tag. Tags seen counts it, with its id when it has one of its own: ____
+- [ ] **6.3** Skip this step with a webcam: this season's tags give it no pose ([Vision](TUNING.md#vision)). The vision pose matches the robot's place on the field, measured with a tape: ____ in off
   Then press A on gamepad 1 and push the robot 2 ft by hand. The odometry pose and the vision pose still agree within ____ in.
 - [ ] **6.4** Pose fusion is on only when the camera position was measured (`Vision.FUSION_ENABLED`)
 

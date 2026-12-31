@@ -10,6 +10,9 @@ Nothing in this version was tried on a real Control Hub or a real robot. It was 
 - **Limelight without an Auto**: a TeleOp that did not follow an Auto gave the camera a heading that was not the field heading, so the camera pose could be far off, and with fusion on it moved the robot's pose. Now the camera measures the heading from the tags until a pose is set, and again after the reset heading button brings back a lost position sensor.
 - **`holdStill()` during homing**: a later command could take the place where the lift or arm stood as zero, or fail homing at once. Now homing starts again.
 - **Two devices with one name**: two constants in `RobotConstants.Hardware` that your robot uses and that hold the same name are now reported, both by name. INIT stops when both belong to the drive or the position sensor. Otherwise the mechanism, the light, or the camera stays off, and the robot drives. A one-servo intake may give both servo constants one name.
+- **A tank drive with two motors**: when its lift or another part uses the names of both back motors, INIT now stops. The drive took those motors as its own and would have moved them with the drive stick.
+- **A webcam and this season's tags**: the guides and **Vision check** now say that a webcam gives no robot pose, because the FTC SDK has no field position for these tags.
+- **Unit tests**: they pass when your robot has one intake servo, a dead wheel on a motor's port, pose fusion on, or autos that only drive, wait, or are still empty.
 - **Vision check** shows the `Localizer` line and a `Hub problem`.
 - **Test day**: step 4.1 has separate lines for three dead wheels, two dead wheels, and a Pinpoint. The intake's encoder step is skipped without an encoder cable.
 - **Next season**: the README names every file to take from FIRST's new SDK, and the update steps now copy `TeamCode/build.gradle`.

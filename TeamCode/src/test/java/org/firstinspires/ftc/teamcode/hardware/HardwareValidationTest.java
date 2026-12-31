@@ -570,6 +570,24 @@ public class HardwareValidationTest {
         assertEquals(1, nameProblems(in, "LIFT_LEFT", FRONT_LEFT).size());
     }
 
+    /** A two-motor tank whose lift motors have the back names: the drive would take them as its own, so INIT stops. */
+    @Test
+    public void aTankBackMotorThatIsAlsoALiftMotorStopsInit() {
+        HardwareSelection.Inputs in = plain();
+        in.drivetrain = "tank";
+        in.liftEnabled = true;
+        Map<String, String> names = HardwareValidation.hardwareNames();
+        names.put("LIFT_LEFT", BACK_LEFT);
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
+        List<Problem> p = new ArrayList<Problem>();
+        for (Problem x : HardwareValidation.check(HardwareSelection.resolve(in, inv), inv, names)) {
+            if (x.message.contains("RobotConstants.Hardware.LIFT_LEFT are both")) p.add(x);
+        }
+        assertEquals(1, p.size());
+        assertTrue(p.get(0).stopsInit());
+        assertTrue(p.get(0).message, p.get(0).message.contains("leaves them out of the configuration"));
+    }
+
     /** A dead wheel may be plugged into the encoder port of a motor whose encoder nothing reads. */
     @Test
     public void aDeadWheelMayShareADriveMotorPortButNotALiftPort() {

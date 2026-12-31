@@ -26,6 +26,8 @@ Install Kinetic from its [latest release](https://github.com/XrxcGH/Kinetic-Dash
 
 ## 2. Make your project
 
+You need Kinetic 1.9.40 or newer for this step (**Help**, then **About Kinetic** shows yours). An older one makes a project from version 1.0.0 of this template, without its safety fixes. If you cannot update, make the project by hand, as described below.
+
 In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name (use plain letters, digits, `-`, and `_`), your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
 
 On Windows, the whole path of the project folder must have only plain English letters: a folder like `Équipe` or a Windows user name with an accent makes the build stop with "Your project path contains non-ASCII characters". Use a short folder such as `C:\FTC` then.
@@ -67,7 +69,7 @@ Open `RobotConstants.java`. Each line below is one choice, and the numbers that 
 Two choices are not in `RobotConstants`:
 
 - **The drivetrain.** The shipped drivetrain is mecanum. For a tank drive or an X-drive, open the Auto Builder, then Project settings, then the Robot tab, and change the drivetrain **Type**. That one setting writes `robot.drivetrain` and `holonomic` together in `kinetic.project.json`, which both the robot and the app read. By hand, set `robot.drivetrain` to `tank` in that file, and if it has a top-level `holonomic` line, set it to `false`. A tank drive needs only `frontLeft` and `frontRight` (and `backLeft` and `backRight` together, if it has four motors). An X-drive drives in TeleOp only: its autos plan as a mecanum drive.
-- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam`, `limelight`, or [`auto`](HARDWARE.md#auto).
+- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam`, `limelight`, or [`auto`](HARDWARE.md#auto). A webcam cannot measure where the robot is on this season's field: see [Vision](TUNING.md#vision).
 
 Motor and encoder directions are checked later, by the Drive Tuning directions test in step 9.
 

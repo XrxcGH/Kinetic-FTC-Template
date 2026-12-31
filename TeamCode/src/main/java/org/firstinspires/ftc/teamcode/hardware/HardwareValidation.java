@@ -188,7 +188,8 @@ public final class HardwareValidation {
 
     /**
      * Two devices of this robot with one name would be one device that does two jobs. When both are of the drive or the
-     * odometry, INIT stops. Otherwise the mechanism, the light, or the camera is left off, so the rest still runs. Only
+     * odometry, INIT stops, and also when a tank's back motor shares its name with something else: the code cannot know
+     * whose motor that is. Otherwise the mechanism, the light, or the camera is left off, so the rest still runs. Only
      * the devices that this robot uses count. A dead wheel may share the name of a motor whose own encoder nothing
      * reads, and a one-servo intake gives both servo constants one name.
      */
@@ -197,9 +198,9 @@ public final class HardwareValidation {
         List<String> used = new ArrayList<String>();
         List<String> pods = new ArrayList<String>();
         Collections.addAll(used, "FRONT_LEFT", "FRONT_RIGHT");
+        boolean tank = s.drivetrain().value == HardwareSelection.Drivetrain.TANK;
         // a tank drive has back motors only when both are configured
-        if (s.drivetrain().value != HardwareSelection.Drivetrain.TANK
-                || inv.hasMotor(names.get("BACK_LEFT")) && inv.hasMotor(names.get("BACK_RIGHT"))) {
+        if (!tank || inv.hasMotor(names.get("BACK_LEFT")) && inv.hasMotor(names.get("BACK_RIGHT"))) {
             Collections.addAll(used, "BACK_LEFT", "BACK_RIGHT");
         }
         HardwareSelection.Odometry odometry = s.odometry().value;
@@ -239,15 +240,15 @@ public final class HardwareValidation {
         if (RobotConstants.Mechanisms.Claw.ENABLED) used.add("CLAW");
         used.addAll(counted);
         for (int i = 0; i < used.size(); i++) {
-            for (int j = i + 1; j < used.size(); j++) sameName(used.get(i), used.get(j), names, out);
+            for (int j = i + 1; j < used.size(); j++) sameName(used.get(i), used.get(j), names, tank, out);
         }
         for (int i = 0; i < pods.size(); i++) {
-            for (int j = i + 1; j < pods.size(); j++) sameName(pods.get(i), pods.get(j), names, out);
-            for (String motor : counted) sameName(pods.get(i), motor, names, out);
+            for (int j = i + 1; j < pods.size(); j++) sameName(pods.get(i), pods.get(j), names, tank, out);
+            for (String motor : counted) sameName(pods.get(i), motor, names, tank, out);
         }
     }
 
-    private static void sameName(String a, String b, Map<String, String> names, List<Problem> out) {
+    private static void sameName(String a, String b, Map<String, String> names, boolean tank, List<Problem> out) {
         if (!names.get(a).equals(names.get(b))) return;
         if (a.equals("INTAKE_SERVO_LEFT") && b.equals("INTAKE_SERVO_RIGHT")) return;
         String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
@@ -257,8 +258,9 @@ public final class HardwareValidation {
         Part pb = partOf(b);
         boolean stopA = pa == Part.DRIVE || pa == Part.ODOMETRY;
         boolean stopB = pb == Part.DRIVE || pb == Part.ODOMETRY;
-        if (stopA && stopB) {
-            if (b.startsWith("BACK_")) {
+        boolean tankBack = tank && (a.startsWith("BACK_") || b.startsWith("BACK_"));
+        if (stopA && stopB || tankBack) {
+            if (b.startsWith("BACK_") || tankBack) {
                 message += " A tank drive with two motors keeps the default back names and leaves them out of the "
                         + "configuration.";
             }

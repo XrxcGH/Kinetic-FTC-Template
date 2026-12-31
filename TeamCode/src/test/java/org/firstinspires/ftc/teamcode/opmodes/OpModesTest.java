@@ -175,6 +175,10 @@ public class OpModesTest {
         VisionIO.Inputs in = new VisionIO.Inputs();
         assertEquals("none", VisionCheck.tags(in));
         in.valid = true;
+        in.tagCount = 1; // a group of tags: no id
+        assertEquals("1 tag", VisionCheck.tags(in));
+        in.tagCount = 0;
+        in.valid = true;
         in.addTag(12);
         assertEquals("1 tag: 12", VisionCheck.tags(in));
         in.addTag(14);
