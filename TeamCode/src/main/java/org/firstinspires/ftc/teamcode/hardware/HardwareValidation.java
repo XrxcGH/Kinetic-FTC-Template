@@ -268,22 +268,23 @@ public final class HardwareValidation {
                 && MECHANISM_MOTORS.contains(b);
         boolean tankBack = tank && (a.startsWith("BACK_") || b.startsWith("BACK_"));
         String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
-                + quote(names.get(a)) + ". ";
+                + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in the Driver Station "
+                + "configuration.";
         if (mechanismMotor) {
             // the port decides which constant is wrong: renaming only the mechanism's could let the drive move it
             if (tankBack) {
-                message += "With only two drive motors, keep the back names and give the mechanism's motor another name, "
-                        + "in " + b + " and in the Driver Station configuration. With four: ";
+                message += " With only two drive motors, keep the back names and give the mechanism's motor another "
+                        + "name. With four, do this:";
             }
-            message += "In the Driver Station configuration, look what is plugged into the port with this name. "
-                    + (pa == Part.DRIVE
-                    ? "If it is the drive motor, correct " + b + ". If it is the mechanism's motor, correct " + a
-                    + ". Turning the mechanism off does not help: the drive motor would still use its motor."
-                    : "If only the dead wheel is, correct " + b + ". If the mechanism's motor is, plug the dead wheel into "
-                    + "another port and correct " + a + ". Turning the mechanism off does not help: the dead wheel would "
-                    + "still use its port.");
-        } else {
-            message += "Each device needs its own name, in RobotConstants and in the Driver Station configuration.";
+            message += " Look in the configuration what is plugged into the port with this name. ";
+            if (pa == Part.DRIVE) {
+                message += "If it is the drive motor, correct " + b + ". If it is the mechanism's motor, correct " + a
+                        + ". Turning the mechanism off does not help: the drive motor would still use its motor.";
+            } else {
+                message += "If only the dead wheel is, correct " + b + ". If the mechanism's motor is, plug the dead "
+                        + "wheel into another port and correct " + a + ". Turning the mechanism off does not help: the "
+                        + "dead wheel would still use its port.";
+            }
         }
         if (stopA && stopB || mechanismMotor) {
             if (tankBack && !mechanismMotor) {

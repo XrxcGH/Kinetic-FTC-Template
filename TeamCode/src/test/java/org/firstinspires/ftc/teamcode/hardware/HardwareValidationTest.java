@@ -669,8 +669,9 @@ public class HardwareValidationTest {
         }
         assertEquals(1, p.size());
         assertTrue(p.get(0).stopsInit());
-        assertTrue(p.get(0).message, p.get(0).message.contains("With only two drive motors, keep the back names and give the"
-                + " mechanism's motor another name, in LIFT_LEFT and in the Driver Station configuration. With four: "));
+        assertTrue(p.get(0).message, p.get(0).message.contains("Each device needs its own name, in"
+                + " RobotConstants and in the Driver Station configuration. With only two drive motors, keep the back"
+                + " names and give the mechanism's motor another name. With four, do this: Look in"));
     }
 
     /** A dead wheel may be plugged into the encoder port of a motor whose encoder nothing reads. */
