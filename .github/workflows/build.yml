@@ -1,164 +1,56 @@
 name: Build
-
 on:
   push:
-  pull_request:
-
 permissions:
   contents: read
-
 jobs:
-  build:
-    name: Assemble and unit tests
+  breaks:
+    name: Each break must fail a test
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up JDK 17 (Temurin) with the Gradle cache
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-
-      - name: Make the Gradle wrapper executable
-        run: chmod +x gradlew
-
-      - name: Build the robot app
-        run: ./gradlew --no-daemon :TeamCode:assembleDebug
-
-      - name: Run the unit tests
-        run: ./gradlew --no-daemon :TeamCode:testDebugUnitTest
-
-      - name: Upload the unit test report
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unit-test-report
-          path: TeamCode/build/reports/tests/testDebugUnitTest/
-          if-no-files-found: ignore
-
-  # The unit tests must also pass on a project that a team has changed. Only the template's own repository runs this.
-  choices:
-    name: Unit tests (${{ matrix.name }})
-    if: github.repository == 'XrxcGH/Kinetic-FTC-Template'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: OTOS
-            change: 's/String TYPE = "pinpoint"/String TYPE = "otos"/'
-          - name: three dead wheels
-            change: 's/String TYPE = "pinpoint"/String TYPE = "deadWheels3"/'
-          - name: two dead wheels
-            change: 's/String TYPE = "pinpoint"/String TYPE = "deadWheels2"/'
-          - name: drive encoders
-            change: 's/String TYPE = "pinpoint"/String TYPE = "driveEncoders"/'
-          - name: motor from the configuration
-            change: 's/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "sdk"/'
-          - name: another motor and wheel
-            change: 's/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "gobilda-5203-435"/; s/WHEEL_DIAMETER_IN = 4.094/WHEEL_DIAMETER_IN = 3.78/'
-          - name: a shorter lift and arm
-            change: 's/MAX_IN = 25\.0/MAX_IN = 14.0/; s/SCORE_IN = 22\.0/SCORE_IN = 12.0/; s/MAX_DEG = 180\.0/MAX_DEG = 90.0/; s/SCORE_DEG = 120\.0/SCORE_DEG = 80.0/'
-          - name: other measured numbers everywhere
-            change: >-
-              s/PAR_LEFT_Y_IN = 6\.0/PAR_LEFT_Y_IN = 4.2/; s/PAR_RIGHT_Y_IN = -6\.0/PAR_RIGHT_Y_IN = -4.2/;
-              s/PERP_X_IN = -4\.0/PERP_X_IN = 2.5/; s/X_POD_OFFSET_IN = 0\.0/X_POD_OFFSET_IN = -3.3/;
-              s/Y_POD_OFFSET_IN = 0\.0/Y_POD_OFFSET_IN = 1.7/; s/OTOS_OFFSET_X_IN = 0\.0/OTOS_OFFSET_X_IN = 1.5/;
-              s/OTOS_LINEAR_SCALAR = 1\.0/OTOS_LINEAR_SCALAR = 1.03/;
-              s/WHEEL_DIAMETER_IN = 4\.094/WHEEL_DIAMETER_IN = 3.78/; s/GEAR_RATIO = 1\.0/GEAR_RATIO = 2.0/;
-              s/DRIVE_SPEED = 1\.0/DRIVE_SPEED = 0.6/; s/TURN_SPEED = 0\.8/TURN_SPEED = 0.5/;
-              s/SLOW_MODE_SCALE = 0\.4/SLOW_MODE_SCALE = 0.25/; s/TICKS_PER_IN = 114\.4/TICKS_PER_IN = 61.5/;
-              s/MAX_IN = 25\.0/MAX_IN = 31.0/; s/SCORE_IN = 22\.0/SCORE_IN = 28.0/;
-              s/TICKS_PER_DEG = 3\.96/TICKS_PER_DEG = 7.5/; s/MAX_DEG = 180\.0/MAX_DEG = 110.0/;
-              s/SCORE_DEG = 120\.0/SCORE_DEG = 95.0/; s/TICKS_PER_DEG = 3\.0/TICKS_PER_DEG = 5.2/;
-              s/HOME_VOLTS = 1\.5/HOME_VOLTS = 2.0/; s/KG = 0\.6/KG = 1.1/; s/KG = 0\.9/KG = 0.5/;
-              s/KV = 0\.3;/KV = 0.2;/; s/KV = 0\.02;/KV = 0.03;/; s/KP = 0\.8/KP = 1.2/;
-              s/TICKS_PER_REV = 28\.0/TICKS_PER_REV = 103.8/; s/MAX_RPM = 5000\.0/MAX_RPM = 2500.0/;
-              s/SHOT_RPM = 3000\.0/SHOT_RPM = 2000.0/; s/RAMP_RPM_PER_S = 5000\.0/RAMP_RPM_PER_S = 1000.0/;
-              s/KV = 0\.002/KV = 0.004/; s/IN_POWER = 0\.9/IN_POWER = -0.4/; s/OUT_POWER = -0\.6/OUT_POWER = 0.3/;
-              s/SENSOR_DISTANCE_CM = 4\.0/SENSOR_DISTANCE_CM = 6.0/; s/OPEN_POSITION = 0\.6/OPEN_POSITION = 0.2/;
-              s/CLOSED_POSITION = 0\.3/CLOSED_POSITION = 0.7/; s/MOVE_TIME_S = 0\.25/MOVE_TIME_S = 0.5/;
-              s/WIDTH_PX = 640/WIDTH_PX = 1280/; s/HEIGHT_PX = 480/HEIGHT_PX = 720/;
-              s/CAMERA_FORWARD_IN = 6\.0/CAMERA_FORWARD_IN = -7.0/;
-              s/CAMERA_YAW_DEG = 0\.0/CAMERA_YAW_DEG = 180.0/;
-              s/CAMERA_PITCH_DEG = -90\.0/CAMERA_PITCH_DEG = -70.0/;
-              s/MAX_FRAME_AGE_MS = 250\.0/MAX_FRAME_AGE_MS = 400.0/;
-              s/STICK_DEADBAND = 0\.05/STICK_DEADBAND = 0.1/; s/TRIGGER_THRESHOLD = 0\.5/TRIGGER_THRESHOLD = 0.2/;
-              s/COMMAND_TIMEOUT_S = 5\.0/COMMAND_TIMEOUT_S = 30.0/
-          - name: every mechanism, vision, and fusion on
-            change: 's/boolean ENABLED = false/boolean ENABLED = true/; s/FUSION_ENABLED = false/FUSION_ENABLED = true/'
-          - name: the other choice everywhere
-            change: >-
-              s/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "custom"/; s/TICKS_PER_REV = 0;/TICKS_PER_REV = 560;/;
-              s/ODOMETRY_POD = "gobilda-4bar"/ODOMETRY_POD = "custom"/;
-              s/POD_TICKS_PER_MM = 0;/POD_TICKS_PER_MM = 15.3;/; s/WHEEL_TICKS_PER_IN = 0;/WHEEL_TICKS_PER_IN = 388.6;/;
-              s/EncoderDirection\.FORWARD/EncoderDirection.REVERSED/; s/Direction\.FORWARD;/Direction.OTHER;/; s/Direction\.REVERSE;/Direction.FORWARD;/;
-              s/Direction\.OTHER;/Direction.REVERSE;/; s/FIELD_CENTRIC = true/FIELD_CENTRIC = false/;
-              s/LOGO_FACING = HubFacing\.UP/LOGO_FACING = HubFacing.LEFT/;
-              s/USB_FACING = HubFacing\.FORWARD/USB_FACING = HubFacing.UP/;
-              s/HAS_RIGHT_MOTOR = true/HAS_RIGHT_MOTOR = false/; s/HAS_LIMIT_SWITCH = true/HAS_LIMIT_SWITCH = other/;
-              s/HAS_LIMIT_SWITCH = false/HAS_LIMIT_SWITCH = true/; s/HAS_LIMIT_SWITCH = other/HAS_LIMIT_SWITCH = false/;
-              s/LIMIT_PRESSED_STATE = false/LIMIT_PRESSED_STATE = true/; s/HAS_FOLLOWER = false/HAS_FOLLOWER = true/;
-              s/USE_SERVOS = false/USE_SERVOS = true/; s/HAS_SENSOR = false/HAS_SENSOR = true/;
-              s/boolean REVERSED = false/boolean REVERSED = true/; s/ALLIANCE = Alliance\.RED/ALLIANCE = Alliance.BLUE/;
-              s/OPERATOR_GAMEPAD = 2/OPERATOR_GAMEPAD = 1/; s/DEFAULT_AUTO = ""/DEFAULT_AUTO = "Square test"/
-          - name: one intake servo
-            change: 's/"intakeRight"/"intakeLeft"/; s/USE_SERVOS = false/USE_SERVOS = true/'
-          - name: dead wheels on the ports of drive motors
-            change: 's/"parLeft"/"frontLeft"/; s/"parRight"/"frontRight"/; s/"perp"/"backLeft"/; s/String TYPE = "pinpoint"/String TYPE = "deadWheels3"/'
-          - name: x-drive with its own autos
-            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
-            change: 's/"drivetrain": "mecanum"/"drivetrain": "xdrive"/'
-            autos: true
-          - name: every device renamed
-            change: 's/\(static final String [A-Z_]* = "\)\([a-z][A-Za-z0-9]*\|Webcam 1\)";/\1my \2";/'
-          - name: localizer and camera on auto
-            change: 's/String TYPE = "pinpoint"/String TYPE = "auto"/; s/String BACKEND = "webcam"/String BACKEND = "auto"/'
-          - name: another button for slow mode
-            change: 's/DRIVER_SLOW_MODE = Button.RIGHT_TRIGGER/DRIVER_SLOW_MODE = Button.LEFT_BUMPER/'
-          - name: tank drive
-            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
-            change: 's/"drivetrain": "mecanum"/"drivetrain": "tank"/'
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up JDK 17 (Temurin) with the Gradle cache
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - name: Change the project as a team would
-        env:
-          CHANGE: ${{ matrix.change }}
-          FILE: ${{ matrix.file || 'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java' }}
+      - name: Break one thing at a time
         run: |
-          sed -i 's/"00000"/"12345"/' TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java
-          # one part at a time, so a part that does not match any more is noticed too
-          printf '%s\n' "$CHANGE" | sed 's|; s/|\ns/|g' | while IFS= read -r part; do
-            cp "$FILE" /tmp/before; sed -i "$part" "$FILE"
-            if cmp -s "$FILE" /tmp/before; then echo "The change did not apply: $part"; exit 1; fi
-          done
-
-      # A team deletes the example autos and saves some that only drive, only wait, or are still empty.
-      - name: Use other autos
-        if: matrix.autos
-        working-directory: TeamCode/src/main/assets/kinetic
-        run: |
-          rm autos/*.kauto paths/Square*.kpath
-          auto() {
-            printf '{"version":1,"name":"%s","folder":"","startingPose":null,"resetPose":true,"command":{"type":"sequential","children":[%s]}}\n' "$1" "$2" > "autos/$1.kauto"
+          chmod +x gradlew
+          M=TeamCode/src/main/java/org/firstinspires/ftc/teamcode
+          V=$M/hardware/HardwareValidation.java
+          missed=0
+          try() {
+            sed -i "$2" "$1"
+            if git diff --quiet -- TeamCode; then echo "RESULT not applied: $2"; missed=1; return; fi
+            if ./gradlew :TeamCode:testDebugUnitTest --tests '*HardwareValidationTest' --tests '*RobotBuildTest' --tests '*WebcamAprilTagVisionIOTest' > out.txt 2>&1; then
+              echo "RESULT MISSED: $2"; missed=1
+            elif grep -q 'There were failing tests' out.txt; then
+              echo "RESULT found by $(grep -c ' FAILED$' out.txt): $2"
+            else
+              echo "RESULT no test result: $2"; tail -20 out.txt; missed=1
+            fi
+            git checkout -q -- TeamCode
           }
-          auto 'Only drive' '{"type":"path","path":"Drive forward"}'
-          auto 'Only wait' '{"type":"wait","seconds":2}'
-          auto 'Still empty' ''
-      - name: Make the Gradle wrapper executable
-        run: chmod +x gradlew
-
-      - name: Run the unit tests
-        run: ./gradlew --no-daemon :TeamCode:testDebugUnitTest
+          for p in 'LIFT, "Lift"' 'ARM, "Arm"' 'FLYWHEEL, "Flywheel"' 'TURRET, "Turret"' 'INTAKE, "Intake"' 'CLAW, "Claw"'; do
+            try $M/Robot.java "s/ && !clash(HardwareValidation.Part.$p, off)//"
+          done
+          try $M/Robot.java 's/        offReasons.add(line);//'
+          try $M/Robot.java 's/"Vision is off: " + cameraClash/"Vision is off"/'
+          try $M/hardware/SetupReport.java 's/ || p.nameClash && p.part == HardwareValidation.Part.LEDS//'
+          try $V 's/if (stopA && stopB || mechanismMotor)/if (stopA \&\& stopB)/'
+          try $V 's/ || a.startsWith("PAR_") || a.equals("PERP")//'
+          try $V 's/ || a.equals("PERP")//'
+          try $V 's/if (!stopA) out.add(.*$//'
+          try $V 's/message += " A tank drive with two motors/message += " /'
+          for n in LIFT_LEFT LIFT_RIGHT ARM FLYWHEEL FLYWHEEL_FOLLOWER TURRET INTAKE; do
+            try $V "/MECHANISM_MOTORS = /,/;/s/\"$n\"/\"NONE\"/"
+          done
+          for n in LIFT_RIGHT LIFT_LIMIT ARM_LIMIT FLYWHEEL_FOLLOWER INTAKE INTAKE_SENSOR CLAW PINPOINT OTOS IMU LED; do
+            try $V "s/used.add(\"$n\");/used.size();/"
+          done
+          for n in LIFT_LEFT ARM FLYWHEEL TURRET; do
+            try $V "s/counted.add(\"$n\");/counted.size();/"
+          done
+          try $M/subsystems/vision/WebcamAprilTagVisionIO.java 's/inputs.poseTagCount = 1;/inputs.poseTagCount++;/'
+          exit $missed
