@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.FakeHardwareMap;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.junit.After;
 import org.junit.Before;
@@ -581,11 +582,12 @@ public class SilentHubTest {
 
     /**
      * TeleOp starts with a raised mechanism and a silent hub, and an error stops everything before the first reading: its
-     * place is not known, so nothing may drive it to 0 when the hub answers with the old count.
+     * place is not known, so nothing may drive it to 0 when the hub answers with the old count. A turret that is built
+     * now stays off, so it has its own test.
      */
     @Test
     public void holdStillBeforeTheFirstReadingMovesNothing() {
-        for (int which = 0; which < NAMES.length; which++) {
+        for (int which = 0; which < 4; which++) {
             Part auto = build(which);
             run(auto, 1);
             auto.go(true);
@@ -595,25 +597,46 @@ public class SilentHubTest {
             rig.show();
             hub.read();
             Lift lift = which < 2 ? new Lift(hardware.map) : null;
-            Arm arm = which == 2 || which == 3 ? new Arm(hardware.map) : null;
-            Turret turret = which == 4 ? new Turret(hardware.map) : null;
+            Arm arm = which < 2 ? null : new Arm(hardware.map);
             for (int i = 0; i < 100; i++) {
                 if (i == 3) {
                     if (lift != null) lift.holdStill();
-                    else if (arm != null) arm.holdStill();
-                    else turret.holdStill();
+                    else arm.holdStill();
                 }
                 rig.silent = i < 5; // less than 0.1 seconds, and the count is the old one: zero is still right
                 rig.show();
                 clock.advance(DT);
                 hub.read();
                 if (lift != null) lift.update();
-                else if (arm != null) arm.update();
-                else turret.update();
+                else arm.update();
                 assertEquals(NAMES[which] + ", loop " + i, 0, rig.motor.power, 0);
                 rig.step(DT);
             }
         }
+    }
+
+    /** The same with a turret that was built while the hub still answered, and the way that the auto calls it. */
+    @Test
+    public void holdStillBeforeTheFirstReadingLeavesATurnedTurretAlone() {
+        Part auto = build(4);
+        run(auto, 1);
+        auto.go(true);
+        run(auto, 5);
+        assertTrue("it is turned", rig.position > 20);
+        Turret turret = new Turret(hardware.map);
+        assertNull(turret.problem());
+        Superstructure superstructure = new Superstructure(null, null, null, turret, null, null);
+        for (int i = 0; i < 100; i++) {
+            if (i == 3) superstructure.holdStill();
+            rig.silent = i < 5;
+            rig.show();
+            clock.advance(DT);
+            hub.read();
+            turret.update();
+            assertEquals("loop " + i, 0, rig.motor.power, 0);
+            rig.step(DT);
+        }
+        assertNull(turret.problem());
     }
 
     @Test

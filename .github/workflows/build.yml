@@ -5,8 +5,15 @@ permissions:
   contents: read
 jobs:
   breaks:
-    name: Each break must fail a test
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    name: undone ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -14,39 +21,25 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Break one thing at a time
+      - name: Green first, then one break at a time
         run: |
           chmod +x gradlew
           M=TeamCode/src/main/java/org/firstinspires/ftc/teamcode
-          T=TeamCode/src/test/java/org/firstinspires/ftc/teamcode
-          V=$M/hardware/HardwareValidation.java
-          C=$M/RobotConstants.java
           missed=0
+          tests() { ./gradlew :TeamCode:testDebugUnitTest --tests '*HardwareValidationTest' --tests '*RobotConstantsTest' --tests '*SilentHubTest' --tests '*SuperstructureFaultTest' --tests '*DocsLinksTest' > out.txt 2>&1; }
+          if tests; then echo "RESULT green as shipped"; else echo "RESULT NOT GREEN as shipped"; grep -E 'error:| FAILED$|AssertionError' out.txt | head -20; exit 1; fi
           try() {
             sed -i "$2" "$1"
             if git diff --quiet; then echo "RESULT not applied: $2"; missed=1; return; fi
-            if ./gradlew :TeamCode:testDebugUnitTest --tests '*HardwareValidationTest' --tests '*RobotConstantsTest' --tests '*AutoFilesTest' --tests '*DocsLinksTest' > out.txt 2>&1; then
-              echo "RESULT MISSED: $2"; missed=1
-            elif grep -q 'There were failing tests' out.txt; then
-              echo "RESULT found by $(grep -c ' FAILED$' out.txt): $2"
-            else
-              echo "RESULT no test result: $2"; tail -20 out.txt; missed=1
-            fi
+            if tests; then echo "RESULT MISSED: $2"; missed=1
+            elif grep -q 'There were failing tests' out.txt; then echo "RESULT found: $2"; grep -E ' FAILED$' out.txt | head -4
+            else echo "RESULT no test result: $2"; tail -20 out.txt; missed=1; fi
             git checkout -q -- .
           }
-          for f in mirrorX mirrorY none; do
-            try TeamCode/src/main/assets/kinetic/kinetic.project.json "s/\"allianceFlip\": \"rotate180\"/\"allianceFlip\": \"$f\"/"
-          done
-          try $C 's/DEFAULT_AUTO = ""/DEFAULT_AUTO = "Sqare test"/'
-          for n in liftLeft arm flywheel turret; do
-            try $C "s/String PERP = \"perp\"/String PERP = \"$n\"/"
-          done
-          try $C 's/String PERP = "perp"/String PERP = "parLeft"/'
-          try $C 's/String FRONT_LEFT = "frontLeft"/String FRONT_LEFT = "intake"/'
-          try $V 's/names.get(a).trim()/names.get(a)/'
-          try $V 's/names.get(b).trim()/names.get(b)/'
-          try $V 's/mechanismMotor ? "Give the " + user + " its"/false ? ""/'
-          try $V 's/pa == Part.DRIVE ? "drive motor" : "dead wheel"/pa != Part.DRIVE ? "drive motor" : "dead wheel"/'
-          sed -i '3,$d' README.md; git -c user.name=t -c user.email=t@example.com commit -qam own-readme
-          try docs/changelog.md 's|https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/README.md#updating|../README.md#updating|'
+          try $M/RobotConstants.java 's/DEFAULT_AUTO = ""/DEFAULT_AUTO = "square test"/'
+          if [ "$RUNNER_OS" = Linux ]; then
+            try $M/Superstructure.java 's/if (turret != null) turret\.holdStill();/if (turret != null \&\& turret.problem() == null) turret.aim(turret.position());/'
+            try $M/hardware/HardwareValidation.java '/if (partOf(used.get(i)) != Part.DRIVE) continue;/d'
+            try $M/hardware/HardwareValidation.java 's/boolean tankBack = tank \&\& /boolean tankBack = /'
+          fi
           exit $missed

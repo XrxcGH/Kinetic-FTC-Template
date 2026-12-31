@@ -266,18 +266,29 @@ public final class HardwareValidation {
         // the drive and the dead wheels come first in every pair
         boolean mechanismMotor = (pa == Part.DRIVE || a.startsWith("PAR_") || a.equals("PERP"))
                 && MECHANISM_MOTORS.contains(b);
-        String user = pa == Part.DRIVE ? "drive motor" : "dead wheel";
-        // never say here to rename the mechanism's constant: with a mechanism that is only off, the drive would move it
+        boolean tankBack = tank && (a.startsWith("BACK_") || b.startsWith("BACK_"));
         String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
-                + quote(names.get(a)) + ". " + (mechanismMotor ? "Give the " + user + " its" : "Each device needs its")
-                + " own name, in RobotConstants and in the Driver Station configuration.";
+                + quote(names.get(a)) + ". ";
+        if (mechanismMotor) {
+            // the port decides which constant is wrong: renaming only the mechanism's could let the drive move it
+            if (tankBack) {
+                message += "With only two drive motors, keep the back names and give the mechanism's motor another name, "
+                        + "in " + b + " and in the Driver Station configuration. With four: ";
+            }
+            message += "In the Driver Station configuration, look what is plugged into the port with this name. "
+                    + (pa == Part.DRIVE
+                    ? "If it is the drive motor, correct " + b + ". If it is the mechanism's motor, correct " + a
+                    + ". Turning the mechanism off does not help: the drive motor would still use its motor."
+                    : "If only the dead wheel is, correct " + b + ". If the mechanism's motor is, plug the dead wheel into "
+                    + "another port and correct " + a + ". Turning the mechanism off does not help: the dead wheel would "
+                    + "still use its port.");
+        } else {
+            message += "Each device needs its own name, in RobotConstants and in the Driver Station configuration.";
+        }
         if (stopA && stopB || mechanismMotor) {
-            if (tank && (a.startsWith("BACK_") || b.startsWith("BACK_"))) {
+            if (tankBack && !mechanismMotor) {
                 message += " A tank drive with two motors keeps the default back names and leaves them out of the "
                         + "configuration.";
-            }
-            if (mechanismMotor) {
-                message += " Turning the mechanism off does not help: the " + user + " would still use its motor.";
             }
             out.add(new Problem(Level.ERROR, Part.DRIVE, message));
             return;
