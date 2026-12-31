@@ -132,9 +132,9 @@ public class AutoFilesTest {
                 String where = a.name + " (" + alliance + ")";
                 assertTrue(where + " plan errors: " + plan.errors(), plan.errors().isEmpty());
                 assertTrue(where + " plan warnings: " + plan.warnings(), plan.warnings().isEmpty());
-                assertTrue(where + " takes " + plan.totalS() + " s", plan.totalS() > 0
-                        && plan.totalS() <= AUTO_PERIOD_S);
-                assertNotNull(where + " has a start pose", plan.startPose());
+                assertTrue(where + " takes " + plan.totalS() + " s", plan.totalS() <= AUTO_PERIOD_S);
+                // an auto that only waits or runs a mechanism has no path, so it needs no start pose
+                if (!paths.isEmpty()) assertNotNull(where + " has a start pose", plan.startPose());
             }
         }
     }

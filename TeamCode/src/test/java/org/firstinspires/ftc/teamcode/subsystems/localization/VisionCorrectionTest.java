@@ -192,14 +192,19 @@ public class VisionCorrectionTest {
     }
 
     @Test
-    public void offByDefault() {
-        assertFalse("RobotConstants.Vision.FUSION_ENABLED starts false", RobotConstants.Vision.FUSION_ENABLED);
-        VisionCorrection c = new VisionCorrection();
-        assertFalse(c.enabled());
-        double[] pose = still(c);
-        c.addMeasurement(10, 10, 1, 90, 1);
-        assertFalse(c.apply(pose, 100));
-        assertEquals(0.0, pose[0], 0);
+    public void followsTheConstantsWhenFusionIsOff() {
+        boolean was = RobotConstants.Vision.FUSION_ENABLED;
+        try {
+            RobotConstants.Vision.FUSION_ENABLED = false;
+            VisionCorrection c = new VisionCorrection();
+            assertFalse(c.enabled());
+            double[] pose = still(c);
+            c.addMeasurement(10, 10, 1, 90, 1);
+            assertFalse(c.apply(pose, 100));
+            assertEquals(0.0, pose[0], 0);
+        } finally {
+            RobotConstants.Vision.FUSION_ENABLED = was;
+        }
     }
 
     @Test

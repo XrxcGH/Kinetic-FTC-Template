@@ -154,6 +154,8 @@ public class MotorWiringTest {
     public void bothIntakeServosAreSetUpAndRun() {
         FakeHardwareMap.FakeCrServo left = hardware.crServo(RobotConstants.Hardware.INTAKE_SERVO_LEFT);
         FakeHardwareMap.FakeCrServo right = hardware.crServo(RobotConstants.Hardware.INTAKE_SERVO_RIGHT);
+        // a team with one servo gives both constants its name; RIGHT_SERVO_DIRECTION then sets which way it turns
+        if (RobotConstants.Hardware.INTAKE_SERVO_LEFT.equals(RobotConstants.Hardware.INTAKE_SERVO_RIGHT)) left = null;
         RobotConstants.Mechanisms.Intake.USE_SERVOS = true;
         RobotConstants.Mechanisms.Intake.HAS_SENSOR = false;
         // one reversed servo at a time, so no two can be mixed up
@@ -162,10 +164,10 @@ public class MotorWiringTest {
             RobotConstants.Mechanisms.Intake.LEFT_SERVO_DIRECTION = reversed;
             RobotConstants.Mechanisms.Intake.RIGHT_SERVO_DIRECTION = other;
             Intake.IntakeIOHardware io = new Intake.IntakeIOHardware(hardware.map);
-            assertSame(reversed, left.direction);
+            if (left != null) assertSame(reversed, left.direction);
             assertSame(other, right.direction);
             io.setPower(0.7);
-            assertEquals(0.7, left.power, 0);
+            if (left != null) assertEquals(0.7, left.power, 0);
             assertEquals(0.7, right.power, 0);
         }
     }

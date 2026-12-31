@@ -226,6 +226,16 @@ public final class FakeHardwareMap {
         return m;
     }
 
+    /** The fake motor with this name, or a new one: a dead wheel can be plugged into a drive motor's port. */
+    public Motor motorOrNew(String name) {
+        Object device = devices.get(name);
+        if (device != null && Proxy.isProxyClass(device.getClass())
+                && Proxy.getInvocationHandler(device) instanceof Motor) {
+            return (Motor) Proxy.getInvocationHandler(device);
+        }
+        return motor(name);
+    }
+
     /** Adds a hub IMU under this configuration name. */
     public Imu imu(String name) {
         Imu imu = new Imu();

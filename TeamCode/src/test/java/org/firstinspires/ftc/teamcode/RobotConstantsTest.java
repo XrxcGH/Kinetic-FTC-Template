@@ -242,15 +242,19 @@ public class RobotConstantsTest {
                 // a dead-wheel encoder is read through a motor port, so it may share that motor's name
                 boolean sharedPort = (DEAD_WHEEL_NAMES.contains(f.getName()) && MOTOR_NAMES.contains(other))
                         || (DEAD_WHEEL_NAMES.contains(other) && MOTOR_NAMES.contains(f.getName()));
+                // an intake with one servo gives both servo constants its name
+                boolean oneServo = f.getName().startsWith("INTAKE_SERVO_") && other.startsWith("INTAKE_SERVO_");
                 assertTrue("Hardware." + f.getName() + " and Hardware." + other + " both name \"" + name + "\"",
-                        sharedPort);
+                        sharedPort || oneServo);
             } else {
                 byName.put(name, f.getName());
             }
         }
         assertTrue("Hardware names every device", count >= 20);
         // the template's own defaults are all different, shared ports included
-        assertEquals(count, byName.size());
+        if (TemplateAssets.isUnsetTemplate()) {
+            assertEquals("different names" + TemplateAssets.SET_NUMBER, count, byName.size());
+        }
     }
 
     @Test
@@ -358,12 +362,14 @@ public class RobotConstantsTest {
         List<String> names = new ArrayList<String>();
         for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {
             names.add(c.getSimpleName());
-            assertFalse(c.getSimpleName() + ".ENABLED is false by default", c.getField("ENABLED").getBoolean(null));
+            assertFalse(c.getSimpleName() + ".ENABLED is false by default" + TemplateAssets.SET_NUMBER,
+                    c.getField("ENABLED").getBoolean(null));
         }
         Collections.sort(names);
         assertEquals(Arrays.asList("Arm", "Claw", "Flywheel", "Intake", "Lift", "Turret"), names);
-        assertFalse("Vision.ENABLED is false by default", RobotConstants.Vision.ENABLED);
-        assertFalse("Vision.FUSION_ENABLED is false by default", RobotConstants.Vision.FUSION_ENABLED);
+        assertFalse("Vision.ENABLED is false by default" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.ENABLED);
+        assertFalse("Vision.FUSION_ENABLED is false by default" + TemplateAssets.SET_NUMBER,
+                RobotConstants.Vision.FUSION_ENABLED);
     }
 
     @Test
