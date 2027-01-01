@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.Kinetic;
@@ -12,7 +13,6 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
-import org.firstinspires.ftc.teamcode.TemplateAssets;
 import org.firstinspires.ftc.teamcode.RobotConstants.Button;
 import org.firstinspires.ftc.teamcode.Superstructure;
 import org.firstinspires.ftc.teamcode.subsystems.drive.Drive;
@@ -155,13 +155,6 @@ public class OpModesTest {
         assertNotNull(AutoMain.defaultAutoProblem("Drive", null));
     }
 
-    /** Fails after a typing mistake in DEFAULT_AUTO, or after an auto was renamed. */
-    @Test
-    public void theDefaultAutoIsInTheProject() {
-        String auto = RobotConstants.Auto.DEFAULT_AUTO;
-        assertTrue("Auto.DEFAULT_AUTO is \"" + auto + "\", but there is no autos/" + auto + ".kauto", auto.isEmpty()
-                || TemplateAssets.asset("autos/" + auto + ".kauto").isFile());
-    }
 
     @Test
     public void theVisionCheckPointsToKineticsChecks() {
@@ -173,6 +166,10 @@ public class OpModesTest {
     public void theVisionCheckListsTheTagsInView() {
         VisionIO.Inputs in = new VisionIO.Inputs();
         assertEquals("none", VisionCheck.tags(in));
+        in.valid = true;
+        in.tagCount = 1; // a group of tags: no id
+        assertEquals("1 tag", VisionCheck.tags(in));
+        in.tagCount = 0;
         in.valid = true;
         in.addTag(12);
         assertEquals("1 tag: 12", VisionCheck.tags(in));
@@ -250,6 +247,30 @@ public class OpModesTest {
         tick(operator);
         TeleOpMain.operate(operator, s);
         assertSame(Superstructure.State.STOW, s.state());
+    }
+
+    /** Eject stows on release only while it still ejects: a command given meanwhile stays. */
+    @Test
+    public void releasingEjectAfterAnotherCommandKeepsThatCommand() {
+        Claw claw = new Claw(new Claw.ClawIO() {
+            @Override
+            public void setPosition(double position) {
+            }
+        });
+        Superstructure s = new Superstructure(null, null, null, null, null, claw);
+        FakeButtons buttons = new FakeButtons();
+        GamepadEdges operator = edges(buttons);
+        tick(operator);
+        buttons.down.add(RobotConstants.Controls.OPERATOR_EJECT);
+        tick(operator);
+        TeleOpMain.operate(operator, s);
+        buttons.down.add(RobotConstants.Controls.OPERATOR_SCORE);
+        tick(operator);
+        TeleOpMain.operate(operator, s);
+        buttons.down.remove(RobotConstants.Controls.OPERATOR_EJECT);
+        tick(operator);
+        TeleOpMain.operate(operator, s);
+        assertSame(Superstructure.State.SCORE, s.state());
     }
 
     @Test

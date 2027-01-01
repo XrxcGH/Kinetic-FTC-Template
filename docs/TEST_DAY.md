@@ -33,8 +33,11 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 3. Drive
 
+> **STOP** if a lift or an arm is turned on: before step 3.1, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Preview the changes** and then **Write the values** on the **Save** step (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+
 - [ ] **3.1** On blocks: START "TeleOp" and push the left stick forward a little. Every wheel turns forward. Press STOP while they turn: they stop at once
-  If not: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
+  If a wheel turns backward: flip the matching `Drive.*_DIRECTION`, or run the Drive Tuning directions test. Do not put the robot on the floor yet.
+  If a wheel stands still, or a mechanism moves with the stick, press STOP. Check that motor's cables, then its port and the name of that port in the Driver Station configuration, then the names in `RobotConstants.Hardware`.
   At START, an enabled lift or arm moves down by itself.
 - [ ] **3.2** With drive encoders (`Localizer.TYPE` is `driveEncoders`), still on blocks: START "TeleOp" and hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The Localizer line shows no error: ____
   This finds swapped encoder cables and encoders that count backward. An auto on a diagonal path can drive up to 10 ft (an X-drive 17 ft) before it notices them.
@@ -52,8 +55,10 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 
 ## 4. Localizer
 
-- [ ] **4.1** INIT "TeleOp" again. Push the robot forward 24 in by hand, then 24 in to its left, without turning it (slide a tank drive sideways; with `driveEncoders`, a tank drive skips this push). On the Driver Station, x rises to about ____ in, then y rises to about ____ in
-  If not, with three dead wheels: if the heading changes while you push forward, first check whether the cable or the name of the wheel that rolls sideways (`PERP`) is swapped with the left or the right wheel. If not, flip (`FORWARD` or `REVERSE`) `Localizer.PAR_LEFT_DIRECTION` when the heading rose as you started to push, or `Localizer.PAR_RIGHT_DIRECTION` when it fell. If x reads about -24 and the heading stays near 0, both are wrong: flip both. If y falls in the push to the left, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again. If x falls with two dead wheels, flip `Localizer.PAR_LEFT_DIRECTION`, and with a Pinpoint, `Localizer.PINPOINT_X_DIRECTION`. If y falls with two dead wheels, flip `Localizer.PERP_DIRECTION`, and with a Pinpoint, `Localizer.PINPOINT_Y_DIRECTION`.
+- [ ] **4.1** INIT "TeleOp" again. Push the robot forward 24 in by hand, read x and y, then push it 24 in to its left, without turning it (slide a tank drive sideways; with `driveEncoders`, a tank drive skips this push). On the Driver Station, x rises to about ____ in, then y rises to about ____ in
+  If not, with three dead wheels: if the heading changes while you push forward, first check whether the cable or the name of the wheel that rolls sideways (`PERP`) is swapped with the left or the right wheel. If not, flip (`FORWARD` or `REVERSE`) `Localizer.PAR_LEFT_DIRECTION` when the heading rose as you started to push, or `Localizer.PAR_RIGHT_DIRECTION` when it fell. If x reads about -24 and the heading stays near 0, both are wrong: flip both. If y falls in the push to the left, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again.
+  If not, with two dead wheels: if the push forward changes y and x stays near 0, the two wheels' cables or names (`PAR_LEFT` and `PERP`) are swapped: fix that first. If x falls in the push forward, flip `Localizer.PAR_LEFT_DIRECTION`. If y falls in the push to the left, flip `Localizer.PERP_DIRECTION`. After a change, deploy and do 4.1 again.
+  If not, with a Pinpoint: if the push forward changes y and x stays near 0, the two pods' cables are swapped at the Pinpoint: fix that first. If x falls in the push forward, flip `Localizer.PINPOINT_X_DIRECTION`. If y falls in the push to the left, flip `Localizer.PINPOINT_Y_DIRECTION`. After a change, deploy and do 4.1 again.
 - [ ] **4.2** Turn the robot a quarter turn to the left by hand, in about 1 second. The heading rises by about 90 degrees (after 180 it goes on at -180). It rose by ____
   > **STOP** if it falls, or stays about the same, or if the Localizer line shows an error. Do not run an auto. With three dead wheels, get 4.1 right first, and after any change do 4.1 and 4.2 again. With the hub IMU, check `Localizer.IMU_LOGO_FACING` and `Localizer.IMU_USB_FACING`. With three dead wheels, a heading that falls means that the cables or the names of the left and right wheels (`PAR_LEFT` and `PAR_RIGHT`) are swapped, or that `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN` have the wrong signs (left is positive). If only the number is wrong and 4.1 was right, check `Localizer.PAR_LEFT_Y_IN` and `Localizer.PAR_RIGHT_Y_IN`. With three dead wheels, a heading that stays near 0 means that one of `Localizer.PAR_LEFT_DIRECTION` and `Localizer.PAR_RIGHT_DIRECTION` is wrong: see 4.1. With another sensor, check how it is mounted.
 - [ ] **4.3** Rest the robot for 5 seconds. The pose holds still: yes or no ____
@@ -63,7 +68,8 @@ Delete the steps for parts your robot does not have, and add steps of your own. 
 - [ ] **5.1** Step 3.2 passed, if the robot uses drive encoders. Put the robot on the start point of the first path. INIT "Auto": the Driver Station shows the auto and alliance you mean
 - [ ] **5.2** The way is clear, and one person is ready to press STOP. Run the auto Drive forward and park, then START: it drives 24 in and stops. It ended ____ in from the planned spot
 - [ ] **5.3** Run the auto Square test: the robot finishes where it started (a tank drive ends near it, turned about 90 degrees; leave 12 in more floor on every side). It ended ____ in from the start
-- [ ] **5.4** Put the robot on the mirrored start point, pick the other alliance, and run it again: it mirrors the paths. Result: ____
+- [ ] **5.4** In the Auto Builder, press the other alliance above the field: each of your own autos starts and ends at that alliance's own zones. Then put the robot on the start point that you see there, pick that alliance, and run the auto: the robot ends where the screen shows it. Result: ____
+  If not: set **The other alliance's version** (Project settings, Field tab) to the rule that fits this season's field. For BIOBUZZ, that is Rotate 180°. See [Alliance](AUTOS.md#alliance).
 - [ ] **5.5** After an auto, INIT "TeleOp" within 30 seconds: field-centric forward is away from the alliance's wall, with no reset heading press
 - [ ] **5.6** Competition mode picker: with competition mode on, gamepad 1's D-pad changes the auto, X picks blue, and B picks red
   You should see: the Auto and Alliance lines change on the Driver Station.
@@ -75,10 +81,10 @@ Skip this section when `Vision.ENABLED` is false.
 
 - [ ] **6.1** Run "Vision check". The camera line reads OK, or NO_TAGS while no tag is in view: ____
   If it stays at OTHER_PIPELINE: `Vision.PIPELINE` is not the number of a pipeline on the Limelight.
-- [ ] **6.2** Point the camera at a tag. Tags seen lists its id: ____
-- [ ] **6.3** The vision pose matches the robot's place on the field, measured with a tape: ____ in off
+- [ ] **6.2** Point the camera at a tag. Tags seen counts it, with its id when it has one of its own: ____
+- [ ] **6.3** Skip this step with this season's tags: they move with the HIVE ([Vision](TUNING.md#vision)). With tags that have a fixed place, the vision pose matches the robot's place on the field, measured with a tape: ____ in off
   Then press A on gamepad 1 and push the robot 2 ft by hand. The odometry pose and the vision pose still agree within ____ in.
-- [ ] **6.4** Pose fusion is on only when the camera position was measured (`Vision.FUSION_ENABLED`)
+- [ ] **6.4** Pose fusion (`Vision.FUSION_ENABLED`) is off this season, because the tags move. With tags that have a fixed place, it is on only when the camera position was measured
 
 ## 7. Mechanism bring-up
 
@@ -89,6 +95,7 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 - [ ] **7.1.1** Every motor and limit switch of **Lift** has the name the code expects (Mechanisms page, Devices)
 - [ ] **7.1.2** The zero and top marks of **Lift** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
 - [ ] **7.1.3** A nudge moves **Lift** the right way, and you and the encoder agree (Mechanisms page, Check)
+  > **STOP**: passing Check alone does not change your code. Before the first START with the lift turned on: pass Check (a nudge up must go up), press **Preview the changes** and then **Write the values** on the Save step (or type what the Devices step shows into `Mechanisms.Lift.LEFT_DIRECTION`, and `RIGHT_DIRECTION` with a second motor), then build and deploy. If it still goes up at START, press STOP and flip that constant. If that changes nothing, the robot keeps an older value of it: press **Revert** for that constant on Kinetic's Tunables page. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
 - [ ] **7.1.4** Run the mechanism checks for **Lift** from the Mechanism checks card: ____ passed, ____ failed
   On the card, pick this step and press Add to the step: the report and the gains are kept with it.
   > **STOP** if a check fails. Fix what its message says, then run the checks again.
@@ -100,6 +107,7 @@ For each mechanism the robot has: set its `ENABLED` constant to true, name its d
 - [ ] **7.2.1** The motor and limit switch of **Arm** have the names the code expects (Mechanisms page, Devices)
 - [ ] **7.2.2** The zero, top, and horizontal marks of **Arm** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
 - [ ] **7.2.3** A nudge moves **Arm** the right way, and you and the encoder agree (Mechanisms page, Check)
+  > **STOP**: passing Check alone does not change your code. Before the first START with the arm turned on: pass Check (a nudge up must go up), press **Preview the changes** and then **Write the values** on the Save step (or type what the Devices step shows into `Mechanisms.Arm.DIRECTION`), then build and deploy. If it still goes up at START, press STOP and flip that constant. If that changes nothing, the robot keeps an older value of it: press **Revert** for that constant on Kinetic's Tunables page. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
 - [ ] **7.2.4** Run the mechanism checks for **Arm** from the Mechanism checks card: ____ passed, ____ failed
   On the card, pick this step and press Add to the step: the report and the gains are kept with it.
   > **STOP** if a check fails. Fix what its message says, then run the checks again.
@@ -112,7 +120,7 @@ Point the turret forward before the first INIT after the robot starts: that angl
 
 - [ ] **7.3.1** The motor of **Turret** has the name the code expects (Mechanisms page, Devices)
 - [ ] **7.3.2** The zero and far end marks of **Turret** are set, and the soft limits stay inside its travel (Mechanisms page, Calibrate)
-- [ ] **7.3.3** A nudge moves **Turret** the right way, and you and the encoder agree (Mechanisms page, Check)
+- [ ] **7.3.3** A nudge moves **Turret** the right way, and you and the encoder agree (Mechanisms page, Check). Then type `Mechanisms.Turret.DIRECTION`, its limits, and its angles into `RobotConstants` yourself: Kinetic does not write them. Its angles count from forward, and counterclockwise is positive, seen from above.
 - [ ] **7.3.4** Run the mechanism checks for **Turret** from the Mechanism checks card: ____ passed, ____ failed
   On the card, pick this step and press Add to the step: the report and the gains are kept with it.
   > **STOP** if a check fails. Fix what its message says, then run the checks again.
@@ -133,7 +141,7 @@ Point the turret forward before the first INIT after the robot starts: that angl
 ### 7.5 Intake
 
 - [ ] **7.5.1** The motor or servos of **Intake** have the names the code expects (Mechanisms page, Devices)
-- [ ] **7.5.2** When you turn **Intake** by hand, its encoder count changes. Skip this step for servos
+- [ ] **7.5.2** When you turn **Intake** by hand, its encoder count changes. Skip this step for servos, or without an encoder cable
 - [ ] **7.5.3** Intake in pulls a game piece in, and out pushes it out. If not, flip the direction constant
 - [ ] **7.5.4** Run the mechanism checks for **Intake** from the Mechanism checks card: ____ passed, ____ failed
   On the card, pick this step and press Add to the step: the report and the gains are kept with it.

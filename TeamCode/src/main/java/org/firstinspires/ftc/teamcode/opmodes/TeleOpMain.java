@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.Kinetic;
@@ -209,6 +210,8 @@ public class TeleOpMain extends OpMode {
         if (!driver.pressed(RobotConstants.Controls.DRIVER_RESET_HEADING) || !robot.localizer().poseLost()) return;
         RobotState s = robot.state();
         robot.setPose(s.x, s.y, s.headingRad);
+        // the same pose again is no place on the field, also after an Auto: the robot may have turned meanwhile
+        robot.vision().poseUnknown();
     }
 
     /**

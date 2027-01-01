@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.KineticPoseEstimator;
@@ -77,10 +78,14 @@ public class VisionCheck extends OpMode {
         VisionIO.Inputs in = vision.inputs();
         telemetry.addData("Camera", vision.backend() + ", " + vision.status());
         telemetry.addData("Tags seen", tags(in));
-        telemetry.addData("Vision pose", pose ? pose(seen[0], seen[1], seen[2]) + " (" + in.poseTagCount + " tags)"
-                : "none");
+        telemetry.addData("Vision pose", pose ? pose(seen[0], seen[1], seen[2]) + " (" + in.poseTagCount
+                + (in.poseTagCount == 1 ? " tag)" : " tags)")
+                : in.valid && Vision.WEBCAM.equals(vision.backend())
+                        ? "none: the FTC SDK does not say where these tags are on the field" : "none");
         KineticPoseEstimator estimator = vision.estimator();
         if (estimator != null) telemetry.addData("Fused pose", pose(estimator.x(), estimator.y(), estimator.heading()));
+        if (!robot.hubProblem().isEmpty()) telemetry.addData("Hub problem", robot.hubProblem());
+        telemetry.addData("Localizer", robot.localizer().status());
         RobotState s = robot.state();
         telemetry.addData("Odometry pose", pose(s.x, s.y, s.headingRad));
         telemetry.addLine("Press A on gamepad 1 to set the odometry pose to the vision pose. Then push the robot by hand "
@@ -93,13 +98,13 @@ public class VisionCheck extends OpMode {
         telemetry.addLine(ROBOT_CHECK);
     }
 
-    /** The tag ids in view, for example "3 tags: 12, 14, 15", or "none". */
+    /** The tag ids in view, for example "3 tags: 12, 14, 15", or "none". A group of tags counts as one and has no id. */
     static String tags(VisionIO.Inputs in) {
-        if (!in.valid || in.tagIdCount <= 0) return "none";
+        if (!in.valid || in.tagCount <= 0) return "none";
         StringBuilder b = new StringBuilder();
-        b.append(in.tagCount).append(in.tagCount == 1 ? " tag: " : " tags: ");
+        b.append(in.tagCount).append(in.tagCount == 1 ? " tag" : " tags");
         for (int i = 0; i < in.tagIdCount; i++) {
-            if (i > 0) b.append(", ");
+            b.append(i == 0 ? ": " : ", ");
             b.append(in.tagIds[i]);
         }
         return b.toString();

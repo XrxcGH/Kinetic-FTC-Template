@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.Kinetic;
@@ -173,10 +174,12 @@ public class Lift {
 
     private final LiftIO io;
     private final KineticMechanismControl control;
-    private final Homing homing = new Homing();
+    private final Homing homing = new Homing(directionNames());
     private final BottomSwitch bottomSwitch = new BottomSwitch();
     /** False after an auto ended with an error: the lift then stays off instead of homing. */
     private boolean mayHome = true;
+    /** {@link #position()} was read in this OpMode, and counts from the zero that is known now. */
+    private boolean measured;
     /** Zero was lost while the lift was in use, and it is not found again yet. */
     private boolean zeroLost;
     private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Lift.TICKS_PER_IN,
@@ -211,6 +214,7 @@ public class Lift {
                 .maxPower(RobotConstants.Mechanisms.Lift.MAX_POWER)
                 .profile(RobotConstants.Mechanisms.Lift.MAX_VELOCITY, RobotConstants.Mechanisms.Lift.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.STATIC);
+        encoderWatch.direction = directionNames();
         applyGains();
         if (ZERO.known() && ZERO.carryOver(io.positionTicks(), SLACK_IN * RobotConstants.Mechanisms.Lift.TICKS_PER_IN)) {
             homing.markHomed();
@@ -220,6 +224,12 @@ public class Lift {
         view = Kinetic.mechanismView(NAME, DRAW_WIDTH_IN, DRAW_BASE_IN + top + 2);
         stage = view.root("Base", DRAW_WIDTH_IN / 2, 1).ligament("Stage", DRAW_BASE_IN, 90).minLength(DRAW_BASE_IN)
                 .weight(6);
+    }
+
+    /** The constants that turn the lift's motors around, for the messages. */
+    private static String directionNames() {
+        return "Mechanisms.Lift.LEFT_DIRECTION"
+                + (RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR ? " and RIGHT_DIRECTION" : "");
     }
 
     // ------------------------------------------------------------------------------------------------ commands
@@ -248,10 +258,17 @@ public class Lift {
         encoderWatch.ask();
     }
 
-    /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
+    /**
+     * After an auto ended with an error: holds this place. Gives no power (it brakes) while its place is not known:
+     * before zero is found (no homing), and when its hub has not answered since START.
+     */
     public void holdStill() {
-        if (homing.homed()) goTo(position());
-        else stop();
+        if (homing.homed() && measured) {
+            goTo(position());
+        } else {
+            stop();
+            homing.noReading(); // the motor is off now, so the next command times a new homing from its start
+        }
         mayHome = false;
     }
 
@@ -409,6 +426,7 @@ public class Lift {
         if (setpoint != null) control.goTo(setpoint.inches());
         else if (!Double.isNaN(goalIn)) control.goTo(goalIn);
         double p = control.update(pos - ZERO.ticks(), vel, batt);
+        measured = true;
         double wanted = control.appliedVolts();
         double volts = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), pos, control.position(),
                 goal(), RobotConstants.Mechanisms.Lift.TOLERANCE_IN, wanted, RobotConstants.Mechanisms.Lift.KS, RobotConstants.Mechanisms.Lift.KV, weight);
@@ -457,6 +475,7 @@ public class Lift {
     private void setZero(double ticks) {
         ZERO.set(ticks);
         homing.markHomed();
+        measured = false;
         zeroLost = false;
         bottomSwitch.homed();
         encoderWatch.restart(true, false);
@@ -501,7 +520,8 @@ public class Lift {
     public String notice() {
         if (homing.homed()) return encoderWatch.notice();
         if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
-        return mayHome ? "its height is not known any more, so it homes again. It moves down slowly: keep hands away"
+        return mayHome ? "its height is not known any more, so it homes again. It moves down slowly, "
+                + "and then it can go back up by itself: keep hands away"
                 : "its height is not known any more, so it gets no power";
     }
 

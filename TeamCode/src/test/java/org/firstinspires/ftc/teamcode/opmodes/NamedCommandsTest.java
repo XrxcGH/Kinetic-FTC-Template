@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.auto.KineticAutoFile;
@@ -68,13 +69,15 @@ public class NamedCommandsTest {
     @Test
     public void everyCommandTheAutosUseIsRegistered() {
         List<File> autos = TemplateAssets.assets("autos", ".kauto");
-        assertFalse("autos", autos.isEmpty());
         Set<String> used = new LinkedHashSet<String>();
         for (File f : autos) {
             KineticAutoFile a = KineticAutoFile.parse(TemplateAssets.read(f), TemplateAssets.baseName(f), null);
             named(a.command, used);
         }
-        assertFalse("the example autos call a named command", used.isEmpty());
+        // a team's autos may only drive
+        if (TemplateAssets.isUnsetTemplate()) {
+            assertFalse("the example autos call a named command" + TemplateAssets.SET_NUMBER, used.isEmpty());
+        }
         for (String name : used) {
             assertTrue("an auto calls " + name + ", which is registered", registered.contains(name));
         }

@@ -88,8 +88,50 @@ jobs:
               s/MAX_FRAME_AGE_MS = 250\.0/MAX_FRAME_AGE_MS = 400.0/;
               s/STICK_DEADBAND = 0\.05/STICK_DEADBAND = 0.1/; s/TRIGGER_THRESHOLD = 0\.5/TRIGGER_THRESHOLD = 0.2/;
               s/COMMAND_TIMEOUT_S = 5\.0/COMMAND_TIMEOUT_S = 30.0/
-          - name: every mechanism and vision on
-            change: 's/boolean ENABLED = false/boolean ENABLED = true/'
+          - name: every mechanism, vision, and fusion on
+            change: 's/boolean ENABLED = false/boolean ENABLED = true/; s/FUSION_ENABLED = false/FUSION_ENABLED = true/'
+          - name: the other choice everywhere
+            change: >-
+              s/DRIVE_MOTOR = "gobilda-5203-312"/DRIVE_MOTOR = "custom"/; s/TICKS_PER_REV = 0;/TICKS_PER_REV = 560;/;
+              s/ODOMETRY_POD = "gobilda-4bar"/ODOMETRY_POD = "custom"/;
+              s/POD_TICKS_PER_MM = 0;/POD_TICKS_PER_MM = 15.3;/; s/WHEEL_TICKS_PER_IN = 0;/WHEEL_TICKS_PER_IN = 388.6;/;
+              s/EncoderDirection\.FORWARD/EncoderDirection.REVERSED/; s/Direction\.FORWARD;/Direction.OTHER;/; s/Direction\.REVERSE;/Direction.FORWARD;/;
+              s/Direction\.OTHER;/Direction.REVERSE;/; s/FIELD_CENTRIC = true/FIELD_CENTRIC = false/;
+              s/LOGO_FACING = HubFacing\.UP/LOGO_FACING = HubFacing.LEFT/;
+              s/USB_FACING = HubFacing\.FORWARD/USB_FACING = HubFacing.UP/;
+              s/HAS_RIGHT_MOTOR = true/HAS_RIGHT_MOTOR = false/; s/HAS_LIMIT_SWITCH = true/HAS_LIMIT_SWITCH = other/;
+              s/HAS_LIMIT_SWITCH = false/HAS_LIMIT_SWITCH = true/; s/HAS_LIMIT_SWITCH = other/HAS_LIMIT_SWITCH = false/;
+              s/LIMIT_PRESSED_STATE = false/LIMIT_PRESSED_STATE = true/; s/HAS_FOLLOWER = false/HAS_FOLLOWER = true/;
+              s/USE_SERVOS = false/USE_SERVOS = true/; s/HAS_SENSOR = false/HAS_SENSOR = true/;
+              s/boolean REVERSED = false/boolean REVERSED = true/; s/ALLIANCE = Alliance\.RED/ALLIANCE = Alliance.BLUE/;
+              s/OPERATOR_GAMEPAD = 2/OPERATOR_GAMEPAD = 1/; s/DEFAULT_AUTO = ""/DEFAULT_AUTO = "Square test"/
+          - name: one intake servo
+            change: 's/"intakeRight"/"intakeLeft"/; s/USE_SERVOS = false/USE_SERVOS = true/'
+          - name: dead wheels on the ports of drive motors
+            change: 's/"parLeft"/"frontLeft"/; s/"parRight"/"frontRight"/; s/"perp"/"backLeft"/; s/String TYPE = "pinpoint"/String TYPE = "deadWheels3"/'
+          - name: dead wheels on the ports of mechanism motors
+            change: 's/"parLeft"/"intake"/; s/"parRight"/"liftRight"/; s/"perp"/"flywheel2"/; s/String TYPE = "pinpoint"/String TYPE = "deadWheels3"/'
+          - name: another Limelight pipeline and claw range
+            change: 's/PIPELINE = 0;/PIPELINE = 9;/; s/MAX_POSITION = 1\.0/MAX_POSITION = 0.62/'
+          - name: project saved by the app, slow wheels
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"frame": "pedro",/"frame": "pedro", "holonomic": true,/; s/"maxWheelSpeedIn": 66\.8807376837424/"maxWheelSpeedIn": 48/'
+          - name: fast wheels
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"maxWheelSpeedIn": 66\.8807376837424/"maxWheelSpeedIn": 86/'
+          - name: x-drive with its own autos
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"drivetrain": "mecanum"/"drivetrain": "xdrive"/'
+            autos: true
+          - name: autos mirrored left to right
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"allianceFlip": "rotate180"/"allianceFlip": "mirrorX"/'
+          - name: autos for one alliance only
+            file: TeamCode/src/main/assets/kinetic/kinetic.project.json
+            change: 's/"allianceFlip": "rotate180"/"allianceFlip": "none"/'
+          - name: a README of its own
+            file: README.md
+            change: '3,$d'
           - name: every device renamed
             change: 's/\(static final String [A-Z_]* = "\)\([a-z][A-Za-z0-9]*\|Webcam 1\)";/\1my \2";/'
           - name: localizer and camera on auto
@@ -122,6 +164,18 @@ jobs:
             if cmp -s "$FILE" /tmp/before; then echo "The change did not apply: $part"; exit 1; fi
           done
 
+      # A team deletes the example autos and saves some that only drive, only wait, or are still empty.
+      - name: Use other autos
+        if: matrix.autos
+        working-directory: TeamCode/src/main/assets/kinetic
+        run: |
+          rm autos/*.kauto paths/Square*.kpath
+          auto() {
+            printf '{"version":1,"name":"%s","folder":"","startingPose":null,"resetPose":true,"command":{"type":"sequential","children":[%s]}}\n' "$1" "$2" > "autos/$1.kauto"
+          }
+          auto 'Only drive' '{"type":"path","path":"Drive forward"}'
+          auto 'Only wait' '{"type":"wait","seconds":2}'
+          auto 'Still empty' ''
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
 

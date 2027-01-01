@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import org.junit.Test;
@@ -22,7 +23,7 @@ public class HomingTest {
 
     @Test
     public void startsHomingAndFinishesWhenTheSwitchReadsPressed() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         assertEquals(Homing.State.HOMING, h.state());
         assertFalse(h.homed());
         assertEquals(Homing.State.HOMING, switchStep(h, 10.0, false));
@@ -34,7 +35,7 @@ public class HomingTest {
 
     @Test
     public void withASwitchAStallDoesNotCount() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         for (double t = 0; t <= 1.0; t += 0.05) {
             assertEquals(Homing.State.HOMING, h.step(t, true, false, 0, STALL_TPS, STALL_S, TIMEOUT_S));
         }
@@ -42,7 +43,7 @@ public class HomingTest {
 
     @Test
     public void withoutASwitchItHomesOnceStillForTheStallTime() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         assertEquals(Homing.State.HOMING, stallStep(h, 0.0, 400));
         assertEquals(Homing.State.HOMING, stallStep(h, 0.5, 400));
         assertEquals("slow but still moving", Homing.State.HOMING, stallStep(h, 0.6, 25));
@@ -56,7 +57,7 @@ public class HomingTest {
 
     @Test
     public void alreadyOnTheStopItHomesAfterTheStallTime() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         assertEquals(Homing.State.HOMING, stallStep(h, 5.0, 0));
         assertEquals(Homing.State.HOMING, stallStep(h, 5.2, 0));
         assertEquals(Homing.State.HOMED, stallStep(h, 5.35, 0));
@@ -64,7 +65,7 @@ public class HomingTest {
 
     @Test
     public void aMissingVelocityCountsAsMoving() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         for (double t = 0; t <= 1.0; t += 0.1) {
             assertEquals(Homing.State.HOMING, stallStep(h, t, Double.NaN));
         }
@@ -72,7 +73,7 @@ public class HomingTest {
 
     @Test
     public void itFailsAfterTheTimeoutAndRestartTriesAgain() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         assertEquals(Homing.State.HOMING, switchStep(h, 0.0, false));
         assertEquals(Homing.State.HOMING, switchStep(h, 2.0, false));
         assertEquals(Homing.State.FAILED, switchStep(h, 2.01, false));
@@ -88,9 +89,19 @@ public class HomingTest {
 
     @Test
     public void markHomedSkipsHoming() {
-        Homing h = new Homing();
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
         h.markHomed();
         assertTrue(h.homed());
         assertEquals(Homing.State.HOMED, switchStep(h, 0, false));
+    }
+
+    /** A mechanism that goes up never reaches the bottom: the message names what turns its motor around. */
+    @Test
+    public void aTimeoutNamesTheDirectionConstant() {
+        Homing h = new Homing("Mechanisms.Arm.DIRECTION");
+        h.step(0, true, false, 100, 10, 0.2, 5);
+        h.step(6, true, false, 100, 10, 0.2, 5);
+        assertEquals("homing failed: it did not reach its bottom stop in 5.0 s. If it went up, flip "
+                + "Mechanisms.Arm.DIRECTION", h.problem());
     }
 }

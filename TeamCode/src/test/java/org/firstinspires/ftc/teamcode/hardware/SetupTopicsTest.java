@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.hardware;
 
 import org.junit.Test;
@@ -89,6 +90,7 @@ public class SetupTopicsTest {
 
     @Test
     public void autoPublishesWhatItResolvedTo() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection.Inputs in = plain();
         in.odometry = HardwareSelection.AUTO;
         in.visionBackend = HardwareSelection.AUTO;

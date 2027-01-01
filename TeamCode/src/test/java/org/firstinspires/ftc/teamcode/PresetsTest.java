@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.auto.KineticAuto;
@@ -164,6 +165,7 @@ public class PresetsTest {
         Map<String, Object> projectJson = TemplateAssets.json("kinetic.project.json");
         if (values.containsKey(DRIVETRAIN)) {
             TemplateAssets.obj(projectJson.get("robot")).put("drivetrain", values.get(DRIVETRAIN));
+            projectJson.remove("holonomic"); // the app writes it with the team's drivetrain, and it must fit this one
         }
         final byte[] project = Json.write(projectJson).getBytes(Charset.forName("UTF-8"));
         KineticAuto.setFiles(new AutoFiles(null, new AssetProvider() {

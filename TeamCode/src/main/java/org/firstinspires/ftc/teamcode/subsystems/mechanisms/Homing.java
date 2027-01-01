@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 /**
- * The homing state machine the Lift and the Arm share: drive slowly toward the bottom stop until a limit switch reads
+ * The homing state machine the Lift and the Arm share: drive with fixed volts toward the bottom stop until a limit switch reads
  * pressed (or, with no switch, until the encoder stops moving: a stall), then zero there. Pure: the mechanism reads the
  * hardware, passes the readings in, and drives the motor while {@link #state()} is {@link State#HOMING}.
  *
@@ -43,8 +44,12 @@ final class Homing {
     private double startS = Double.NaN;
     private double stillSinceS = Double.NaN;
 
+    /** The constant that turns this mechanism's motor around, for the messages. */
+    private final String direction;
+
     /** Starts in {@link State#HOMING}. */
-    public Homing() {
+    public Homing(String direction) {
+        this.direction = direction;
     }
 
     /** The current state. */
@@ -96,13 +101,14 @@ final class Homing {
                 state = State.HOMED;
             } else if (nowS - stillSinceS > NO_COUNT_S) {
                 fail("homing failed: the encoder stands still and the limit switch is not pressed. Check the encoder "
-                        + "cable, the switch, and whether it is jammed");
+                        + "cable, the switch, and whether it is jammed. If it went up, flip " + direction);
             }
         } else if (!moving && nowS - stillSinceS >= stallS) {
             state = State.HOMED;
         }
         if (state == State.HOMING && nowS - startS > timeoutS) {
-            fail("homing failed: it did not reach its bottom stop in " + timeoutS + " s");
+            fail("homing failed: it did not reach its bottom stop in " + timeoutS + " s. If it went up, flip "
+                    + direction);
         }
         return state;
     }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.hardware;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
@@ -5,6 +6,7 @@ import org.firstinspires.ftc.teamcode.RobotConstants;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The resolved {@link HardwareSelection}, its {@link HardwareValidation} problems, and the "Setup" section of the INIT
@@ -42,10 +44,10 @@ public final class SetupReport {
     private final String[] lines;
     private final Resolved resolved;
 
-    private SetupReport(HardwareSelection selection, Inventory inventory, String clawLine) {
+    private SetupReport(HardwareSelection selection, Inventory inventory, String clawLine, Map<String, String> names) {
         this.selection = selection;
         this.inventory = inventory;
-        problems = HardwareValidation.check(selection, inventory);
+        problems = HardwareValidation.check(selection, inventory, names);
         List<String> out = new ArrayList<String>();
         out.add(HEADER);
         Derived d = Derived.of(selection, inventory);
@@ -55,7 +57,8 @@ public final class SetupReport {
         addOdometry(d, in, out);
         addVision(in, out);
         for (HardwareValidation.Problem p : problems) {
-            if (shown(p.part)) out.add(INDENT + p);
+            // the light has no "Mechanisms off" line, so its name clash shows here
+            if (shown(p.part) || p.nameClash && p.part == HardwareValidation.Part.LEDS) out.add(INDENT + p);
         }
         if (clawLine != null) out.add(INDENT + HardwareValidation.Level.INFO.label + ": " + clawLine);
         lines = out.toArray(new String[0]);
@@ -67,8 +70,16 @@ public final class SetupReport {
      * @param clawLine the claw servo's pulse-range line ({@code Claw.pwmRangeReport}), or null for none
      */
     public static SetupReport build(HardwareSelection selection, Inventory inventory, String clawLine) {
+        return build(selection, inventory, clawLine, Collections.<String, String>emptyMap());
+    }
+
+    /** As {@link #build}, with some RobotConstants.Hardware constants holding other names (for tests). */
+    public static SetupReport build(HardwareSelection selection, Inventory inventory, String clawLine,
+            Map<String, String> renamed) {
         if (selection == null) throw new IllegalArgumentException("SetupReport needs a selection");
-        return new SetupReport(selection, inventory == null ? Inventory.empty() : inventory, clawLine);
+        Map<String, String> names = HardwareValidation.hardwareNames();
+        names.putAll(renamed);
+        return new SetupReport(selection, inventory == null ? Inventory.empty() : inventory, clawLine, names);
     }
 
     /** The selection the report describes. */

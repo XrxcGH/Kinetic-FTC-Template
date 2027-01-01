@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.Kinetic;
@@ -175,10 +176,12 @@ public class Arm {
     private final ArmIO io;
     private final ArmInputs inputs = new ArmInputs();
     private final KineticMechanismControl control;
-    private final Homing homing = new Homing();
+    private final Homing homing = new Homing("Mechanisms.Arm.DIRECTION");
     private final BottomSwitch bottomSwitch = new BottomSwitch();
     /** False after an auto ended with an error: the arm then stays off instead of homing. */
     private boolean mayHome = true;
+    /** {@link #position()} was read in this OpMode, and counts from the zero that is known now. */
+    private boolean measured;
     /** Zero was lost while the arm was in use, and it is not found again yet. */
     private boolean zeroLost;
     private final EncoderWatch encoderWatch = new EncoderWatch(RobotConstants.Mechanisms.Arm.TICKS_PER_DEG,
@@ -215,6 +218,7 @@ public class Arm {
                 .profile(RobotConstants.Mechanisms.Arm.MAX_VELOCITY, RobotConstants.Mechanisms.Arm.MAX_ACCELERATION);
         control.gains().gravity(KineticGains.Gravity.COSINE)
                 .cosineZero(RobotConstants.Mechanisms.Arm.HORIZONTAL_DEG, 180 / Math.PI);
+        encoderWatch.direction = "Mechanisms.Arm.DIRECTION";
         applyGains();
         if (ZERO.known() && ZERO.carryOver(firstTicks(), SLACK_DEG * RobotConstants.Mechanisms.Arm.TICKS_PER_DEG)) {
             homing.markHomed();
@@ -255,10 +259,17 @@ public class Arm {
         encoderWatch.ask();
     }
 
-    /** After an auto ended with an error: holds this place, or gives no power while zero is not known (no homing). */
+    /**
+     * After an auto ended with an error: holds this place. Gives no power (it brakes) while its place is not known:
+     * before zero is found (no homing), and when its hub has not answered since START.
+     */
     public void holdStill() {
-        if (homing.homed()) goTo(position());
-        else stop();
+        if (homing.homed() && measured) {
+            goTo(position());
+        } else {
+            stop();
+            homing.noReading(); // the motor is off now, so the next command times a new homing from its start
+        }
         mayHome = false;
     }
 
@@ -317,7 +328,7 @@ public class Arm {
 
     /**
      * The count or the height is impossible, so zero is wrong: a hub that lost power for a moment counts from 0 again.
-     * No power in this loop. From the next one on, homing finds zero, so the mechanism moves down slowly, and then goes on
+     * No power in this loop. From the next one on, homing finds zero, so the mechanism moves down, and then goes on
      * to its goal.
      */
     private void loseZero() {
@@ -423,6 +434,7 @@ public class Arm {
         if (setpoint != null) control.goTo(setpoint.degrees());
         else if (!Double.isNaN(goalDeg)) control.goTo(goalDeg);
         double power = control.update(inputs.positionTicks - ZERO.ticks(), inputs.velocityTicks, inputs.batteryVolts);
+        measured = true;
         double wanted = power * batt; // the motor gets power times the battery volts the IO reported
         double watched = Double.isNaN(goal()) ? wanted : encoderWatch.step(KineticCommands.nowS(), inputs.positionTicks,
                 control.position(), goal(), RobotConstants.Mechanisms.Arm.TOLERANCE_DEG, wanted,
@@ -471,6 +483,7 @@ public class Arm {
     private void setZero(double ticks) {
         ZERO.set(ticks);
         homing.markHomed();
+        measured = false;
         zeroLost = false;
         bottomSwitch.homed();
         encoderWatch.restart(true, false);
@@ -516,7 +529,8 @@ public class Arm {
     public String notice() {
         if (homing.homed()) return encoderWatch.notice();
         if (!zeroLost || homing.state() != Homing.State.HOMING) return null;
-        return mayHome ? "its angle is not known any more, so it homes again. It moves down slowly: keep hands away"
+        return mayHome ? "its angle is not known any more, so it homes again. It moves down, maybe fast, "
+                + "and then it can go back up by itself: keep hands away"
                 : "its angle is not known any more, so it gets no power";
     }
 

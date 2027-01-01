@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.auto.KineticCommand;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.junit.After;
 import org.junit.Before;
@@ -35,21 +37,18 @@ public class ClawControllerTest {
 
     private TestClock clock;
     private FakeClawIO io;
-    private double openPosition;
-    private double maxPosition;
+    private final ExampleConstants constants = new ExampleConstants();
 
     @Before
     public void setUp() {
         clock = new TestClock().install();
-        openPosition = RobotConstants.Mechanisms.Claw.OPEN_POSITION;
-        maxPosition = RobotConstants.Mechanisms.Claw.MAX_POSITION;
+        constants.install();
         io = new FakeClawIO();
     }
 
     @After
     public void tearDown() {
-        RobotConstants.Mechanisms.Claw.OPEN_POSITION = openPosition;
-        RobotConstants.Mechanisms.Claw.MAX_POSITION = maxPosition;
+        constants.restore();
         TestClock.uninstall();
     }
 

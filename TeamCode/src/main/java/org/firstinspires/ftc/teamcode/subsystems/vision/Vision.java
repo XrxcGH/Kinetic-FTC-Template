@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.vision;
 
 import com.kinetic.Kinetic;
@@ -100,6 +101,8 @@ public final class Vision {
     private boolean handedOver;
     private boolean errorLogged;
     private boolean measuresHeading;
+    /** True while the localizer's pose counts from the hub's own zero, not from a place on the field. */
+    private boolean poseUnknown;
     private final double fieldSizeIn = projectFieldSizeIn();
     /** True while the camera does not answer, and since when. */
     private boolean silent;
@@ -194,7 +197,8 @@ public final class Vision {
         out = null;
     }
 
-    private static Vision off(String line) {
+    /** Vision that is off, with {@code line} in the log and as its status. */
+    public static Vision off(String line) {
         try {
             Kinetic.log("warn", NAME, line);
         } catch (RuntimeException ignored) {
@@ -235,10 +239,19 @@ public final class Vision {
     }
 
     /**
+     * Says that the localizer's heading is not a heading on the field, because no pose was set: it counts from where
+     * the robot stood. The camera then measures the heading itself, until {@link #resetPose}.
+     */
+    public void poseUnknown() {
+        poseUnknown = true;
+    }
+
+    /**
      * Starts the fused pose at (x, y, heading), in the localizer's frame. Call it whenever the localizer's pose is set
      * ({@code Localizer.setPose}), so the estimator does not count that jump as drift.
      */
     public void resetPose(double x, double y, double headingRad) {
+        poseUnknown = false;
         if (estimator != null) estimator.reset(x, y, headingRad);
     }
 
@@ -255,7 +268,7 @@ public final class Vision {
         handedOver = false;
         double[] pose = localizer == null ? null : localizer.pose();
         try {
-            if (pose != null) io.setRobotHeading(measuresHeading ? Double.NaN : ftcHeadingDeg(pose[2]));
+            if (pose != null) io.setRobotHeading(measuresHeading || poseUnknown ? Double.NaN : ftcHeadingDeg(pose[2]));
             io.updateInputs(inputs);
         } catch (RuntimeException e) {
             inputs.clearTarget();

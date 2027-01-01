@@ -8,7 +8,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 
 **New to this?** Follow [docs/START_HERE.md](docs/START_HERE.md). It takes three to four hours from nothing to a robot that drives and runs an auto.
 
-**Which copy to use:** Kinetic's **New project…** gives you the copy that fits your Kinetic app. By hand, press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
+**Which copy to use:** with Kinetic 1.9.40 or newer, **New project…** gives you the copy that fits your Kinetic app. An older Kinetic makes version 1.0.0: update Kinetic first, or press **Use this template** on GitHub, which copies the newest code. Version 1.0.0 is old and lacks the safety fixes in [docs/changelog.md](docs/changelog.md), so do not start from it.
 
 ## Contents
 
@@ -31,7 +31,7 @@ Everything you change is in one file, `RobotConstants.java`. One state machine, 
 |---|---|
 | Drivetrains | Mecanum, X-drive (TeleOp only for now: its autos plan as mecanum), and tank. |
 | Localizers | goBILDA Pinpoint, SparkFun OTOS, three dead wheels, two dead wheels and the hub IMU, or, with no sensor, the drive motors' encoders and the hub IMU. |
-| Vision | A webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer. |
+| Vision | A webcam with the SDK's AprilTag code, or a Limelight 3A, with optional pose correction for the localizer. This season's tags move, so use them only to aim, with code of your own ([Vision](docs/TUNING.md#vision)). |
 | Mechanisms | A lift, an arm, a flywheel, a turret, a roller intake, and a servo claw. Each is off until you switch it on. |
 | Superstructure | One state machine (`IDLE`, `INTAKE`, `SCORE`, `STOW`, `EJECT`) behind the driver's buttons and the autos' named commands. |
 | OpModes | `TeleOp`, `Auto`, and `Vision check`. Tuning OpModes are built into Kinetic. |
@@ -135,6 +135,8 @@ Every tunable value has a label, units, and a range, so the Kinetic app can chan
 
 **Remove one for good:** delete its section in `RobotConstants.Mechanisms`, its names in `Hardware`, its class in `subsystems/mechanisms`, its build step in `Robot`, and its lines in `Superstructure`. Then fix what the compiler and the tests point at.
 
+**A missing mechanism file** (`Lift.java`, `Arm.java`): copy it from this template. Do not let Kinetic create it, because Kinetic's copy can be older than this template and then does not compile.
+
 **Add one:** add a section to `RobotConstants.Mechanisms` with an `ENABLED` switch, hardware names in `Hardware`, a class in `subsystems/mechanisms` that reads only `RobotConstants`, a build step in `Robot`, and the states it takes part in in `Superstructure`. The Kinetic Mechanisms page can then tune it and write its gains into your section.
 
 ## Dependencies
@@ -158,7 +160,7 @@ Run the tests with `./gradlew :TeamCode:testDebugUnitTest` (`gradlew.bat` on Win
 - [ ] `Drive.WHEEL_DIAMETER_IN` is measured.
 - [ ] INIT shows a Setup report with no errors.
 - [ ] Drive Tuning has run, and its results are written to the code.
-- [ ] The field in the Auto Builder's Project settings (`fieldPreset` in `kinetic.project.json`) and `Field.ALLIANCE` are right.
+- [ ] The field and **The other alliance's version** in the Auto Builder's Project settings (`fieldPreset` and `allianceFlip` in `kinetic.project.json`) and `Field.ALLIANCE` are right. For BIOBUZZ, the version is Rotate 180° ([Alliance](docs/AUTOS.md#alliance)).
 - [ ] The unit tests pass.
 
 ## Updating your copy
@@ -167,13 +169,23 @@ Your project is a copy, so fixes in this template do not reach it by themselves.
 
 1. Commit your work in Git, so you can go back.
 2. Let Kinetic update the robot library (Code & Deploy page, **Update Kinetic in this project**).
-3. Get the newest template in another folder, next to your project.
-4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. If you moved `LiftArmOrder.java` to `TeamCode/src/main`, do not copy it into the test folder again: the tests would check that copy, not your robot's code. Compare the two instead, as in step 5. Copy `docs/`, `SECURITY.md`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
+3. Get the newest template in another folder, next to your project: open [this template on GitHub](https://github.com/XrxcGH/Kinetic-FTC-Template), press **Code**, then **Download ZIP**, and unpack it. **New project…** in Kinetic 1.9.40 or newer works too; an older Kinetic gives you version 1.0.0. The `version` in its `kinetic.template.json` must be the newest one in the changelog.
+4. Copy the files that you did not change yourself. For most teams these are `hardware/`, `opmodes/`, `subsystems/drive/`, `subsystems/localization/`, `subsystems/vision/`, `subsystems/Leds.java`, `PoseHandoff.java`, `util/`, and the unit tests in `TeamCode/src/test`. New files must come along too. If you moved `LiftArmOrder.java` to `TeamCode/src/main`, do not copy it into the test folder again: the tests would check that copy, not your robot's code. Compare the two instead, as in step 5. Copy `docs/`, `SECURITY.md`, `TeamCode/build.gradle`, and `.github/workflows/build.yml` as well, unless you changed them: the guides describe the new buttons and messages.
 5. Compare the files that you did change, side by side, and take over the new parts by hand: `Robot.java`, `Superstructure.java`, and `subsystems/mechanisms/`. In Android Studio, select two files in the Project view and press Ctrl+D (Cmd+D on a Mac).
-6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice.
-7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`.
+6. In `RobotConstants.java`, keep your own values. Add the constants that are new, and delete the ones that are gone. From 1.0.0 to 1.1.0, `Controls.OPERATOR_REHOME`, `Controls.OPERATOR_TURRET_ZERO`, and `Auto.COMMAND_TIMEOUT_S` are new, and `Field.PRESET` is gone. When D-pad down or D-pad up already does something on your operator's gamepad, give these two another button. INIT warns about a button that is used twice. 1.1.1 adds and removes no constants.
+7. Copy `kinetic.template.json`. Keep your own `kinetic.project.json`, `paths/`, `autos/`, and `layout.json`. When you update from 1.1.0 or older, open the Auto Builder's Project settings, Field tab, and set **The other alliance's version** to Rotate 180°, unless it is No flip. Save to the project, then look at each auto for both alliances ([Alliance](docs/AUTOS.md#alliance)).
 8. With your own Java package, change `org.firstinspires.ftc.teamcode` to it in every file you copied, and `org/firstinspires/ftc/teamcode` in `kinetic.template.json`.
 9. Run the unit tests, deploy, and start again with the robot on blocks: [Before anything moves](docs/START_HERE.md#before-anything-moves).
+
+Where the changes of 1.1.1 are:
+
+| Change | Files |
+|---|---|
+| Messages that name the direction constant, and `holdStill()` during homing and before the first reading | `subsystems/mechanisms/`, `Superstructure.java` |
+| A Limelight in TeleOp without an Auto | `subsystems/vision/`, `Robot.java`, `opmodes/TeleOpMain.java` |
+| Vision check shows the position sensor | `opmodes/VisionCheck.java` |
+| Two devices with one name | `hardware/`, `subsystems/vision/`, and `Robot.java`: take all three |
+| Autos for the other alliance | `allianceFlip` in `kinetic.project.json`: set it in the Auto Builder, as in step 7 |
 
 Where the changes of 1.1.0 are:
 
@@ -190,9 +202,9 @@ Where the changes of 1.1.0 are:
 
 ## Moving to next season
 
-1. Update the FTC SDK. Take the new FtcRobotController and the version numbers in `build.dependencies.gradle` from FIRST's release, and keep your `TeamCode` folder. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
+1. Update the FTC SDK. From FIRST's release, take everything outside `TeamCode` that FIRST ships: `FtcRobotController`, `build.gradle`, `build.common.gradle`, `build.dependencies.gradle`, `settings.gradle`, `gradle.properties`, the `gradle` folder, `gradlew`, and `gradlew.bat`. Keep your own changes in these files, and read the Breaking Changes section of the release. Keep your `TeamCode` folder, and keep this template's `TeamCode/build.gradle` unless FIRST changed theirs. The `CatalogAgreementTest` unit test compares the odometry pod and motor tables with the SDK, so read it if it fails after an update: the SDK changed a number.
 2. Update the Kinetic app, and let it update the robot library in `com/kinetic`.
-3. In the Auto Builder's Project settings, pick the new season's field (`fieldPreset` in `kinetic.project.json`), and redraw your autos.
+3. In the Auto Builder's Project settings, pick the new season's field (`fieldPreset` in `kinetic.project.json`), set **The other alliance's version** to the rule that fits that field ([Alliance](docs/AUTOS.md#alliance)), and redraw your autos.
 4. Rewrite the `Superstructure` states, the mechanism setpoints, and the named commands for the new game.
 5. Run Drive Tuning again only if the drivetrain changed. Run the Mechanisms page again for any mechanism that changed.
 

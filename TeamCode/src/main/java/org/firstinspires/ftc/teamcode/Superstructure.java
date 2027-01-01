@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.Kinetic;
@@ -182,7 +183,7 @@ public final class Superstructure {
     }
 
     /**
-     * Stops everything, then moves the lift and the arm slowly down to their bottom stops to find zero again. It also
+     * Stops everything, then moves the lift and the arm down to their bottom stops to find zero again. It also
      * switches a mechanism on again after a problem. Keep hands away: the lift and the arm move at once. The turret has
      * no stop to look for: {@link Turret#zeroAtRest()} sets its zero.
      */
@@ -371,7 +372,7 @@ public final class Superstructure {
     /**
      * The auto ended with an error: nothing may go on by itself. The flywheel and the intake stop, and no piece is
      * released. The lift, the arm, and the turret hold the place where they are now (without power, a raised lift could
-     * come down), and the claw keeps its piece. A lift or arm that does not know its zero gets no power.
+     * come down), and the claw keeps its piece. One that does not know where it is gets no power.
      */
     public void holdStill() {
         state = State.IDLE;
@@ -384,7 +385,7 @@ public final class Superstructure {
         if (arm != null) {
             arm.holdStill();
         }
-        if (turret != null && turret.problem() == null) turret.aim(turret.position());
+        if (turret != null) turret.holdStill();
     }
 
     /** At the end of the OpMode: stops every mechanism, also when one of them fails. */

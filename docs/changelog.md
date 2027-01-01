@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.1
+
+Nothing in this version was tried on a real Control Hub or a real robot. It was tested with unit tests and simulated parts on a laptop.
+
+**What you must do:** if your robot has a lift or an arm, then before the first **TeleOp** or **Auto** START with it turned on, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Preview the changes** and then **Write the values** on the **Save** step (or type the directions that its Devices step shows into `RobotConstants`), then build and deploy. Passing Check alone does not change your code. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start). With a wrong direction constant, homing moves it up instead of down, and an arm can swing over its top. Then update your copy: [Updating your copy](https://github.com/XrxcGH/Kinetic-FTC-Template/blob/main/README.md#updating-your-copy).
+
+**If you run autos for both alliances:** open the Auto Builder's Project settings, Field tab, set **The other alliance's version** to Rotate 180°, save to the project, then build and deploy. Then look at each auto for both alliances. Updating does not change this for you. This season's field repeats by a half turn, but the template shipped `mirrorX`, a mirror from left to right. With it, an auto drawn for red goes to the wrong places for blue. Leave it if you chose No flip. See [Alliance](AUTOS.md#alliance).
+
+- **Lift and arm direction**: the guides say to check it first, and the `homing failed` and `the encoder did not count` messages name the constant.
+- **Limelight without an Auto**: a TeleOp that did not follow an Auto gave the camera a heading that was not the field heading, so the camera pose could be far off, and with fusion on it moved the robot's pose. Now the camera measures the heading from the tags until a pose is set, and again after the reset heading button brings back a lost position sensor.
+- **`holdStill()` during homing**: a later command could take the place where the lift or arm stood as zero, or fail homing at once. Now homing starts again.
+- **An error before the first reading**: when an auto stopped with an error and the hub had not answered since START, a raised lift, arm, or turret could be sent to 0. Now it gets no power and brakes.
+- **Arm homing can be fast**: the guides and the `Mechanism note` line no longer say that an arm moves down slowly. `HOME_VOLTS` and the arm's weight set its speed.
+- **Values kept on the robot**: the guides say that such a value wins over the code, so a flipped direction can change nothing until you press **Revert** on the Tunables page.
+- **Limelight setup**: the guide names the fields for the camera's place in the Limelight's own web page, in meters.
+- **Two devices with one name**: two constants in `RobotConstants.Hardware` with the same name are now reported, both by name, when your robot uses both devices. INIT stops when both belong to the drive or the position sensor, and when a drive motor has the name of a mechanism's motor, or a dead wheel the name of one whose encoder is read, also with that mechanism off. Before, the drive would have moved that lift or arm with the drive stick and in autos, without its limits. Otherwise the mechanism, the light, or the camera stays off, and the robot drives. A one-servo intake may give both servo constants one name.
+- **A webcam and this season's tags**: the guides and **Vision check** now say that a webcam gives no robot pose, because the FTC SDK has no field position for these tags. The tags move with the HIVE, so the guides also say to leave pose fusion off this season, with a Limelight too.
+- **Webcam pose**: it comes from the closest tag alone, but with two tags in view fusion trusted it like a pose from several. Now it counts as a pose from one tag.
+- **Moves by themselves**: the guides now say that a lift or an arm goes back up to its last goal after it homed again, and that a value you change with live tuning moves its mechanism at once. The `Mechanism note` line says the first one too.
+- **Turret**: the guides say to type its direction, limits, and angles yourself, because Kinetic does not write them.
+- **Match day**: press START only when TELEOP begins (G403).
+- **Unit tests**: they pass when your robot has one intake servo, a dead wheel on a motor's port, other wheel speeds, another Limelight pipeline or claw range, pose fusion on, or autos that only drive, wait, or are still empty.
+- **`DEFAULT_AUTO`**: a unit test now really fails when the project has no auto with that name. The unit tests also fail for two devices with one name when INIT would stop for them.
+- **Vision check** shows the `Localizer` line and a `Hub problem`.
+- **Test day**: step 4.1 has separate lines for three dead wheels, two dead wheels, and a Pinpoint. The intake's encoder step is skipped without an encoder cable.
+- **Next season**: the README names every file to take from FIRST's new SDK, and the update steps now copy `TeamCode/build.gradle`.
+
 ## 1.1.0
 
 Nothing in this version was tried on a real Control Hub or a real robot. It was tested with unit tests, simulated sensors and mechanisms, and builds on a laptop.

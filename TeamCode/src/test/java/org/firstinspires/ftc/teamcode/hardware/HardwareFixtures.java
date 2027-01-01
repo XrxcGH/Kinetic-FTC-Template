@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.hardware;
 
 import com.kinetic.auto.KineticProject;
@@ -5,8 +6,10 @@ import com.qualcomm.hardware.motors.GoBILDA5202Series;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.TemplateAssets;
+import org.junit.Assume;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -47,6 +50,16 @@ final class HardwareFixtures {
         return Inventory.builder().motors(type, RobotConstants.Hardware.FRONT_LEFT,
                 RobotConstants.Hardware.FRONT_RIGHT, RobotConstants.Hardware.BACK_LEFT,
                 RobotConstants.Hardware.BACK_RIGHT);
+    }
+
+    /** Skips a test about dead wheels on ports of their own when this robot plugs one into a drive motor's port. */
+    static void assumeDeadWheelsHaveTheirOwnPorts() {
+        List<String> drive = Arrays.asList(RobotConstants.Hardware.FRONT_LEFT, RobotConstants.Hardware.FRONT_RIGHT,
+                RobotConstants.Hardware.BACK_LEFT, RobotConstants.Hardware.BACK_RIGHT);
+        for (String pod : Arrays.asList(RobotConstants.Hardware.PAR_LEFT, RobotConstants.Hardware.PAR_RIGHT,
+                RobotConstants.Hardware.PERP)) {
+            Assume.assumeFalse(pod + " is a drive motor's port", drive.contains(pod));
+        }
     }
 
     /** Validates these inputs on this configuration. */

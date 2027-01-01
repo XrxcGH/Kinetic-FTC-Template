@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.Kinetic;
@@ -76,9 +77,9 @@ public class DeadPodRunTest {
     private void start(String localizer) {
         RobotConstants.Localizer.TYPE = localizer;
         rig = new OpModeRig(new AutoMain(), nowS);
-        left = rig.hardware.motor(RobotConstants.Hardware.PAR_LEFT);
-        right = rig.hardware.motor(RobotConstants.Hardware.PAR_RIGHT);
-        perp = rig.hardware.motor(RobotConstants.Hardware.PERP);
+        left = rig.hardware.motorOrNew(RobotConstants.Hardware.PAR_LEFT);
+        right = rig.hardware.motorOrNew(RobotConstants.Hardware.PAR_RIGHT);
+        perp = rig.hardware.motorOrNew(RobotConstants.Hardware.PERP);
         imu = rig.hardware.imu(RobotConstants.Hardware.IMU);
         pinpoint = rig.hardware.pinpoint(RobotConstants.Hardware.PINPOINT);
         imu.yawRad = real[2];
@@ -112,9 +113,12 @@ public class DeadPodRunTest {
             dy += pushLeft * dt;
         }
         DeadWheelMath.integrate(real, dx, dy, turn);
-        left.rawTicks += leftCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_LEFT_Y_IN * turn);
-        right.rawTicks += rightCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_RIGHT_Y_IN * turn);
-        perp.rawTicks += perpCounts * TICKS_PER_IN * (dy + RobotConstants.Localizer.PERP_X_IN * turn);
+        boolean pods = RobotConstants.Localizer.TYPE.startsWith("deadWheels");
+        if (pods) {
+            left.rawTicks += leftCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_LEFT_Y_IN * turn);
+            right.rawTicks += rightCounts * TICKS_PER_IN * (dx - RobotConstants.Localizer.PAR_RIGHT_Y_IN * turn);
+            perp.rawTicks += perpCounts * TICKS_PER_IN * (dy + RobotConstants.Localizer.PERP_X_IN * turn);
+        }
         imu.yawRad = DeadWheelMath.wrap(real[2]);
         imu.failing = imuDead;
         if (pinpointFrozen) pinpoint.headingRad = (float) real[2];
@@ -124,6 +128,7 @@ public class DeadPodRunTest {
         double f = dx / dt, l = dy / dt, w = 13.5 * speed[2];
         double[] wheels = {f - l - w, f + l + w, f + l - w, f - l + w};
         for (int i = 0; i < 4; i++) {
+            if (pods && (m[i] == left || m[i] == right || m[i] == perp)) continue; // this port counts the dead wheel
             double ticksPerS = wheelCounts[i] * wheels[countsWheel[i]] / (Math.PI * 4.094) * 537.7;
             m[i].rawTicksPerS = m[i].direction == DcMotorSimple.Direction.REVERSE ? -ticksPerS : ticksPerS;
             m[i].rawTicks += m[i].rawTicksPerS * dt;

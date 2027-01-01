@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.mechanisms;
 
 import com.kinetic.Kinetic;
@@ -158,6 +159,8 @@ public class Turret {
     };
     /** Why the turret is switched off; null when all is well. */
     private String problem;
+    /** {@link #position()} was read in this OpMode, and counts from the zero that is known now. */
+    private boolean measured;
     /** The count around which it stands still, and since when (seconds). */
     private double stillTicks = Double.NaN, stillSinceS = Double.NaN;
 
@@ -229,6 +232,13 @@ public class Turret {
         control.power(manualPower);
     }
 
+    /** After an auto ended with an error: holds this angle, or gives no power when it was not read since START. */
+    public void holdStill() {
+        if (problem != null) return;
+        if (measured) aim(position());
+        else stop();
+    }
+
     /** Stops driving the motor now (it brakes) and forgets the target. */
     public void stop() {
         setpoint = null;
@@ -273,6 +283,7 @@ public class Turret {
         }
         ZERO.set(ticks);
         correctedDeg = 0;
+        measured = false;
         problem = null;
         encoderWatch.restart(false, false);
         ZERO.rightWay(false);
@@ -363,6 +374,7 @@ public class Turret {
             return;
         }
         double p = control.update(ticks - ZERO.ticks(), io.velocityTicksPerSec(), io.batteryVolts());
+        measured = true;
         double wanted = control.appliedVolts();
         double volts = encoderWatch.step(KineticCommands.nowS(), ticks, control.position(), goal(),
                 RobotConstants.Mechanisms.Turret.TOLERANCE_DEG, wanted, RobotConstants.Mechanisms.Turret.KS, RobotConstants.Mechanisms.Turret.KV, NO_WEIGHT);

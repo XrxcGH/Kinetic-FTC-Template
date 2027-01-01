@@ -22,4 +22,4 @@ The template is robot code that teams copy and change. Its threat model:
 
 ## Supported versions
 
-Only the newest version gets fixes, and they reach the `main` branch first. The version number is in `TeamCode/src/main/assets/kinetic/kinetic.template.json`. Version 1.0.0 gets no fixes: use 1.1.0 or newer. A team's copy does not update itself: read [docs/changelog.md](docs/changelog.md), then follow [Updating your copy](README.md#updating-your-copy).
+Only the newest version gets fixes, and they reach the `main` branch first. The version number is in `TeamCode/src/main/assets/kinetic/kinetic.template.json`. Older versions get no fixes: use 1.1.1 or newer. A team's copy does not update itself: read [docs/changelog.md](docs/changelog.md), then follow [Updating your copy](README.md#updating-your-copy).

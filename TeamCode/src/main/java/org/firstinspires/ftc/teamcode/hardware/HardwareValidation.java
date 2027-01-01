@@ -1,14 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.hardware;
 
 import org.firstinspires.ftc.teamcode.RobotConstants;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Fail-fast validation of a {@link HardwareSelection} against the active configuration ({@link Inventory}): every
@@ -49,7 +55,7 @@ public final class HardwareValidation {
 
     /** The part of the robot a problem belongs to. */
     public enum Part {
-        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET,
+        DRIVE, ODOMETRY, VISION, LEDS, LIFT, ARM, FLYWHEEL, TURRET, INTAKE, CLAW,
         /** The gamepad bindings ({@code RobotConstants.Controls}). */
         CONTROLS;
 
@@ -72,11 +78,18 @@ public final class HardwareValidation {
         public final Level level;
         public final Part part;
         public final String message;
+        /** Whether this part's device has another device's name, so Robot leaves the part off. */
+        public final boolean nameClash;
 
         Problem(Level level, Part part, String message) {
+            this(level, part, message, false);
+        }
+
+        private Problem(Level level, Part part, String message, boolean nameClash) {
             this.level = level;
             this.part = part;
             this.message = message;
+            this.nameClash = nameClash;
         }
 
         /** Whether this problem stops INIT: an error on the drive or the localizer. */
@@ -127,6 +140,11 @@ public final class HardwareValidation {
 
     /** Every problem with this selection on this configuration, in a stable order: drive, odometry, then the rest. */
     public static List<Problem> check(HardwareSelection s, Inventory inv) {
+        return check(s, inv, hardwareNames());
+    }
+
+    /** As {@link #check(HardwareSelection, Inventory)}, with these configuration names (tests pass their own). */
+    static List<Problem> check(HardwareSelection s, Inventory inv, Map<String, String> names) {
         if (inv == null) inv = Inventory.empty();
         List<Problem> out = new ArrayList<Problem>();
         Derived d = Derived.of(s, inv);
@@ -139,6 +157,7 @@ public final class HardwareValidation {
         }
         checkControls(in, out);
         checkWheelSpeed(d, in, out);
+        checkNames(s, inv, names, out);
         if (in.projectMissing) {
             out.add(new Problem(Level.WARNING, Part.DRIVE, "kinetic.project.json is not on the robot, so your drivetrain, "
                     + "robot size, and gains are NOT in use: the code drives as " + in.drivetrain + ". Save the project in "
@@ -151,6 +170,146 @@ public final class HardwareValidation {
                     + "speed / maxWheelSpeed, and kA and kStatic are ignored. Run Drive Tuning."));
         }
         return Collections.unmodifiableList(out);
+    }
+
+    // ------------------------------------------------------------------------------------------------ names
+
+    private static final List<String> MECHANISM_MOTORS = Arrays.asList("LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL",
+            "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE");
+    /** The motors whose own encoder is read, so no dead wheel can be on their port. */
+    private static final List<String> COUNTED_MOTORS = Arrays.asList("LIFT_LEFT", "ARM", "FLYWHEEL", "TURRET");
+
+    /** Every constant of RobotConstants.Hardware and the configuration name that it holds. */
+    static Map<String, String> hardwareNames() {
+        Map<String, String> names = new HashMap<String, String>();
+        for (Field f : RobotConstants.Hardware.class.getFields()) {
+            try {
+                names.put(f.getName(), String.valueOf(f.get(null)));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e); // getFields gives public fields only
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Two devices of this robot with one name would be one device that does two jobs. When both are of the drive or the
+     * odometry, INIT stops, and also when a drive motor or a dead wheel has the name of a mechanism's motor: the code
+     * cannot know which constant is wrong, and the drive would move that motor even with the mechanism off. So there
+     * the motors of the mechanisms that are off count too. Otherwise the mechanism, the light, or the camera is left
+     * off, so the rest still runs, and only the devices that this robot uses count. A dead wheel may share the name of
+     * a motor whose own encoder nothing reads, and a one-servo intake gives both servo constants one name.
+     */
+    private static void checkNames(HardwareSelection s, Inventory inv, Map<String, String> names, List<Problem> out) {
+        HardwareSelection.Inputs in = s.inputs();
+        List<String> used = new ArrayList<String>();
+        List<String> pods = new ArrayList<String>();
+        Collections.addAll(used, "FRONT_LEFT", "FRONT_RIGHT");
+        boolean tank = s.drivetrain().value == HardwareSelection.Drivetrain.TANK;
+        // a tank drive may have no back motors; with only one of them configured, the name can be the reason
+        if (!tank || inv.hasMotor(names.get("BACK_LEFT")) || inv.hasMotor(names.get("BACK_RIGHT"))) {
+            Collections.addAll(used, "BACK_LEFT", "BACK_RIGHT");
+        }
+        HardwareSelection.Odometry odometry = s.odometry().value;
+        if (odometry == HardwareSelection.Odometry.PINPOINT) used.add("PINPOINT");
+        if (odometry == HardwareSelection.Odometry.OTOS) used.add("OTOS");
+        if (odometry != null && odometry.usesHubImu) used.add("IMU");
+        if (odometry == HardwareSelection.Odometry.DEAD_WHEELS_3) {
+            Collections.addAll(pods, "PAR_LEFT", "PAR_RIGHT", "PERP");
+        }
+        if (odometry == HardwareSelection.Odometry.DEAD_WHEELS_2) Collections.addAll(pods, "PAR_LEFT", "PERP");
+        if (in.visionEnabled && s.vision().known()) used.add(s.vision().value.id.toUpperCase(Locale.US));
+        if (s.leds().known() && s.leds().value != HardwareSelection.Leds.NONE) used.add("LED");
+        if (in.enabled(HardwareSelection.Mechanism.LIFT)) {
+            used.add("LIFT_LEFT");
+            if (RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR) used.add("LIFT_RIGHT");
+            if (RobotConstants.Mechanisms.Lift.HAS_LIMIT_SWITCH) used.add("LIFT_LIMIT");
+        }
+        if (in.enabled(HardwareSelection.Mechanism.ARM)) {
+            used.add("ARM");
+            if (RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH) used.add("ARM_LIMIT");
+        }
+        if (in.enabled(HardwareSelection.Mechanism.FLYWHEEL)) {
+            used.add("FLYWHEEL");
+            if (RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER) used.add("FLYWHEEL_FOLLOWER");
+        }
+        if (in.enabled(HardwareSelection.Mechanism.TURRET)) used.add("TURRET");
+        if (RobotConstants.Mechanisms.Intake.ENABLED) {
+            if (RobotConstants.Mechanisms.Intake.USE_SERVOS) {
+                Collections.addAll(used, "INTAKE_SERVO_LEFT", "INTAKE_SERVO_RIGHT");
+            } else {
+                used.add("INTAKE");
+            }
+            if (RobotConstants.Mechanisms.Intake.HAS_SENSOR) used.add("INTAKE_SENSOR");
+        }
+        if (RobotConstants.Mechanisms.Claw.ENABLED) used.add("CLAW");
+        for (int i = 0; i < used.size(); i++) {
+            for (int j = i + 1; j < used.size(); j++) sameName(used.get(i), used.get(j), names, tank, out);
+            if (partOf(used.get(i)) != Part.DRIVE) continue;
+            for (String motor : MECHANISM_MOTORS) {
+                if (!used.contains(motor)) sameName(used.get(i), motor, names, tank, out);
+            }
+        }
+        for (int i = 0; i < pods.size(); i++) {
+            for (int j = i + 1; j < pods.size(); j++) sameName(pods.get(i), pods.get(j), names, tank, out);
+            for (String motor : COUNTED_MOTORS) sameName(pods.get(i), motor, names, tank, out);
+        }
+    }
+
+    private static void sameName(String a, String b, Map<String, String> names, boolean tank, List<Problem> out) {
+        if (!names.get(a).trim().equals(names.get(b).trim())) return; // the SDK ignores spaces around a name too
+        if (a.equals("INTAKE_SERVO_LEFT") && b.equals("INTAKE_SERVO_RIGHT")) return;
+        Part pa = partOf(a);
+        Part pb = partOf(b);
+        boolean stopA = pa == Part.DRIVE || pa == Part.ODOMETRY;
+        boolean stopB = pb == Part.DRIVE || pb == Part.ODOMETRY;
+        // the drive and the dead wheels come first in every pair
+        boolean mechanismMotor = (pa == Part.DRIVE || a.startsWith("PAR_") || a.equals("PERP"))
+                && MECHANISM_MOTORS.contains(b);
+        boolean tankBack = tank && (a.startsWith("BACK_") || b.startsWith("BACK_"));
+        String message = "RobotConstants.Hardware." + a + " and RobotConstants.Hardware." + b + " are both "
+                + quote(names.get(a)) + ". Each device needs its own name, in RobotConstants and in the Driver Station "
+                + "configuration.";
+        if (mechanismMotor) {
+            // the port decides which constant is wrong: renaming only the mechanism's could let the drive move it
+            if (tankBack) {
+                message += " With only two drive motors, keep the back names and give the mechanism's motor another "
+                        + "name. With four, do this:";
+            }
+            message += " Look in the configuration what is plugged into the port with this name. ";
+            if (pa == Part.DRIVE) {
+                message += "If it is the drive motor, correct " + b + ". If it is the mechanism's motor, correct " + a
+                        + ". Turning the mechanism off does not help: the drive motor would still use its motor.";
+            } else {
+                message += "If only the dead wheel is, correct " + b + ". If the mechanism's motor is, plug the dead "
+                        + "wheel into another port and correct " + a + ". Turning the mechanism off does not help: the "
+                        + "dead wheel would still use its port.";
+            }
+        }
+        if (stopA && stopB || mechanismMotor) {
+            if (tankBack && !mechanismMotor) {
+                message += " A tank drive with two motors keeps the default back names and leaves them out of the "
+                        + "configuration.";
+            }
+            out.add(new Problem(Level.ERROR, Part.DRIVE, message));
+            return;
+        }
+        if (!stopA) out.add(new Problem(Level.ERROR, pa, message, true));
+        if (!stopB && pb != pa) out.add(new Problem(Level.ERROR, pb, message, true));
+    }
+
+    /** The part that uses the device of this RobotConstants.Hardware constant. */
+    private static Part partOf(String constant) {
+        if (constant.startsWith("FRONT_") || constant.startsWith("BACK_")) return Part.DRIVE;
+        if (constant.startsWith("LIFT_")) return Part.LIFT;
+        if (constant.startsWith("ARM")) return Part.ARM;
+        if (constant.startsWith("FLYWHEEL")) return Part.FLYWHEEL;
+        if (constant.startsWith("TURRET")) return Part.TURRET;
+        if (constant.startsWith("INTAKE")) return Part.INTAKE;
+        if (constant.equals("CLAW")) return Part.CLAW;
+        if (constant.equals("LED")) return Part.LEDS;
+        if (constant.equals("LIMELIGHT") || constant.equals("WEBCAM")) return Part.VISION;
+        return Part.ODOMETRY;
     }
 
     // ------------------------------------------------------------------------------------------------ drive

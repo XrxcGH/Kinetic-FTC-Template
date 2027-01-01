@@ -56,7 +56,18 @@ To add a command, add its name to `Superstructure.COMMANDS`, register it in `Sup
 
 ## Alliance
 
-Paths are drawn for one alliance, and the project flips them for the other with its flip rule (`allianceFlip`, shipped as `mirrorX`). The alliance an auto runs for is the first of these that is set:
+Paths are drawn for one alliance, and the project makes the other alliance's version with one rule. The rule must fit the season's field, or an auto that works for red goes to the wrong places for blue. This season's field, BIOBUZZ, repeats by a half turn, so the template ships `rotate180`. To change the rule, open the Auto Builder, then Project settings, then the Field tab: **The other alliance's version**.
+
+| In the app | `allianceFlip` | For a field where |
+|---|---|---|
+| Rotate 180° | `rotate180` | The blue side is the red side turned by a half turn, like BIOBUZZ. |
+| Mirror left to right | `mirrorX` | The blue side is the red side in a mirror, left to right. |
+| Mirror front to back | `mirrorY` | The same, front to back. |
+| No flip (one alliance only) | `none` | You draw each alliance's autos yourself. |
+
+A project from version 1.1.0 or older of this template has `mirrorX`: change it for BIOBUZZ. To check the rule, press **Red** and **Blue** above the field in the Auto Builder. Each auto must start and end at the same kind of place for both alliances, for example each at its own GARDEN.
+
+The alliance an auto runs for is the first of these that is set:
 
 1. A pick: the Driver Station picker, or the alliance chooser in the Kinetic app.
 2. The match-wide alliance: the app's alliance chip while no OpMode runs, or `Kinetic.setAlliance` in code.

@@ -20,17 +20,19 @@ Three to four hours in total, with a robot that has its drivetrain wired and a C
 
 ## 1. Install Android Studio and Kinetic
 
-Install Android Studio from the Android developer site, and let it install the Android SDK it asks for. The FTC SDK in this project is version 12.0.0, and Android Studio brings the Java it needs.
+Install Android Studio from the Android developer site, and let it install the Android SDK it asks for. If Android Studio is already installed, update it: this project needs Narwhal 3 Feature Drop or later. The FTC SDK in this project is version 12.0.0, and Android Studio brings the Java it needs.
 
 Install Kinetic from its [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest): a Windows installer or a Mac disk image. See [Getting started](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/getting-started.md) for the details of each.
 
 ## 2. Make your project
 
-In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name (use plain letters, digits, `-`, and `_`), your team number, your team name, and your robot name, and press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
+You need Kinetic 1.9.40 or newer for this step (**Help**, then **About Kinetic** shows yours). An older one makes a project from version 1.0.0 of this template, without its safety fixes. If you cannot update, make the project by hand, as described below.
+
+In Kinetic, open the Code & Deploy page, then the Template tab, then **New project…**. Fill in the folder name (use plain letters, digits, `-`, and `_`), your team number, your team name, and your robot name. With a goBILDA or a REV starter kit, choose it under **Start from a kit**: it sets the drivetrain, the drive motor, and where the robot's position comes from. Otherwise, choose these three yourself in the same window. Then press **Create project**. Kinetic copies this template, writes the three values into `RobotConstants.Team`, copies in the Kinetic robot library, and starts a Git repository with a first commit when Git is installed.
 
 On Windows, the whole path of the project folder must have only plain English letters: a folder like `Équipe` or a Windows user name with an accent makes the build stop with "Your project path contains non-ASCII characters". Use a short folder such as `C:\FTC` then.
 
-To do it by hand instead, press **Use this template** on GitHub or clone this repository, then edit three lines in `RobotConstants.Team`:
+To do it by hand instead, sign in to GitHub, open this repository, and press **Use this template**, then **Create a new repository**. In Android Studio's first window, choose **Clone Repository** (some versions call it **Get from Version Control**) and paste the address of your new repository. This needs Git. Without Git or a GitHub account, press **Code**, then **Download ZIP**, unpack it, and open the folder in Android Studio. With a starter kit, also copy its lines from [Kit presets](HARDWARE.md#kit-presets). Then edit three lines in `RobotConstants.Team`:
 
 | Constant | Placeholder | Put in |
 |---|---|---|
@@ -64,10 +66,11 @@ Open `RobotConstants.java`. Each line below is one choice, and the numbers that 
 | `Drive.WHEEL_DIAMETER_IN` | Your drive wheel's diameter, measured | `4.094` |
 | `Drive.GEAR_RATIO` | Motor turns per wheel turn, for gearing outside the motor | `1.0` |
 
-Two choices are not in `RobotConstants`:
+Three more choices:
 
 - **The drivetrain.** The shipped drivetrain is mecanum. For a tank drive or an X-drive, open the Auto Builder, then Project settings, then the Robot tab, and change the drivetrain **Type**. That one setting writes `robot.drivetrain` and `holonomic` together in `kinetic.project.json`, which both the robot and the app read. By hand, set `robot.drivetrain` to `tank` in that file, and if it has a top-level `holonomic` line, set it to `false`. A tank drive needs only `frontLeft` and `frontRight` (and `backLeft` and `backRight` together, if it has four motors). An X-drive drives in TeleOp only: its autos plan as a mecanum drive.
-- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam`, `limelight`, or [`auto`](HARDWARE.md#auto).
+- **The field.** In the Auto Builder's Project settings, Field tab, choose this season's field. For BIOBUZZ, **The other alliance's version** must be **Rotate 180°**, as shipped. With another rule, autos drawn for red go to the wrong places for blue. See [Alliance](AUTOS.md#alliance).
+- **The camera.** `Vision.ENABLED` is false until you turn it on, and then `Vision.BACKEND` picks `webcam`, `limelight`, or [`auto`](HARDWARE.md#auto). This season's tags move, so neither camera can measure where the robot is on the field: use them only to aim, with code of your own. See [Vision](TUNING.md#vision).
 
 Motor and encoder directions are checked later, by the Drive Tuning directions test in step 9.
 
@@ -150,9 +153,12 @@ From here on the robot moves by itself. Nobody has checked yet which way its mot
 1. **Put the robot on blocks**, so that every drive wheel turns freely and touches nothing.
 2. **Clear the area.** Hands, hair, sleeves, and cables stay away from the wheels and from every mechanism. Everybody knows that the robot is about to move.
 3. **Leave the mechanisms off** (`ENABLED = false`) until the drive works. The lift and the arm move down by themselves at the first START.
+
+   > **STOP**: before the first **TeleOp** or **Auto** START with a lift or an arm turned on, pass **Check** on Kinetic's Mechanisms page (a nudge up must go up), press **Preview the changes** and then **Write the values** on the **Save** step (or type what its Devices step shows into `Mechanisms.Lift.LEFT_DIRECTION` (and `RIGHT_DIRECTION` with a second motor) or `Mechanisms.Arm.DIRECTION`), then build and deploy. Passing Check alone does not change your code. If it still goes up at START, press STOP and flip that constant. If that changes nothing, the robot keeps an older value of it: press **Revert** for that constant on Kinetic's Tunables page. See [Homing](TUNING.md#homing-the-lift-and-the-arm-move-down-at-start).
+
 4. **One person holds the Driver Hub**, with a finger ready on the STOP button, and does nothing else. If anything looks wrong, that person presses STOP first and asks later.
 5. **Practice STOP once.** On blocks, INIT and START **TeleOp**, push the left stick a little, and press STOP while the wheels turn. They must stop at once.
-6. **Check the wheel directions on blocks**: the left stick forward turns every wheel forward. If one turns backward, flip its `Drive.*_DIRECTION` constant and deploy again. Flip only one constant at a time. If another wheel changes, or a wheel still turns backward after its flip, two motors are plugged into each other's ports. On a mecanum or an X-drive, then hold the left stick to the left: front left and back right must turn backward, and the other two forward. Then, on every drive, push the right stick to the left: the left wheels must turn backward, and the right wheels forward. If one of the two looks wrong, two motors are in each other's ports as well. In all these cases, put every motor on the port with its name, set all direction constants back, and start this step again.
+6. **Check the wheel directions on blocks**: the left stick forward turns every wheel forward. Check that only the drive wheels turn. If a wheel stands still, or a mechanism moves, press STOP. Check that motor's cables, then its port: in the Driver Station configuration, the port must have the name of the wheel that is plugged into it. Then check the names in `RobotConstants.Hardware`, and start this step again. If a wheel turns backward, flip its `Drive.*_DIRECTION` constant and deploy again. Flip only one constant at a time. If another wheel changes, or a wheel still turns backward after its flip, two motors are plugged into each other's ports. On a mecanum or an X-drive, then hold the left stick to the left: front left and back right must turn backward, and the other two forward. Then, on every drive, push the right stick to the left: the left wheels must turn backward, and the right wheels forward. If one of the two looks wrong, two motors are in each other's ports as well. In all these cases, put every motor on the port with its name, set all direction constants back, and start this step again.
 7. **With `driveEncoders`, check the encoder cables on blocks**, after step 6 and again whenever a drive cable was unplugged. INIT and START **TeleOp**, hold the left stick half forward for 2 seconds, then half to the left for 2 seconds (a tank drive: only forward). The `Localizer` line on the Driver Station must show no error. If it says that an encoder `counts backward` or `does not count`, put every encoder cable on the same port number as its motor, and do this step again. If all cables are in the right ports: for `does not count`, try another encoder cable, then another motor, because the cable or the encoder is broken. For `counts backward`, that motor's two power wires are swapped: swap them back, and set its `Drive.*_DIRECTION` constant back too. Do not run an auto before this step passes: with two cables swapped, an auto on a diagonal path can drive up to 10 ft before it stops (an X-drive 17 ft).
 
 Only then put the robot on the floor, with clear floor on every side. The person at STOP stays there for steps 9 to 11.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.Kinetic;
@@ -13,6 +14,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.hardware.Backends;
 import org.firstinspires.ftc.teamcode.hardware.HardwareSelection;
+import org.firstinspires.ftc.teamcode.hardware.HardwareValidation;
 import org.firstinspires.ftc.teamcode.hardware.HubReads;
 import org.firstinspires.ftc.teamcode.hardware.Inventory;
 import org.firstinspires.ftc.teamcode.hardware.SetupReport;
@@ -215,25 +217,53 @@ public final class Robot {
         deviceStatusLabel = "  " + localizer.type();
         drive = parts.drive(new PoseThroughRobot());
         if (drive == null) throw new IllegalArgumentException("Robot needs a drive");
-        vision = parts.vision(localizer);
+        String cameraClash = clash(HardwareValidation.Part.VISION);
+        vision = cameraClash != null ? Vision.off("Vision is off: " + cameraClash) : parts.vision(localizer);
         if (vision == null) throw new IllegalArgumentException("Robot needs a Vision (one that is off is fine)");
+        vision.poseUnknown(); // until a pose is set: the auto's start pose, the pose handed to TeleOp, or your own
         poseFrame = localizerFrame();
         if (!KineticFrames.sameFrame(poseFrame, kineticFrame())) vision.frame(poseFrame);
 
         StringBuilder off = new StringBuilder();
-        lift = RobotConstants.Mechanisms.Lift.ENABLED ? buildLift(parts, off) : null;
-        arm = RobotConstants.Mechanisms.Arm.ENABLED ? buildArm(parts, off) : null;
-        flywheel = RobotConstants.Mechanisms.Flywheel.ENABLED ? buildFlywheel(parts, off) : null;
-        turret = RobotConstants.Mechanisms.Turret.ENABLED ? buildTurret(parts, off) : null;
-        intake = RobotConstants.Mechanisms.Intake.ENABLED ? buildIntake(parts, off) : null;
-        claw = RobotConstants.Mechanisms.Claw.ENABLED ? buildClaw(parts, off) : null;
+        lift = RobotConstants.Mechanisms.Lift.ENABLED && !clash(HardwareValidation.Part.LIFT, "Lift", off)
+                ? buildLift(parts, off) : null;
+        arm = RobotConstants.Mechanisms.Arm.ENABLED && !clash(HardwareValidation.Part.ARM, "Arm", off)
+                ? buildArm(parts, off) : null;
+        flywheel = RobotConstants.Mechanisms.Flywheel.ENABLED && !clash(HardwareValidation.Part.FLYWHEEL, "Flywheel", off)
+                ? buildFlywheel(parts, off) : null;
+        turret = RobotConstants.Mechanisms.Turret.ENABLED && !clash(HardwareValidation.Part.TURRET, "Turret", off)
+                ? buildTurret(parts, off) : null;
+        intake = RobotConstants.Mechanisms.Intake.ENABLED && !clash(HardwareValidation.Part.INTAKE, "Intake", off)
+                ? buildIntake(parts, off) : null;
+        claw = RobotConstants.Mechanisms.Claw.ENABLED && !clash(HardwareValidation.Part.CLAW, "Claw", off)
+                ? buildClaw(parts, off) : null;
         offMechanisms = off.toString();
 
-        Leds l = parts.leds();
+        Leds l = clash(HardwareValidation.Part.LEDS) != null ? null : parts.leds();
         leds = l == null ? Leds.none() : l;
         superstructure = new Superstructure(lift, arm, flywheel, turret, intake, claw);
         faultAtInit = !offMechanisms.isEmpty() || (RobotConstants.Vision.ENABLED && !vision.enabled());
         fillState();
+    }
+
+    /**
+     * Why this part must not be built because it has another device's name ({@link HardwareValidation}), or null. The
+     * message names both constants.
+     */
+    private String clash(HardwareValidation.Part part) {
+        for (HardwareValidation.Problem p : setup.problems()) {
+            if (p.nameClash && p.part == part) return p.message;
+        }
+        return null;
+    }
+
+    /** Whether this mechanism has another device's name. It then gets its "off" line. */
+    private boolean clash(HardwareValidation.Part part, String name, StringBuilder off) {
+        String message = clash(part);
+        if (message == null) return false;
+        // no advice to set ENABLED to false: when both parts are mechanisms, the other one would still move the motor
+        turnOff(name, name + " is off: " + message, off);
+        return true;
     }
 
     private Lift buildLift(Parts parts, StringBuilder off) {
@@ -307,8 +337,12 @@ public final class Robot {
         if (why.endsWith(".")) why = why.substring(0, why.length() - 1);
         String fix = why.startsWith("Mechanisms.") ? "Correct it in RobotConstants" : "Check its names in "
                 + "RobotConstants.Hardware against the Driver Station's active configuration";
-        String line = name + " is off: " + why + ". " + fix + ", or set RobotConstants.Mechanisms." + name
-                + ".ENABLED to false.";
+        turnOff(name, name + " is off: " + why + ". " + fix + ", or set RobotConstants.Mechanisms." + name
+                + ".ENABLED to false.", off);
+        return null;
+    }
+
+    private void turnOff(String name, String line, StringBuilder off) {
         offReasons.add(line);
         try {
             Kinetic.log("warn", NAME, line);
@@ -317,7 +351,6 @@ public final class Robot {
         }
         if (off.length() > 0) off.append(", ");
         off.append(name);
-        return null;
     }
 
     /** The INIT report's one Kinetic log entry (or the list of problems that stopped INIT). */

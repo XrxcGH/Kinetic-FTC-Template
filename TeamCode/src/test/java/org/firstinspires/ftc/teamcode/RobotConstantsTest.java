@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.KineticRoles;
@@ -9,6 +10,7 @@ import org.firstinspires.ftc.teamcode.hardware.Catalog;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -45,10 +47,9 @@ public class RobotConstantsTest {
     private static final Set<String> WHILE_RUNNING_OK = new HashSet<String>(Arrays.asList("Vision.MAX_FRAME_AGE_MS",
             "Vision.FUSION_ENABLED"));
 
-    /** Hardware fields that name motors: a dead-wheel encoder may share one of these names (its port's motor). */
-    private static final Set<String> MOTOR_NAMES = new HashSet<String>(Arrays.asList("FRONT_LEFT", "FRONT_RIGHT",
-            "BACK_LEFT", "BACK_RIGHT", "LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL", "FLYWHEEL_FOLLOWER", "TURRET",
-            "INTAKE"));
+    /** Motors whose own encoder nothing reads: a dead-wheel encoder may share one of these names (its port's motor). */
+    private static final Set<String> UNREAD_MOTORS = new HashSet<String>(Arrays.asList("FRONT_LEFT", "FRONT_RIGHT",
+            "BACK_LEFT", "BACK_RIGHT", "LIFT_RIGHT", "FLYWHEEL_FOLLOWER", "INTAKE"));
     private static final Set<String> DEAD_WHEEL_NAMES = new HashSet<String>(Arrays.asList("PAR_LEFT", "PAR_RIGHT",
             "PERP"));
 
@@ -223,8 +224,7 @@ public class RobotConstantsTest {
     @Test
     public void everyHardwareNameIsUnique() throws IllegalAccessException {
         assertTrue("Hardware is not tunable", excluded(RobotConstants.Hardware.class));
-        Map<String, String> byName = new HashMap<String, String>();
-        int count = 0;
+        Map<String, String> names = new HashMap<String, String>();
         for (Field f : RobotConstants.Hardware.class.getDeclaredFields()) {
             if (f.isSynthetic()) continue;
             int m = f.getModifiers();
@@ -235,21 +235,38 @@ public class RobotConstantsTest {
             assertNotNull(id(f), name);
             assertFalse(id(f) + " is not empty", name.trim().isEmpty());
             assertEquals(id(f) + " has no leading or trailing spaces", name.trim(), name);
-            count++;
-            String other = byName.get(name);
-            if (other != null) {
-                // a dead-wheel encoder is read through a motor port, so it may share that motor's name
-                boolean sharedPort = (DEAD_WHEEL_NAMES.contains(f.getName()) && MOTOR_NAMES.contains(other))
-                        || (DEAD_WHEEL_NAMES.contains(other) && MOTOR_NAMES.contains(f.getName()));
-                assertTrue("Hardware." + f.getName() + " and Hardware." + other + " both name \"" + name + "\"",
-                        sharedPort);
-            } else {
-                byName.put(name, f.getName());
+            for (Map.Entry<String, String> other : names.entrySet()) {
+                assertTrue("Hardware." + f.getName() + " and Hardware." + other.getKey() + " both name \"" + name
+                        + "\"", !name.equals(other.getValue()) || mayShareAName(f.getName(), other.getKey()));
             }
+            names.put(f.getName(), name);
         }
-        assertTrue("Hardware names every device", count >= 20);
+        assertTrue("Hardware names every device", names.size() >= 20);
         // the template's own defaults are all different, shared ports included
-        assertEquals(count, byName.size());
+        if (TemplateAssets.isUnsetTemplate()) {
+            assertEquals("different names" + TemplateAssets.SET_NUMBER, names.size(),
+                    new HashSet<String>(names.values()).size());
+        }
+    }
+
+    /** The same pairs that INIT lets pass (HardwareValidation), so a team sees a wrong name before it deploys. */
+    private static boolean mayShareAName(String a, String b) {
+        // a dead-wheel encoder is read through a motor port, so it may share that motor's name
+        return DEAD_WHEEL_NAMES.contains(a) && UNREAD_MOTORS.contains(b)
+                || DEAD_WHEEL_NAMES.contains(b) && UNREAD_MOTORS.contains(a)
+                // an intake with one servo gives both servo constants its name
+                || a.startsWith("INTAKE_SERVO_") && b.startsWith("INTAKE_SERVO_");
+    }
+
+    @Test
+    public void onlyADeadWheelOnAnUnreadPortOrASecondIntakeServoMayShareAName() {
+        assertTrue(mayShareAName("PAR_LEFT", "FRONT_LEFT") && mayShareAName("INTAKE", "PERP"));
+        assertTrue(mayShareAName("INTAKE_SERVO_LEFT", "INTAKE_SERVO_RIGHT"));
+        for (String motor : new String[]{"LIFT_LEFT", "ARM", "FLYWHEEL", "TURRET"}) {
+            assertFalse(motor, mayShareAName("PERP", motor) || mayShareAName(motor, "PERP"));
+        }
+        assertFalse("two dead wheels", mayShareAName("PAR_LEFT", "PERP"));
+        assertFalse("a drive motor and a mechanism", mayShareAName("FRONT_LEFT", "INTAKE"));
     }
 
     @Test
@@ -280,6 +297,16 @@ public class RobotConstantsTest {
                 RobotConstants.Controls.OPERATOR_GAMEPAD == 1 || RobotConstants.Controls.OPERATOR_GAMEPAD == 2);
         assertNotNull(RobotConstants.Field.ALLIANCE);
         assertNotNull(RobotConstants.Auto.DEFAULT_AUTO);
+    }
+
+    /** Fails after a typing mistake in DEFAULT_AUTO, or after an auto was renamed. */
+    @Test
+    public void theDefaultAutoIsInTheProject() {
+        String auto = RobotConstants.Auto.DEFAULT_AUTO;
+        boolean found = auto.isEmpty();
+        // the exact name, like the robot: File.isFile() ignores capitals on Windows
+        for (File f : TemplateAssets.assets("autos", ".kauto")) found |= f.getName().equals(auto + ".kauto");
+        assertTrue("Auto.DEFAULT_AUTO is \"" + auto + "\", but there is no autos/" + auto + ".kauto", found);
     }
 
     @Test
@@ -357,12 +384,14 @@ public class RobotConstantsTest {
         List<String> names = new ArrayList<String>();
         for (Class<?> c : RobotConstants.Mechanisms.class.getDeclaredClasses()) {
             names.add(c.getSimpleName());
-            assertFalse(c.getSimpleName() + ".ENABLED is false by default", c.getField("ENABLED").getBoolean(null));
+            assertFalse(c.getSimpleName() + ".ENABLED is false by default" + TemplateAssets.SET_NUMBER,
+                    c.getField("ENABLED").getBoolean(null));
         }
         Collections.sort(names);
         assertEquals(Arrays.asList("Arm", "Claw", "Flywheel", "Intake", "Lift", "Turret"), names);
-        assertFalse("Vision.ENABLED is false by default", RobotConstants.Vision.ENABLED);
-        assertFalse("Vision.FUSION_ENABLED is false by default", RobotConstants.Vision.FUSION_ENABLED);
+        assertFalse("Vision.ENABLED is false by default" + TemplateAssets.SET_NUMBER, RobotConstants.Vision.ENABLED);
+        assertFalse("Vision.FUSION_ENABLED is false by default" + TemplateAssets.SET_NUMBER,
+                RobotConstants.Vision.FUSION_ENABLED);
     }
 
     @Test

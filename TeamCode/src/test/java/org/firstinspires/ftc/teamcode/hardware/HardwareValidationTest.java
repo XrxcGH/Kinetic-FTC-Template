@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.hardware;
 
 import com.qualcomm.hardware.motors.GoBILDA5201Series;
@@ -7,17 +8,23 @@ import com.qualcomm.hardware.motors.RevRobotics40HdHexMotor;
 import com.qualcomm.hardware.motors.RevRoboticsUltraPlanetaryHdHexMotor;
 import com.qualcomm.robotcore.hardware.configuration.UnspecifiedMotor;
 
+import org.firstinspires.ftc.teamcode.ExampleConstants;
 import org.firstinspires.ftc.teamcode.RobotConstants;
 import org.firstinspires.ftc.teamcode.TemplateAssets;
+import org.firstinspires.ftc.teamcode.subsystems.localization.Localizers;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Level;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Part;
 import org.firstinspires.ftc.teamcode.hardware.HardwareValidation.Problem;
 import org.junit.Assume;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_LEFT;
 import static org.firstinspires.ftc.teamcode.RobotConstants.Hardware.BACK_RIGHT;
@@ -283,6 +290,7 @@ public class HardwareValidationTest {
 
     @Test
     public void deadWheelsNeedTheirEncoderPorts() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection.Inputs in = plain();
         in.odometry = "deadWheels3";
         List<String> errors = messages(check(in, driveMotors(GOBILDA).motor(PAR_LEFT, null).build()), Level.ERROR);
@@ -324,6 +332,7 @@ public class HardwareValidationTest {
     /** Drive encoders are the least exact choice, so they are never taken over a configured sensor without a line. */
     @Test
     public void driveEncodersNameABetterSensorThatIsConfigured() {
+        HardwareFixtures.assumeDeadWheelsHaveTheirOwnPorts();
         HardwareSelection.Inputs in = plain();
         in.odometry = HardwareSelection.AUTO;
         assertEquals(Collections.singletonList("Localizer.TYPE = auto found only part of a dead-wheel set ("
@@ -517,5 +526,294 @@ public class HardwareValidationTest {
         in.liftEnabled = true;
         List<Problem> problems = HardwareValidation.check(HardwareSelection.resolve(in, null), null);
         assertFalse(HardwareValidation.at(problems, Level.ERROR).isEmpty());
+    }
+
+    // ------------------------------------------------------------------------------------------------ names
+
+    private static final List<String> MECHANISM_MOTORS = Arrays.asList("LIFT_LEFT", "LIFT_RIGHT", "ARM", "FLYWHEEL",
+            "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE");
+    private static final List<String> COUNTED_MOTORS = Arrays.asList("LIFT_LEFT", "ARM", "FLYWHEEL", "TURRET");
+
+    /** The name problems when these constants hold another constant's name, on the shipped constants. */
+    private static List<Problem> nameProblems(HardwareSelection.Inputs in, String... constantAndName) {
+        Map<String, String> names = new HashMap<String, String>();
+        for (Field f : RobotConstants.Hardware.class.getFields()) {
+            try {
+                names.put(f.getName(), (String) f.get(null));
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        }
+        for (int i = 0; i < constantAndName.length; i += 2) names.put(constantAndName[i], constantAndName[i + 1]);
+        List<Problem> out = new ArrayList<Problem>();
+        HardwareSelection selection = HardwareSelection.resolve(in, Inventory.empty());
+        for (Problem p : HardwareValidation.check(selection, Inventory.empty(), names)) {
+            if (p.message.startsWith("RobotConstants.Hardware.")) out.add(p);
+        }
+        return out;
+    }
+
+    @Test
+    public void twoDevicesWithOneNameStopInitAndNameBothConstants() {
+        assertTrue(nameProblems(shipped()).isEmpty());
+        List<Problem> p = nameProblems(shipped(), "FRONT_RIGHT", FRONT_LEFT); // front: a tank drive may have no back motors
+        assertEquals(1, p.size());
+        assertTrue(p.get(0).stopsInit());
+        assertEquals("RobotConstants.Hardware.FRONT_LEFT and RobotConstants.Hardware.FRONT_RIGHT are both \""
+                + FRONT_LEFT + "\". Each device needs its own name, in RobotConstants and in the Driver Station "
+                + "configuration.", p.get(0).message);
+    }
+
+    @Test
+    public void namesOfDevicesThatTheRobotDoesNotUseDoNotCount() {
+        HardwareSelection.Inputs in = shipped();
+        in.odometry = Localizers.PINPOINT;
+        // the switch of a disabled mechanism, the other odometry sensor, and no camera
+        in.liftEnabled = false;
+        in.visionEnabled = false;
+        assertTrue(nameProblems(in, "LIFT_LIMIT", FRONT_LEFT, "OTOS", PINPOINT, "PAR_LEFT", PERP,
+                "LIMELIGHT", FRONT_LEFT).isEmpty());
+    }
+
+    /** The drive would move that motor, or the dead wheel would sit on its port, although the mechanism is off. */
+    @Test
+    public void theMotorsOfMechanismsThatAreOffCountToo() {
+        ExampleConstants constants = new ExampleConstants().install();
+        try {
+            Map<String, String> names = HardwareValidation.hardwareNames();
+            HardwareSelection.Inputs in = plain();
+            in.odometry = Localizers.DEAD_WHEELS_3;
+            for (int run = 0; run < 2; run++) {
+                for (String motor : MECHANISM_MOTORS) {
+                    assertStops(nameProblems(in, "FRONT_LEFT", names.get(motor), "PAR_LEFT", "podA", "PAR_RIGHT", "podB",
+                            "PERP", "podC"), "FRONT_LEFT", motor);
+                }
+                for (String motor : COUNTED_MOTORS) {
+                    assertStops(nameProblems(in, "PERP", names.get(motor), "PAR_LEFT", "podA", "PAR_RIGHT", "podB"),
+                            "PERP", motor);
+                }
+                // then with the lift and the flywheel on, but without their second motors, and with a servo intake
+                in.liftEnabled = true;
+                in.flywheelEnabled = true;
+                RobotConstants.Mechanisms.Lift.HAS_RIGHT_MOTOR = false;
+                RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER = false;
+                RobotConstants.Mechanisms.Intake.ENABLED = true;
+                RobotConstants.Mechanisms.Intake.USE_SERVOS = true;
+            }
+        } finally {
+            constants.restore();
+        }
+    }
+
+    /** Only a drive motor or a dead wheel would move or read the motor of a mechanism that is off. */
+    @Test
+    public void aMechanismMayHaveTheNameOfOneThatIsOff() {
+        HardwareSelection.Inputs in = plain();
+        in.liftEnabled = true;
+        in.armEnabled = false;
+        assertTrue(nameProblems(in, "LIFT_LEFT", "m", "ARM", "m").isEmpty());
+    }
+
+    /** The SDK finds a device also with spaces around the name, so such names are the same device. */
+    @Test
+    public void spacesAroundANameDoNotHideAClash() {
+        assertStops(nameProblems(shipped(), "FRONT_RIGHT", " " + FRONT_LEFT + " "), "FRONT_LEFT", "FRONT_RIGHT");
+    }
+
+    @Test
+    public void onlyATankIsToldToLeaveItsBackMotorsOut() {
+        HardwareSelection.Inputs in = plain();
+        in.drivetrain = "mecanum";
+        List<Problem> p = nameProblems(in, "BACK_LEFT", FRONT_LEFT);
+        assertStops(p, "FRONT_LEFT", "BACK_LEFT");
+        assertFalse(p.get(0).message, p.get(0).message.contains("tank"));
+        in.drivetrain = "tank";
+        assertTrue("no back motor is configured", nameProblems(in, "BACK_LEFT", FRONT_LEFT).isEmpty());
+
+        Map<String, String> names = HardwareValidation.hardwareNames();
+        names.put("BACK_LEFT", FRONT_LEFT); // the back motor is the second of the two
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
+        String all = HardwareValidation.check(HardwareSelection.resolve(in, inv), inv, names).toString();
+        assertTrue(all, all.contains("RobotConstants.Hardware.BACK_LEFT are both"));
+        assertTrue(all, all.contains("leaves them out of the configuration"));
+    }
+
+    /** The lift motor of a two-motor tank has a back name, and nothing is configured under the other back name. */
+    @Test
+    public void aTankWithOneBackNameConfiguredIsToldWhichDevicesShareIt() {
+        HardwareSelection.Inputs in = plain();
+        in.drivetrain = "tank";
+        in.liftEnabled = true;
+        for (String back : new String[]{"BACK_LEFT", "BACK_RIGHT"}) {
+            Map<String, String> names = HardwareValidation.hardwareNames();
+            names.put("LIFT_LEFT", names.get(back));
+            Inventory inv = Inventory.builder().motors(GOBILDA, FRONT_LEFT, FRONT_RIGHT, names.get(back))
+                    .pinpoint(PINPOINT).build();
+            String all = HardwareValidation.check(HardwareSelection.resolve(in, inv), inv, names).toString();
+            assertTrue(all, all.contains(back + " and RobotConstants.Hardware.LIFT_LEFT are both"));
+        }
+    }
+
+    /** A two-motor tank whose lift motors have the back names: the drive would take them as its own, so INIT stops. */
+    @Test
+    public void aTankBackMotorThatIsAlsoALiftMotorStopsInit() {
+        HardwareSelection.Inputs in = plain();
+        in.drivetrain = "tank";
+        in.liftEnabled = true;
+        Map<String, String> names = HardwareValidation.hardwareNames();
+        names.put("LIFT_LEFT", BACK_LEFT);
+        Inventory inv = driveMotors(GOBILDA).pinpoint(PINPOINT).build();
+        List<Problem> p = new ArrayList<Problem>();
+        for (Problem x : HardwareValidation.check(HardwareSelection.resolve(in, inv), inv, names)) {
+            if (x.message.contains("RobotConstants.Hardware.LIFT_LEFT are both")) p.add(x);
+        }
+        assertEquals(1, p.size());
+        assertTrue(p.get(0).stopsInit());
+        assertTrue(p.get(0).message, p.get(0).message.contains("Each device needs its own name, in"
+                + " RobotConstants and in the Driver Station configuration. With only two drive motors, keep the back"
+                + " names and give the mechanism's motor another name. With four, do this: Look in"));
+    }
+
+    /** A dead wheel may be plugged into the encoder port of a motor whose encoder nothing reads. */
+    @Test
+    public void aDeadWheelMayShareADriveMotorPortButNotALiftPort() {
+        HardwareSelection.Inputs in = shipped();
+        in.odometry = Localizers.DEAD_WHEELS_3;
+        in.liftEnabled = true;
+        assertTrue(nameProblems(in, "PAR_LEFT", FRONT_LEFT, "PAR_RIGHT", FRONT_RIGHT, "PERP", BACK_LEFT).isEmpty());
+        assertEquals(1, nameProblems(in, "PERP", RobotConstants.Hardware.LIFT_LEFT).size());
+        assertEquals(1, nameProblems(in, "PERP", PAR_LEFT).size());
+    }
+
+    /** Every device that a robot can use counts: with a drive motor's name, INIT stops or only its part is off. */
+    @Test
+    public void everyDeviceCountsInTheNameCheck() {
+        ExampleConstants constants = new ExampleConstants().install();
+        try {
+            HardwareSelection.Inputs in = everythingOn();
+            String[] stop = {"FRONT_RIGHT", "BACK_LEFT", "BACK_RIGHT", "PINPOINT", "LIFT_LEFT", "LIFT_RIGHT", "ARM",
+                    "FLYWHEEL", "FLYWHEEL_FOLLOWER", "TURRET", "INTAKE"};
+            for (String constant : stop) assertStops(nameProblems(in, constant, FRONT_LEFT), "FRONT_LEFT", constant);
+            in.odometry = Localizers.OTOS;
+            assertStops(nameProblems(in, "OTOS", FRONT_LEFT), "FRONT_LEFT", "OTOS");
+            in.odometry = Localizers.DEAD_WHEELS_2;
+            assertStops(nameProblems(in, "IMU", FRONT_LEFT), "FRONT_LEFT", "IMU");
+
+            in.odometry = Localizers.PINPOINT;
+            // the second motors count against the other mechanisms too: both parts are off
+            assertEquals(2, nameProblems(in, "LIFT_RIGHT", RobotConstants.Hardware.ARM).size());
+            assertEquals(2, nameProblems(in, "FLYWHEEL_FOLLOWER", RobotConstants.Hardware.TURRET).size());
+            assertOnlyOff(in, "LIFT_LIMIT", Part.LIFT);
+            assertOnlyOff(in, "ARM_LIMIT", Part.ARM);
+            assertOnlyOff(in, "INTAKE_SENSOR", Part.INTAKE);
+            assertOnlyOff(in, "CLAW", Part.CLAW);
+            assertOnlyOff(in, "LED", Part.LEDS);
+            assertOnlyOff(in, "WEBCAM", Part.VISION);
+            in.visionBackend = "limelight";
+            assertOnlyOff(in, "LIMELIGHT", Part.VISION);
+            RobotConstants.Mechanisms.Intake.USE_SERVOS = true;
+            assertOnlyOff(in, "INTAKE_SERVO_LEFT", Part.INTAKE);
+            assertOnlyOff(in, "INTAKE_SERVO_RIGHT", Part.INTAKE);
+        } finally {
+            constants.restore();
+        }
+    }
+
+    /** The wrong name can also be the drive's or the dead wheel's: the drive would then move the mechanism. */
+    @Test
+    public void aDriveMotorOrADeadWheelWithAMechanismMotorsNameStopsInit() {
+        ExampleConstants constants = new ExampleConstants().install();
+        try {
+            Map<String, String> names = HardwareValidation.hardwareNames();
+            HardwareSelection.Inputs in = everythingOn();
+            for (String drivetrain : new String[]{"mecanum", "xdrive", "tank"}) {
+                in.drivetrain = drivetrain;
+                for (String drive : new String[]{"FRONT_LEFT", "FRONT_RIGHT", "BACK_LEFT", "BACK_RIGHT"}) {
+                    if (drivetrain.equals("tank") && drive.startsWith("BACK_")) continue; // has its own test
+                    for (String motor : MECHANISM_MOTORS) {
+                        List<Problem> p = nameProblems(in, drive, names.get(motor));
+                        assertStops(p, drive, motor);
+                        // the student looks at the port first: each of the two constants can be the wrong one
+                        assertTrue(p.get(0).message, p.get(0).message.contains("If it is the drive motor, correct " + motor
+                                + ". If it is the mechanism's motor, correct " + drive + ". Turning the mechanism off "
+                                + "does not help: the drive motor"));
+                        assertFalse(p.get(0).message, p.get(0).message.contains("two drive motors"));
+                        // the SDK ignores spaces around a name, so a space in the drive's own name changes nothing
+                        assertStops(nameProblems(in, drive, names.get(motor) + " "), drive, motor);
+                    }
+                }
+            }
+            in.drivetrain = "mecanum";
+            in.odometry = Localizers.DEAD_WHEELS_3;
+            String[] pods = {"PAR_LEFT", "PAR_RIGHT", "PERP"};
+            for (int i = 0; i < 3; i++) {
+                // the other two have names of their own: the team's may be the port of one of these motors
+                String[] own = {"PAR_LEFT", "podA", "PAR_RIGHT", "podB", "PERP", "podC"};
+                for (String motor : MECHANISM_MOTORS) {
+                    own[2 * i + 1] = names.get(motor);
+                    List<Problem> p = nameProblems(in, own);
+                    // nothing reads the encoders of the others, so a dead wheel may use their ports
+                    if (COUNTED_MOTORS.contains(motor)) {
+                        assertStops(p, pods[i], motor);
+                        assertTrue(p.get(0).message, p.get(0).message.contains("If only the dead wheel is, correct " + motor
+                                + ". If the mechanism's motor is, plug the dead wheel into another port and correct "
+                                + pods[i] + "."));
+                    } else {
+                        assertTrue(pods[i] + ", " + motor, p.isEmpty());
+                    }
+                }
+            }
+        } finally {
+            constants.restore();
+        }
+    }
+
+    /** Every mechanism, the camera, and the light on, with every optional device. */
+    private static HardwareSelection.Inputs everythingOn() {
+        RobotConstants.Mechanisms.Arm.HAS_LIMIT_SWITCH = true;
+        RobotConstants.Mechanisms.Flywheel.HAS_FOLLOWER = true;
+        RobotConstants.Mechanisms.Intake.ENABLED = true;
+        RobotConstants.Mechanisms.Intake.HAS_SENSOR = true;
+        RobotConstants.Mechanisms.Claw.ENABLED = true;
+        HardwareSelection.Inputs in = plain();
+        in.odometry = Localizers.PINPOINT;
+        in.liftEnabled = true;
+        in.armEnabled = true;
+        in.flywheelEnabled = true;
+        in.turretEnabled = true;
+        in.visionEnabled = true;
+        in.visionBackend = "webcam";
+        in.leds = "blinkin";
+        return in;
+    }
+
+    private static void assertStops(List<Problem> p, String first, String second) {
+        assertEquals(first + ", " + second + ": " + p, 1, p.size());
+        assertTrue(p.toString(), p.get(0).stopsInit());
+        assertTrue(p.toString(), p.get(0).message.startsWith("RobotConstants.Hardware." + first
+                + " and RobotConstants.Hardware." + second + " are both "));
+    }
+
+    private static void assertOnlyOff(HardwareSelection.Inputs in, String constant, Part part) {
+        List<Problem> p = nameProblems(in, constant, FRONT_LEFT);
+        assertEquals(constant + ": " + p, 1, p.size());
+        assertEquals(constant, part, p.get(0).part);
+        assertTrue(constant, p.get(0).nameClash);
+        assertFalse(constant, p.get(0).stopsInit());
+    }
+
+    @Test
+    public void aOneServoIntakeGivesBothServoConstantsOneName() {
+        boolean enabled = RobotConstants.Mechanisms.Intake.ENABLED;
+        boolean servos = RobotConstants.Mechanisms.Intake.USE_SERVOS;
+        RobotConstants.Mechanisms.Intake.ENABLED = true;
+        RobotConstants.Mechanisms.Intake.USE_SERVOS = true;
+        try {
+            assertTrue(nameProblems(shipped(), "INTAKE_SERVO_RIGHT",
+                    RobotConstants.Hardware.INTAKE_SERVO_LEFT).isEmpty());
+        } finally {
+            RobotConstants.Mechanisms.Intake.ENABLED = enabled;
+            RobotConstants.Mechanisms.Intake.USE_SERVOS = servos;
+        }
     }
 }

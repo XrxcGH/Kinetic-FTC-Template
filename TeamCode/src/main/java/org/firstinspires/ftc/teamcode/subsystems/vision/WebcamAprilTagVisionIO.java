@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.vision;
 
 import android.util.Size;
@@ -30,10 +31,10 @@ import java.util.List;
  * ({@code setCameraPose} from the {@code RobotConstants.Vision} CAMERA_* values, see {@link Vision#cameraPose}). The
  * SDK then gives each tag with a field position a robot pose ({@code robotPose}) in the FTC field frame.
  *
- * <p>The robot pose is the one from the closest tag that has a field position; tags the library does not place on the
- * field (a zero position) still count as seen but give no pose. The heading is the SDK pose's yaw, read the same way as
- * Kinetic's own AprilTag readout, so the app's camera ghost and this pose agree. The range to each tag is measured from
- * the robot's center with {@link Vision#tagInRobot}.
+ * <p>The robot pose is the one from the closest tag that has a field position, so it counts as a pose from one tag, also
+ * with more in view. Tags the library does not place on the field (a zero position) still count as seen but give no
+ * pose. The heading is the SDK pose's yaw, read the same way as Kinetic's own AprilTag readout, so the app's camera ghost
+ * and this pose agree. The range to each tag is measured from the robot's center with {@link Vision#tagInRobot}.
  *
  * <p>The SDK finds tags on its own thread; {@link #updateInputs} reads only the detections of a new frame
  * ({@code getFreshDetections}). Lengths are inches and angles degrees in the SDK's output, radians in the inputs.
@@ -44,7 +45,6 @@ public final class WebcamAprilTagVisionIO implements VisionIO {
 
     private final VisionPortal portal;
     private final AprilTagProcessor processor;
-    private final double[] inRobot = new double[2];
 
     /**
      * Finds the webcam named {@code RobotConstants.Hardware.WEBCAM} and starts streaming it with the AprilTag
@@ -95,14 +95,13 @@ public final class WebcamAprilTagVisionIO implements VisionIO {
         }
     }
 
-    private void readFrame(List<AprilTagDetection> detections, long now, Inputs inputs) {
+    static void readFrame(List<AprilTagDetection> detections, long now, Inputs inputs) {
+        double[] inRobot = new double[2];
         inputs.fresh = true;
         inputs.clearTarget();
         long capture = 0;
         double nearestRange = Double.POSITIVE_INFINITY;
         double bestPoseRange = Double.POSITIVE_INFINITY;
-        double rangeSum = 0;
-        int rangeCount = 0;
         int n = detections.size();
         for (int i = 0; i < n; i++) {
             AprilTagDetection d = detections.get(i);
@@ -139,15 +138,12 @@ public final class WebcamAprilTagVisionIO implements VisionIO {
             double y = DistanceUnit.INCH.fromUnit(p.unit, p.y);
             double heading = robot.getOrientation().getYaw(AngleUnit.RADIANS);
             if (!finite(x) || !finite(y) || !finite(heading)) continue;
-            inputs.poseTagCount++;
-            if (finite(range)) {
-                rangeSum += range;
-                rangeCount++;
-            }
             double rank = finite(range) ? range : Double.MAX_VALUE;
             if (!inputs.hasPose || rank < bestPoseRange) {
                 bestPoseRange = rank;
                 inputs.hasPose = true;
+                inputs.poseTagCount = 1;
+                if (finite(range)) inputs.avgRangeIn = range;
                 inputs.x = x;
                 inputs.y = y;
                 inputs.headingRad = heading;
@@ -155,7 +151,6 @@ public final class WebcamAprilTagVisionIO implements VisionIO {
             }
         }
         inputs.valid = inputs.tagCount > 0;
-        if (rangeCount > 0) inputs.avgRangeIn = rangeSum / rangeCount;
         inputs.captureNanos = capture > 0 ? capture : now;
         inputs.latencyMs = (now - inputs.captureNanos) / 1e6;
     }

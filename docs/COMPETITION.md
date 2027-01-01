@@ -4,10 +4,11 @@ Kinetic is a practice, test-day, and pit tool. It is not allowed to run during m
 
 ## The rules
 
-The rules below come from the FIRST Tech Challenge Competition Manual. Rule numbers and wording can change between seasons, so read the current [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual) before every event. The Kinetic [Match rules](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/controllers.md#match-rules) section quotes them in full.
+The rules below come from the FIRST Tech Challenge Competition Manual. Rule numbers and wording can change between seasons, so read the current [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual) before every event. The Kinetic [Match rules](https://github.com/XrxcGH/Kinetic-Dashboard/blob/main/docs/controllers.md#match-rules) section quotes R704 and R904 in full.
 
 | Rule | What it means for this robot |
 |---|---|
+| G403 | Nothing on the robot may move under power between AUTO and TELEOP. |
 | R704 | Only the Robot Controller and the Driver Station may use the robot's Wi-Fi network during a match. Programming laptops must be disconnected from it. Robot control, debugging data, and telemetry may go to and from the robot only through the Driver Station app. Third-party logging and streaming tools are not allowed, and neither is a continuous video stream. |
 | R904 | During a match, the only wireless link to, from, or within the operator console is between the Robot Controller app and the Driver Station app. Gamepads must be plugged into the Driver Station with a cable. |
 
@@ -45,7 +46,7 @@ Before you leave the pit, INIT **Kinetic Competition Mode** again and check that
 - After you turn the robot on, and before the first INIT, lower the lift and the arm, and point the turret forward: the first INIT makes that angle 0 degrees. During INIT, check the `Turret` line. A turret that starts at another angle turns to wrong angles for the whole match.
 - Pick the auto and alliance with gamepad 1 during INIT: D-pad down and up step through the autos, X picks blue, and B picks red. See [Picking an auto at the Driver Station](AUTOS.md#picking-an-auto-at-the-driver-station).
 - Read the `Auto` and `Alliance` lines on the Driver Station before the match starts.
-- When the Auto ends, the Driver Station selects **TeleOp** by itself. Check that it did, then press INIT within the transition period after the Auto ends. The Auto's final pose carries over to TeleOp ([From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)).
+- When the Auto ends, the Driver Station selects **TeleOp** by itself. Check that it did, then press INIT within the transition period after the Auto ends. Press START only when TELEOP begins: the lift and the arm can home at START, and G403 allows no powered movement before that. The Auto's final pose carries over to TeleOp ([From the Auto to TeleOp](AUTOS.md#from-the-auto-to-teleop)).
 - Keep the laptop off the robot's Wi-Fi network and unplugged from it during matches. Use the Driver Station for everything.
 
 ## After the event

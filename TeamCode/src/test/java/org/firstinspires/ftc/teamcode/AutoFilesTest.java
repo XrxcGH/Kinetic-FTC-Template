@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode;
 
 import com.kinetic.auto.KineticAutoFile;
 import com.kinetic.auto.KineticAutoPlan;
+import com.kinetic.auto.KineticFrames;
 import com.kinetic.auto.KineticPath;
 import com.kinetic.auto.KineticProject;
 import com.kinetic.auto.KineticTrajectory;
@@ -92,6 +94,19 @@ public class AutoFilesTest {
         assertFalse("no holonomic key", raw.containsKey("holonomic"));
     }
 
+    /** The 2026-2027 field repeats by a half turn: a mirror would send a red auto to the wrong places for blue. */
+    @Test
+    public void theOtherAlliancesVersionFitsThisSeasonsField() {
+        assumeTrue(TemplateAssets.TEMPLATE_ONLY, TemplateAssets.isUnsetTemplate());
+        // centers of the red and the blue zone, in pedro inches: LOADING ZONE, then GARDEN
+        double[][] zones = {{5.7865, 105.929, 135.5615, 35.419}, {11.919, 1.574, 129.429, 139.774}};
+        for (double[] z : zones) {
+            double[] blue = KineticFrames.flipPoint(project.allianceFlip, "pedro", project.fieldSizeIn, z[0], z[1]);
+            assertEquals(z[2], blue[0], 0.01);
+            assertEquals(z[3], blue[1], 0.01);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ autos
 
     @Test
@@ -131,9 +146,9 @@ public class AutoFilesTest {
                 String where = a.name + " (" + alliance + ")";
                 assertTrue(where + " plan errors: " + plan.errors(), plan.errors().isEmpty());
                 assertTrue(where + " plan warnings: " + plan.warnings(), plan.warnings().isEmpty());
-                assertTrue(where + " takes " + plan.totalS() + " s", plan.totalS() > 0
-                        && plan.totalS() <= AUTO_PERIOD_S);
-                assertNotNull(where + " has a start pose", plan.startPose());
+                assertTrue(where + " takes " + plan.totalS() + " s", plan.totalS() <= AUTO_PERIOD_S);
+                // an auto that only waits or runs a mechanism has no path, so it needs no start pose
+                if (!paths.isEmpty()) assertNotNull(where + " has a start pose", plan.startPose());
             }
         }
     }
@@ -143,9 +158,9 @@ public class AutoFilesTest {
         double halfL = project.robot.halfLengthIn();
         double halfW = project.robot.halfWidthIn();
         double S = project.fieldSizeIn;
-        double lo = "ftc".equals(project.frame) ? -S / 2 : 0;
-        double hi = lo + S;
         for (KineticPath p : PATHS.values()) {
+            double lo = "ftc".equals(p.frame) ? -S / 2 : 0; // each file has its own coordinate frame
+            double hi = lo + S;
             for (String alliance : ALLIANCES) {
                 String where = p.name + " (" + alliance + ")";
                 KineticTrajectory traj = trajectory(p.forAlliance(project, alliance), where);

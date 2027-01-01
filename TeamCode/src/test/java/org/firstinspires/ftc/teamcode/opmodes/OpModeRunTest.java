@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.kinetic.Kinetic;
@@ -13,6 +14,7 @@ import org.firstinspires.ftc.teamcode.FakePinpoint;
 import org.firstinspires.ftc.teamcode.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.RobotConstants;
+import org.firstinspires.ftc.teamcode.RobotState;
 import org.firstinspires.ftc.teamcode.hardware.Resolved;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Lift;
 import org.firstinspires.ftc.teamcode.subsystems.mechanisms.Turret;
@@ -136,6 +138,40 @@ public class OpModeRunTest {
         assertEquals(60, pose[0], 0.1);
         assertEquals(12, pose[1], 0.1);
         assertEquals(Math.PI / 2, pose[2], 0.01);
+    }
+
+    /** An auto's start pose is set during INIT. A later pose is not one, and does not take an earlier one away. */
+    @Test
+    public void aPoseSetAfterStartIsNotAStartPose() {
+        RobotConstants.Auto.DEFAULT_AUTO = "No such auto";
+        AutoMain auto = auto();
+        rig.initAndStart();
+        rig.loop(1); // the robot starts in the first loop
+        auto.builtRobot().setPose(60, 12, Math.PI / 2);
+        assertFalse(auto.builtRobot().startPoseSet());
+        rig.stop();
+        assertFalse(PoseHandoff.take(KineticCommands.nowS(), new double[3]));
+
+        auto = auto();
+        rig.init();
+        auto.builtRobot().setPose(60, 12, Math.PI / 2);
+        rig.start();
+        rig.loop(1);
+        auto.builtRobot().setPose(60, 20, Math.PI / 2);
+        assertTrue(auto.builtRobot().startPoseSet());
+    }
+
+    /** STOP stops the robot's own parts too, not only the auto. */
+    @Test
+    public void stopStopsTheMechanisms() {
+        AutoMain auto = auto();
+        FakeHardwareMap.Motor lift = lift();
+        rig.initAndStart();
+        rig.loop(1);
+        assertTrue("homing pushes down", lift.power < 0);
+        rig.stop();
+        assertEquals(0, lift.power, 0);
+        assertSame(RobotState.Mode.STOPPED, auto.builtRobot().state().mode);
     }
 
     @Test

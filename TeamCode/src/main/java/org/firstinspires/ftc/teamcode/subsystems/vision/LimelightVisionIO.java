@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode.subsystems.vision;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
@@ -25,10 +26,10 @@ import java.util.concurrent.TimeUnit;
  * Kinetic's Limelight readout is not used, so the values the app shows are the ones the robot code fuses.
  *
  * <p>Set up the Limelight in its own web interface: an AprilTag pipeline at index
- * {@code RobotConstants.Vision.PIPELINE}, the field map of the current game, and the camera's position on the robot
- * (the Limelight works out the robot's pose itself, so enter the same position and angles as the
- * {@code RobotConstants.Vision} CAMERA_* values). The Limelight reports meters and degrees; this class gives inches and
- * radians in the FTC field frame (origin at the field center).
+ * {@code RobotConstants.Vision.PIPELINE}, the field map of the current game, and the camera's position on the robot,
+ * because the Limelight works out the robot's pose itself. It wants meters, and it counts angles in its own way: do not
+ * copy the CAMERA_* angles of {@code RobotConstants.Vision}, where a level camera has pitch -90. The Limelight reports
+ * meters and degrees; this class gives inches and radians in the FTC field frame (origin at the field center).
  *
  * <p>The SDK driver polls the Limelight on its own thread; {@link #updateInputs} only reads the newest result.
  * {@code pipelineSwitch} and {@code updateRobotOrientation} are requests too, and each waits up to 15 seconds for an

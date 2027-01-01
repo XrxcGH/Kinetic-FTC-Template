@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
@@ -80,6 +83,9 @@ public final class FakeHardwareMap {
         /** Every read of the encoder throws. */
         public boolean throwing;
         public DcMotorSimple.Direction direction = DcMotorSimple.Direction.FORWARD;
+        /** Null until the code sets them. */
+        public DcMotor.ZeroPowerBehavior zeroPower;
+        public DcMotor.RunMode mode;
 
         private int sign() {
             return direction == DcMotorSimple.Direction.REVERSE ? -1 : 1;
@@ -97,6 +103,8 @@ public final class FakeHardwareMap {
             if (name.equals("getDirection")) return direction;
             if (name.equals("setPower")) power = (Double) args[0];
             if (name.equals("setDirection")) direction = (DcMotorSimple.Direction) args[0];
+            if (name.equals("setZeroPowerBehavior")) zeroPower = (DcMotor.ZeroPowerBehavior) args[0];
+            if (name.equals("setMode")) mode = (DcMotor.RunMode) args[0];
             return plain(proxy, method, args);
         }
     }
@@ -120,12 +128,34 @@ public final class FakeHardwareMap {
     /** A servo: {@link #position} is what it was sent last. */
     public static final class FakeServo implements InvocationHandler {
         public double position = Double.NaN;
+        public Servo.Direction direction = Servo.Direction.FORWARD;
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             if (method.getName().equals("setPosition")) position = (Double) args[0];
+            if (method.getName().equals("setDirection")) direction = (Servo.Direction) args[0];
             return plain(proxy, method, args);
         }
+    }
+
+    /** A continuous servo. */
+    public static final class FakeCrServo implements InvocationHandler {
+        public double power;
+        public DcMotorSimple.Direction direction = DcMotorSimple.Direction.FORWARD;
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) {
+            if (method.getName().equals("setPower")) power = (Double) args[0];
+            if (method.getName().equals("setDirection")) direction = (DcMotorSimple.Direction) args[0];
+            return plain(proxy, method, args);
+        }
+    }
+
+    /** Adds a continuous servo under this configuration name. */
+    public FakeCrServo crServo(String name) {
+        FakeCrServo servo = new FakeCrServo();
+        devices.put(name, device(CRServo.class, servo));
+        return servo;
     }
 
     /** Adds a servo under this configuration name. */
@@ -161,8 +191,13 @@ public final class FakeHardwareMap {
     }
 
     /** Adds a hub's voltage sensor that reads this many volts. */
-    public void battery(final double volts) {
-        devices.put("Control Hub", device(VoltageSensor.class, new InvocationHandler() {
+    public void battery(double volts) {
+        battery("Control Hub", volts);
+    }
+
+    /** Adds another hub's voltage sensor. */
+    public void battery(String hub, final double volts) {
+        devices.put(hub, device(VoltageSensor.class, new InvocationHandler() {
             @Override
             public Object invoke(Object proxy, Method method, Object[] args) {
                 return method.getName().equals("getVoltage") ? (Object) volts : plain(proxy, method, args);
@@ -189,6 +224,16 @@ public final class FakeHardwareMap {
         Motor m = new Motor();
         devices.put(name, device(DcMotorEx.class, m));
         return m;
+    }
+
+    /** The fake motor with this name, or a new one: a dead wheel can be plugged into a drive motor's port. */
+    public Motor motorOrNew(String name) {
+        Object device = devices.get(name);
+        if (device != null && Proxy.isProxyClass(device.getClass())
+                && Proxy.getInvocationHandler(device) instanceof Motor) {
+            return (Motor) Proxy.getInvocationHandler(device);
+        }
+        return motor(name);
     }
 
     /** Adds a hub IMU under this configuration name. */
